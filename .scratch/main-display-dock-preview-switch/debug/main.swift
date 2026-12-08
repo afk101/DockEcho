@@ -189,6 +189,11 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
       case "settle": end=CGPoint(x:pB.x-(pB.x-pA.x)/4,y:pB.y-a0.height/4)
       default: restore();bail("unknown goal")
     }
+    if ["far","elbow"].contains(goal), let saved=ProcessInfo.processInfo.environment["DOCKECHO_TEST_ENDPOINT"] {
+        let xy=saved.split(separator:",").compactMap{Double($0)}
+        guard xy.count==2, xy.allSatisfy({$0.isFinite}) else {restore();bail("invalid fixed endpoint")}
+        end=CGPoint(x:xy[0],y:xy[1])
+    }
     let switchToB = goal=="B" || goal=="settle"
     guard switchToB || r.contains(end) else {restore();bail("destination outside initial A panel")}
     // The copy can cover the system Dock, so AX selection cannot attest to a B hit.
@@ -232,6 +237,7 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
         if who=="A" || who=="B" {validCount+=1}; lastOwner=who
     }
     print("from=\(pt(pA)) to=\(pt(end)) goal=\(goal) plannedMs=\(duration) initialPanel=\(fmt(r))")
+    if ["far","elbow"].contains(goal) {print("pathEndpoint=\(end.x),\(end.y)")}
     sample("start")
     while true {
         let f=min(1,(ProcessInfo.processInfo.systemUptime-startTime)*1000/duration)

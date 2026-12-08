@@ -42,11 +42,19 @@ fi
 for count in four two; do
     # The recorded four-window route starts at A's center. Two windows make
     # that route steeper: start 14 pt toward B to guarantee it is exercised.
+    unset DOCKECHO_TEST_ENDPOINT
     bias=0
     if [ "$count" = two ]; then "$runtime/probe" reduceA 2; bias=14; fi
     for scenario in 'far 440' 'far 1600' 'elbow 440' 'B 560' 'settle 560'; do
         goal=${scenario% *}; ms=${scenario#* }
-        "$runtime/probe" path "$goal" "$ms" "$bias" ${coords[@]+"${coords[@]}"}
+        "$runtime/probe" path "$goal" "$ms" "$bias" ${coords[@]+"${coords[@]}"} | tee "$runtime/last-path.log"
+        if [ "$goal" = far ] && [ "$ms" = 440 ]; then
+            # Either Dock can place A a few points differently on re-entry. Reuse
+            # the first verified tile's exact screen point for the slow path and elbow.
+            DOCKECHO_TEST_ENDPOINT=$(sed -n 's/^pathEndpoint=//p' "$runtime/last-path.log")
+            [ -n "$DOCKECHO_TEST_ENDPOINT" ] || exit 2
+            export DOCKECHO_TEST_ENDPOINT
+        fi
         "$runtime/worktree" copy 0 "$goal" "$ms"
     done
     "$runtime/worktree" replay "$diag/evidence/main-$count.axi"
