@@ -13,3 +13,8 @@ enum DockBadgeConstants {
 enum PreviewPanelConstants {
     static let cornerRadius: CGFloat = 14
 }
+
+enum PreviewSwitchConstants {
+    static let motionSlop: CGFloat = 3           // accumulate small steps rather than treating each as a stop
+    static let settleInterval: TimeInterval = 0.16
+}

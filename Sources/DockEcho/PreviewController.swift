@@ -6,6 +6,7 @@ struct HoverTarget {
     let anchor: NSRect              // screen area the panel sits next to
     let screen: NSScreen            // display of the Dock that was used
     let orientation: DockOrientation
+    var hitArea: NSRect? = nil      // copies include the space between drawn icons
 
     func sameIcon(as other: HoverTarget?) -> Bool {
         guard let other else { return false }
@@ -34,6 +35,11 @@ final class PreviewController {
     }
 
     private let panel = PreviewPanel()
+    private let mouseLocation: () -> NSPoint
+    private var switchCandidate: HoverTarget?
+    private var motionSample = NSPoint.zero
+    private var lastPoint = NSPoint.zero
+    private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
     private var pendingShow: DispatchWorkItem?
     private var tracker: Timer?
@@ -41,7 +47,8 @@ final class PreviewController {
     private var generation = 0
     private var clickMonitor: Any?
 
-    init() {
+    init(mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+        self.mouseLocation = mouseLocation
         panel.content.onSelect = { [weak self] info in self?.select(info) }
         panel.content.onClose = { [weak self] info in self?.close(info) }
         // A click anywhere else (on the real Dock too) dismisses the previews. Clicks in
@@ -62,12 +69,22 @@ final class PreviewController {
         guard isEnabled else { return }
         let newTarget: HoverTarget
         switch hover {
-        case .away: return                  // the tracker decides when to hide
+        case .away:
+            switchCandidate = nil
+            return                          // the tracker decides when to hide
         case .other: hideNow(); return
         case .app(let t): newTarget = t
         }
         if panel.isVisible {
-            if newTarget.sameIcon(as: target) { target = newTarget } else { show(newTarget) }
+            if newTarget.sameIcon(as: target) {
+                target = newTarget
+                switchCandidate = nil
+            } else {
+                if !newTarget.sameIcon(as: switchCandidate) {
+                    stationarySince = ProcessInfo.processInfo.systemUptime
+                }
+                switchCandidate = newTarget
+            }
             return
         }
         let work = DispatchWorkItem { [weak self] in self?.show(newTarget) }
@@ -83,6 +100,7 @@ final class PreviewController {
         tracker = nil
         outsideSince = nil
         target = nil
+        switchCandidate = nil
         panel.orderOut(nil)
     }
 
@@ -137,6 +155,9 @@ final class PreviewController {
 
     private func startTracking() {
         outsideSince = nil
+        switchCandidate = nil
+        motionSample = mouseLocation()
+        lastPoint = motionSample
         guard tracker == nil else { return }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.track() }
         RunLoop.main.add(timer, forMode: .common)
@@ -146,14 +167,58 @@ final class PreviewController {
     /// Keeps the panel while the pointer is on it, on the icon, or between the two.
     private func track() {
         guard panel.isVisible, let t = target else { hideNow(); return }
+        let point = mouseLocation()
+        if acceptSwitch(at: point, from: t) { return }
         let zone = panel.frame.union(t.anchor).insetBy(dx: -6, dy: -6)
-        if zone.contains(NSEvent.mouseLocation) {
+        if zone.contains(point) {
             outsideSince = nil
         } else if let since = outsideSince {
             if Date().timeIntervalSince(since) > 0.25 { hideNow() }
         } else {
             outsideSince = Date()
         }
+    }
+
+    /// Along the Dock, switch on movement. On the way to the open panel, switch only
+    /// if the pointer actually settles on the neighbor instead of continuing into the panel.
+    private func acceptSwitch(at point: NSPoint, from current: HoverTarget) -> Bool {
+        let previous = motionSample
+        let moved = hypot(point.x - previous.x, point.y - previous.y) >= PreviewSwitchConstants.motionSlop
+        let now = ProcessInfo.processInfo.systemUptime
+        if moved { motionSample = point }
+        // Even sub-slop progress is motion, not a dwell; only its direction needs a baseline.
+        if point != lastPoint { lastPoint = point; stationarySince = now }
+        guard let next = switchCandidate else { return false }
+        guard (next.hitArea ?? next.anchor).contains(point), !panel.frame.contains(point) else {
+            switchCandidate = nil
+            return false
+        }
+        if ScreenGeometry.displayID(next.screen) == ScreenGeometry.displayID(current.screen) {
+            if moved {
+                if Self.headsToward(panel.frame, from: previous, through: point) { return false }
+            } else if now - stationarySince < PreviewSwitchConstants.settleInterval {
+                return false
+            }
+        }
+        show(next)
+        return true
+    }
+
+    /// Does continued motion enter the panel? Intersect the forward ray's x and y
+    /// intervals; the same test works for bottom, left and right Docks and clamped panels.
+    static func headsToward(_ panel: NSRect, from previous: NSPoint, through point: NSPoint) -> Bool {
+        var enter: CGFloat = 0, leave = CGFloat.infinity
+        for (position, delta, low, high) in [(point.x, point.x - previous.x, panel.minX, panel.maxX),
+                                             (point.y, point.y - previous.y, panel.minY, panel.maxY)] {
+            if delta == 0 {
+                if position < low || position > high { return false }
+            } else {
+                let a = (low - position) / delta, b = (high - position) / delta
+                enter = max(enter, min(a, b))
+                leave = min(leave, max(a, b))
+            }
+        }
+        return enter <= leave
     }
 
     // MARK: Actions

@@ -111,7 +111,10 @@ final class DockWindow: NSPanel {
         case .left:   anchor = NSRect(x: f.minX, y: icon.minY, width: reach, height: icon.height)
         case .right:  anchor = NSRect(x: f.maxX - reach, y: icon.minY, width: reach, height: icon.height)
         }
-        onHover?(.app(HoverTarget(bundleID: item.id, anchor: anchor, screen: screen, orientation: metrics.orientation)))
+        let hit = root.icons.hitBounds(for: rectInView)
+        let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
+        onHover?(.app(HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
+                                  orientation: metrics.orientation, hitArea: hitArea)))
     }
 
     // MARK: Auto-hide

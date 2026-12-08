@@ -372,17 +372,19 @@ final class IconsView: NSView {
     }
 
     private func index(at p: NSPoint) -> Int? {
-        let half = metrics.spacing / 2
-        for (i, r) in rects.enumerated() where i < items.count && items[i].isTile {
-            let hit: NSRect
-            switch metrics.orientation {
-            case .bottom: hit = NSRect(x: r.minX - half, y: 0, width: r.width + 2 * half, height: r.maxY)
-            case .left:   hit = NSRect(x: 0, y: r.minY - half, width: r.maxX, height: r.height + 2 * half)
-            case .right:  hit = NSRect(x: r.minX, y: r.minY - half, width: bounds.width - r.minX, height: r.height + 2 * half)
-            }
-            if hit.contains(p) { return i }
+        rects.indices.first { i in
+            i < items.count && items[i].isTile && hitBounds(for: rects[i]).contains(p)
         }
-        return nil
+    }
+
+    /// The copy owns half the gap on each side of a tile, not just its painted icon.
+    func hitBounds(for r: NSRect) -> NSRect {
+        let half = metrics.spacing / 2
+        switch metrics.orientation {
+        case .bottom: return NSRect(x: r.minX - half, y: 0, width: r.width + 2 * half, height: r.maxY)
+        case .left:   return NSRect(x: 0, y: r.minY - half, width: r.maxX, height: r.height + 2 * half)
+        case .right:  return NSRect(x: r.minX, y: r.minY - half, width: bounds.width - r.minX, height: r.height + 2 * half)
+        }
     }
 
     // MARK: Animation

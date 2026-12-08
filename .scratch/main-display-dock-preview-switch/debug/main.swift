@@ -180,7 +180,7 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
     move(CGPoint(x:pA.x,y:pA.y-380)); hold(0.4)
     move(pA); hold(0.7)
     let (owner,box)=panel()
-    guard owner=="A", let r=box, display(at:point(r))==targetDisplay else { restore(); bail("starting panel not A (owner=\(owner))") }
+    guard owner=="A", var r=box, display(at:point(r))==targetDisplay else { restore(); bail("starting panel not A (owner=\(owner))") }
     var end:CGPoint
     switch goal {
       case "far","elbow": end = CGPoint(x:r.maxX-122,y:r.midY+10)
@@ -191,6 +191,27 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
     }
     let switchToB = goal=="B" || goal=="settle"
     guard switchToB || r.contains(end) else {restore();bail("destination outside initial A panel")}
+    // The copy can cover the system Dock, so AX selection cannot attest to a B hit.
+    // Stop at a point on the actual diagonal and verify B's panel there. Then run
+    // the same path through that exact point without pausing.
+    var checkedFraction: CGFloat?
+    if goal=="far", args.count>=8 {
+        let pitch=pB.x-(pA.x-bias)
+        let f=(pB.x-pitch/3-pA.x)/(end.x-pA.x)
+        guard f>0, f<1 else {restore();bail("no candidate midpoint on path")}
+        let cross=CGPoint(x:pA.x+(end.x-pA.x)*f,y:pA.y+(end.y-pA.y)*f)
+        move(cross); hold(0.85)
+        guard panel().0=="B" else {restore();bail("stopping on the diagonal did not confirm a B hit")}
+        print("verified on-diagonal point=\(pt(cross)) ownerWhenStopped=B")
+        move(CGPoint(x:pA.x,y:pA.y-380));hold(0.4)
+        move(pA);hold(0.75)
+        let (again,frame)=panel()
+        guard again=="A", let frame, frame.contains(end), abs(frame.width-r.width)<1 else {
+            restore();bail("did not return to the same A panel")
+        }
+        r=frame
+        checkedFraction=f
+    }
     let startTime=ProcessInfo.processInfo.systemUptime
     var prev="", sawB=false, seenBlank=false, validCount=0, lastOwner="", insideWithA=false
     var firstB:Double?, firstSelectedB:Double?, unreadableChange=false
@@ -214,6 +235,10 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
     sample("start")
     while true {
         let f=min(1,(ProcessInfo.processInfo.systemUptime-startTime)*1000/duration)
+        if let cross=checkedFraction, f>=cross {
+            move(CGPoint(x:pA.x+(end.x-pA.x)*cross,y:pA.y+(end.y-pA.y)*cross))
+            sample("verified B point"); checkedFraction=nil
+        }
         let waypoint=CGPoint(x:pA.x,y:end.y)
         if goal == "elbow" {
             let d1=abs(waypoint.y-pA.y), d2=abs(end.x-waypoint.x), walked=(d1+d2)*f
