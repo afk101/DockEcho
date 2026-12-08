@@ -21,10 +21,17 @@ func alias(_ e: AXUIElement) -> String {
     }
     return "?"
 }
+// In worktree checks never fall back to an installed copy, even if both run.
+let testedExecutable = ProcessInfo.processInfo.environment["DOCKECHO_TEST_EXECUTABLE"].map {
+    URL(fileURLWithPath:$0).standardizedFileURL.resolvingSymlinksInPath()
+}
 func appID(_ who:String) -> pid_t {
     if who == "echo" {
         return NSWorkspace.shared.runningApplications.first {
-            $0.bundleURL?.standardizedFileURL.path == "/Applications/DockEcho.app"
+            if let testedExecutable {
+                return $0.executableURL?.standardizedFileURL.resolvingSymlinksInPath() == testedExecutable
+            }
+            return $0.bundleURL?.standardizedFileURL.path == "/Applications/DockEcho.app"
         }?.processIdentifier ?? 0
     }
     return NSRunningApplication.runningApplications(withBundleIdentifier:who).first?.processIdentifier ?? 0
@@ -33,6 +40,7 @@ func bail(_ s:String) -> Never { fputs("BLOCKED \(s)\n",stderr); exit(2) }
 let echoPID = appID("echo")
 let dockPID = appID("com.apple.dock")
 guard echoPID > 0, dockPID > 0 else { bail("app/Dock not running") }
+if let testedExecutable { print("testedPID=\(echoPID) executable=\(testedExecutable.path)") }
 let echoAX = AXUIElementCreateApplication(echoPID)
 let dockAX = AXUIElementCreateApplication(dockPID)
 let dockLevel = Int(CGWindowLevelForKey(.dockWindow))
@@ -58,7 +66,10 @@ func liveRects(_ delta:Int) -> [CGRect] {
 }
 func label(at p:CGPoint) -> String {
     var e: AXUIElement?
-    guard AXUIElementCopyElementAtPosition(echoAX,Float(p.x),Float(p.y),&e) == .success, let e else {return "?"}; return alias(e)
+    var pid: pid_t = 0
+    guard AXUIElementCopyElementAtPosition(echoAX,Float(p.x),Float(p.y),&e) == .success, let e,
+          AXUIElementGetPid(e,&pid) == .success, pid == echoPID else {return "?"}
+    return alias(e)
 }
 func windowCount(_ who:String) -> Int? {
     let pid=appID("org.local.dockecho.diagnostic."+who)
@@ -97,7 +108,19 @@ func movedByPerson() -> Bool {
 func move(_ p:CGPoint) {
     if movedByPerson() { bail("pointer differs from the injected position; no further moves or restoration") }
     guard let ev=CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:p,mouseButton:.left) else {bail("mouse event creation failed")}
+    let previous=pointer()
     ev.post(tap:.cghidEventTap); expectedPoint=p; usleep(3500)
+    // A posted event may still be queued. Wait only while the pointer is at its old
+    // position; any unrelated movement still gives the pointer back immediately.
+    let deadline=ProcessInfo.processInfo.systemUptime+0.12
+    while movedByPerson() {
+        let observed=pointer()
+        guard hypot(observed.x-previous.x,observed.y-previous.y)<=3,
+              ProcessInfo.processInfo.systemUptime<deadline else {
+            bail("pointer changed or the posted move was not delivered; stopping without restoration")
+        }
+        usleep(1000)
+    }
 }
 func hold(_ seconds:Double) { usleep(useconds_t(seconds*1_000_000)) }
 let args = Array(CommandLine.arguments.dropFirst())
@@ -153,6 +176,8 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
     guard let targetDisplay=display(at:pA), display(at:pB)==targetDisplay,
           args.count>=8 || targetDisplay==CGMainDisplayID() else {bail("fixture Dock not on intended display")}
     guard pB.x>pA.x, pB.x-pA.x<85 else {bail("B not immediately to the right of A")}
+    // Re-enter A even if the previous probe restored the pointer to its icon.
+    move(CGPoint(x:pA.x,y:pA.y-380)); hold(0.4)
     move(pA); hold(0.7)
     let (owner,box)=panel()
     guard owner=="A", let r=box, display(at:point(r))==targetDisplay else { restore(); bail("starting panel not A (owner=\(owner))") }
@@ -161,12 +186,14 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
       case "far","elbow": end = CGPoint(x:r.maxX-122,y:r.midY+10)
       case "near": end = CGPoint(x:pA.x,y:r.midY+10)
       case "B": end=pB
+      case "settle": end=CGPoint(x:pB.x-(pB.x-pA.x)/4,y:pB.y-a0.height/4)
       default: restore();bail("unknown goal")
     }
-    guard goal=="B" || r.contains(end) else {restore();bail("destination outside initial A panel")}
+    let switchToB = goal=="B" || goal=="settle"
+    guard switchToB || r.contains(end) else {restore();bail("destination outside initial A panel")}
     let startTime=ProcessInfo.processInfo.systemUptime
     var prev="", sawB=false, seenBlank=false, validCount=0, lastOwner="", insideWithA=false
-    var firstB:Double?, firstSelectedB:Double?
+    var firstB:Double?, firstSelectedB:Double?, unreadableChange=false
     func sample(_ reason:String) {
         guard !movedByPerson() else {bail("pointer differs from the injected position; stopping without restoration")}
         let p=pointer(), selected=currentSelected(),(who,actual)=panel()
@@ -179,6 +206,7 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
         if selected=="B", firstSelectedB==nil {firstSelectedB=ms}
         if who=="B" {sawB=true;if firstB==nil {firstB=ms}}
         if who=="-" {seenBlank=true}
+        if who != "A", who != "B", actual != r {unreadableChange=true}
         if who=="A", r.contains(p) {insideWithA=true}
         if who=="A" || who=="B" {validCount+=1}; lastOwner=who
     }
@@ -195,17 +223,23 @@ if mode=="path", args.count>=4, let duration=Double(args[2]),duration>0, let bia
         sample("move")
         if f>=1 {break}; hold(0.005)
     }
+    let beforeHold=lastOwner, switchedWhileMoving=sawB
     let deadline=ProcessInfo.processInfo.systemUptime+0.48
     while ProcessInfo.processInfo.systemUptime<deadline {sample("hold");hold(0.012)}
     sample("end");restore()
-    if goal=="B" {
-      guard lastOwner=="B" else {bail("deliberate switch did not finish on B")}
-      print("CONTROL deliberate A->B OK");exit(0)
+    if switchToB {
+      guard lastOwner=="B", !seenBlank else {bail("deliberate switch did not finish on B without a gap")}
+      if goal=="settle", switchedWhileMoving || beforeHold != "A" {
+          print("RED did not keep A until pointer settled on B");exit(1)
+      }
+      if goal=="B", !switchedWhileMoving {bail("along-Dock switch waited for a stationary pointer")}
+      print("CONTROL \(goal) A->B OK");exit(0)
     }
     if sawB {
       print(String(format:"RED A->B en route to A tile; firstSelectedB=%.1f firstVisibleB=%.1f end=%@",firstSelectedB ?? -1,firstB ?? -1,lastOwner));exit(1)
     }
-    if seenBlank || !insideWithA || lastOwner != "A" || validCount<2 {bail("no valid A-stays-visible assertion; last=\(lastOwner), gap=\(seenBlank)")}
+    if goal=="far", args.count<8, firstSelectedB==nil {bail("path did not observe the real Dock selecting B; not a regression pass")}
+    if seenBlank || unreadableChange || !insideWithA || lastOwner != "A" || validCount<2 {bail("no valid A-stays-visible assertion; last=\(lastOwner), gap=\(seenBlank)")}
     print("PASS A remained visible into its tile");exit(0)
 }
 bail("unknown mode")
