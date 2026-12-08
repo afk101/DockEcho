@@ -123,11 +123,12 @@ Supported settings:
   with a fade in/out
 - Launch animation (`launchanim`, bouncing icon)
 - Indicators for running apps (`show-process-indicators`)
+- Numeric badges on application icons (requires Accessibility access to read the real Dock)
 - Recent apps (`show-recents`) and "show only open applications" (`static-only`)
 - Pinned apps, spacers (`spacer-tile`), folders/files (`persistent-others`), Trash
 
 Not supported (no public API or too complex): minimized windows in the Dock, minimize effect,
-stacks (fan/grid), notification badges, drag and drop.
+stacks (fan/grid), custom Dock tile artwork, drag and drop.
 
 ## Notes
 - Animations: each icon is a Core Animation layer driven by the display's refresh

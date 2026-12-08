@@ -85,6 +85,20 @@ final class RealDockWatcher {
                                   orientation: DockSettings.load().orientation)))
     }
 
+    /// Only the numeric status of an application tile is a count to mirror.
+    func badgeLabels() -> [String: String] {
+        guard let list else { return [:] }
+        var labels: [String: String] = [:]
+        for item in AX.children(list) {
+            guard let label = AX.string(item, DockBadgeConstants.statusLabelAttribute),
+                  label.range(of: DockBadgeConstants.countPattern, options: .regularExpression) != nil,
+                  AX.string(item, kAXSubroleAttribute) == kAXApplicationDockItemSubrole,
+                  let url = AX.url(item) else { continue }
+            labels[DockModel.appID(for: url)] = label
+        }
+        return labels
+    }
+
     private func updateDockDisplay() {
         guard let list, let frame = AX.frame(list) else { return }
         let rect = ScreenGeometry.cocoa(fromQuartz: frame)

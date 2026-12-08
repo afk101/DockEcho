@@ -21,8 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.applicationIconImage = Logo.image(size: 512)
 
-        controller = DockController()
-        controller.realDockDisplay = { [weak self] in self?.realDock.dockDisplay }
+        controller = DockController(realDock: realDock)
         controller.onHover = { [weak self] hover in self?.previews.hover(hover) }
         controller.onIconClick = { [weak self] in self?.previews.hideNow() }
 

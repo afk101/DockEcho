@@ -48,6 +48,10 @@ enum DockModel {
         return (url, tile["file-label"] as? String)
     }
 
+    static func appID(for url: URL) -> String {
+        Bundle(url: url)?.bundleIdentifier ?? url.path
+    }
+
     static func items(settings: DockSettings) -> [DockItem] {
         let running = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
@@ -59,7 +63,7 @@ enum DockModel {
         var counter = 0
 
         func addApp(_ url: URL) {
-            let id = Bundle(url: url)?.bundleIdentifier ?? url.path
+            let id = appID(for: url)
             guard seen.insert(id).inserted else { return }
             result.append(DockItem(id: id, url: url,
                                    name: FileManager.default.displayName(atPath: url.path),
@@ -92,7 +96,7 @@ enum DockModel {
             var recents: [DockItem] = []
             for entry in entries("recent-apps") {
                 guard recents.count < 3, let t = tile(entry) else { continue }
-                let id = Bundle(url: t.url)?.bundleIdentifier ?? t.url.path
+                let id = appID(for: t.url)
                 guard seen.insert(id).inserted else { continue }
                 recents.append(DockItem(id: id, url: t.url,
                                         name: FileManager.default.displayName(atPath: t.url.path),
@@ -120,7 +124,8 @@ enum DockModel {
 
 enum IconCache {
     private static var images: [String: NSImage] = [:]
-    private static var rasters: [String: CGImage] = [:]
+    // Keep only the latest badge per icon and size, not one bitmap per count.
+    private static var rasters: [String: (badge: String?, image: CGImage)] = [:]
 
     private static func key(_ item: DockItem) -> String {
         item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
@@ -146,14 +151,39 @@ enum IconCache {
 
     /// A bitmap rendered once at the largest size the icon can reach; the GPU scales it
     /// down while the Dock magnifies, so no redrawing is needed during animations.
-    static func raster(for item: DockItem, points: CGFloat, scale: CGFloat) -> CGImage? {
+    static func raster(for item: DockItem, points: CGFloat, scale: CGFloat, badge: String?) -> CGImage? {
         let px = Int((points * scale).rounded())
         let k = "\(key(item))@\(px)"
-        if let cg = rasters[k] { return cg }
+        if let cached = rasters[k], cached.badge == badge { return cached.image }
         var rect = NSRect(x: 0, y: 0, width: CGFloat(px), height: CGFloat(px))
-        let cg = image(for: item).cgImage(forProposedRect: &rect, context: nil, hints: nil)
-        rasters[k] = cg
+        let base = image(for: item)
+        let icon = badge.map { badged(base, label: $0, size: rect.size) } ?? base
+        guard let cg = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+        rasters[k] = (badge, cg)
         return cg
+    }
+
+    private static func badged(_ icon: NSImage, label: String, size: NSSize) -> NSImage {
+        NSImage(size: size, flipped: false) { rect in
+            icon.draw(in: rect)
+            let height = rect.height * DockBadgeConstants.heightFraction
+            let padding = height * DockBadgeConstants.horizontalPaddingFraction
+            let fontSize = height * DockBadgeConstants.fontFraction
+            let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+            let width = (label as NSString).size(withAttributes: [.font: font]).width
+            let textScale = min(1, (rect.width - 2 * padding) / width)
+            let text = NSAttributedString(string: label, attributes: [
+                .font: NSFont.systemFont(ofSize: fontSize * textScale, weight: .semibold),
+                .foregroundColor: NSColor.white
+            ])
+            let textSize = text.size()
+            let w = min(rect.width, max(height, textSize.width + 2 * padding))
+            let pill = NSRect(x: rect.maxX - w, y: rect.maxY - height, width: w, height: height)
+            NSColor.systemRed.setFill()
+            NSBezierPath(roundedRect: pill, xRadius: height / 2, yRadius: height / 2).fill()
+            text.draw(at: NSPoint(x: pill.midX - textSize.width / 2, y: pill.midY - textSize.height / 2))
+            return true
+        }
     }
 }
 

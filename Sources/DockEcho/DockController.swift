@@ -75,6 +75,10 @@ final class DockWindow: NSPanel {
         }
     }
 
+    func updateBadges(_ labels: [String: String]) {
+        root.icons.updateBadges(labels)
+    }
+
     /// Space the copy takes along its edge; nil while it auto-hides (like the real Dock).
     var reservation: DockReservation? {
         guard !settings.autohide, let screen = ScreenGeometry.screen(withID: displayID) else { return nil }
@@ -187,8 +191,12 @@ final class DockController {
 
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
-    /// The display currently showing the real Dock (nil: unknown, the primary display is assumed).
-    var realDockDisplay: (() -> CGDirectDisplayID?)?
+    private let realDock: RealDockWatcher
+    private var badgeLabels: [String: String] = [:]
+
+    init(realDock: RealDockWatcher) {
+        self.realDock = realDock
+    }
 
     /// By default the display showing the real Dock gets no copy.
     var includePrimaryScreen: Bool {
@@ -204,7 +212,8 @@ final class DockController {
         if includePrimaryScreen { return all }
         guard let primary = all.first else { return [] }
         let primaryID = ScreenGeometry.displayID(primary)
-        let real = realDockDisplay?() ?? primaryID
+        // The display currently showing the real Dock (nil: unknown, the primary display is assumed).
+        let real = realDock.dockDisplay ?? primaryID
         // A stale id (display just unplugged) falls back to the primary display.
         let skip = all.contains { ScreenGeometry.displayID($0) == real } ? real : primaryID
         return all.filter { ScreenGeometry.displayID($0) != skip }
@@ -213,6 +222,7 @@ final class DockController {
     func start() {
         TrashState.refresh()
         lastRaw = DockSettings.rawSnapshot()
+        refreshBadges()
         reconcileWindows()
 
         // Apps launched / quit
@@ -245,8 +255,16 @@ final class DockController {
         }
     }
 
+    private func refreshBadges() {
+        let labels = realDock.badgeLabels()
+        guard labels != badgeLabels else { return }
+        badgeLabels = labels
+        windows.values.forEach { $0.updateBadges(labels) }
+    }
+
     /// Re-reads the Dock preferences; only recomputes if something actually changed.
     @objc func checkPreferences() {
+        refreshBadges()   // badge changes do not change the Dock preferences
         if TrashState.refresh() { refreshItems() }   // empty <-> full Trash icon
         let raw = DockSettings.rawSnapshot()
         guard !raw.isEqual(lastRaw) else { return }
@@ -285,6 +303,7 @@ final class DockController {
         }
         for id in wanted where windows[id] == nil {
             let window = DockWindow()
+            window.updateBadges(badgeLabels)
             window.onHover = { [weak self] target in self?.onHover?(target) }
             window.onIconClick = { [weak self] in self?.onIconClick?() }
             windows[id] = window

@@ -61,6 +61,8 @@ final class IconsView: NSView {
     private(set) var metrics = DockMetrics(settings: DockSettings())
     private(set) var items: [DockItem] = []
 
+    private var badges: [String: String] = [:]
+
     // Layers
     private var tileLayers: [CALayer?] = []     // icon (or separator line) per item
     private var dotLayers: [CALayer?] = []      // "running" indicator per item
@@ -148,6 +150,23 @@ final class IconsView: NSView {
         relayout()
     }
 
+    /// Swap only the changed icon bitmaps; keep hover, magnification and bounce intact.
+    func updateBadges(_ labels: [String: String]) {
+        let old = badges
+        badges = labels
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, item) in items.enumerated() where item.kind == .app && old[item.id] != labels[item.id] {
+            if let icon = tileLayers[i] { setImage(of: icon, for: item) }
+        }
+        CATransaction.commit()
+    }
+
+    private func setImage(of layer: CALayer, for item: DockItem) {
+        layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,
+                                          scale: layer.contentsScale, badge: item.kind == .app ? badges[item.id] : nil)
+    }
+
     private func rebuildLayers() {
         tileLayers.forEach { $0?.removeFromSuperlayer() }
         dotLayers.forEach { $0?.removeFromSuperlayer() }
@@ -155,7 +174,6 @@ final class IconsView: NSView {
         dotLayers = []
 
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        let maxPoints = metrics.base * metrics.maxScale
 
         for item in items {
             switch item.kind {
@@ -170,11 +188,11 @@ final class IconsView: NSView {
                 dotLayers.append(nil)
             case .app, .folder, .trash:
                 let icon = CALayer()
-                icon.contents = IconCache.raster(for: item, points: maxPoints, scale: scale)
                 icon.contentsGravity = .resize
                 icon.minificationFilter = .trilinear
                 icon.magnificationFilter = .linear
                 icon.contentsScale = scale
+                setImage(of: icon, for: item)
                 layer?.insertSublayer(icon, below: tipBox)
                 tileLayers.append(icon)
 
