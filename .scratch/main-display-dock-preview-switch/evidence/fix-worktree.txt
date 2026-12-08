@@ -1,0 +1,77 @@
+# On-device comparison; only test aliases, geometry and owner changes.
+# Both product processes were selected by exact executable and WindowServer / AX PID.
+product=.scratch/main-display-dock-preview-switch/.runtime/swift-build/arm64-apple-macosx/debug/DockEcho
+
+[before | PID 30750 | product 14f901f | main display | 2 A windows]
+from=1267.9,1072.5 to=1368.0,937.0 goal=far plannedMs=440.0 initialPanel=1016.0,823.0,474.0,208.0
+t=    2.1 point=1267.9,1072.5 dock=A owner=A panel=1016.0,823.0,474.0,208.0 reason=start
+t=  117.7 point=1280.5,1055.5 dock=B owner=? panel=1016.0,823.0,474.0,208.0 reason=move
+t=  133.3 point=1296.1,1034.3 dock=B owner=B panel=1184.0,823.0,244.0,208.0 reason=move
+t=  450.7 point=1367.6,937.6 dock=- owner=B panel=1184.0,823.0,244.0,208.0 reason=move
+t=  967.9 point=1368.0,937.0 dock=- owner=B panel=1184.0,823.0,244.0,208.0 reason=end
+RED A->B en route to A tile; firstSelectedB=117.7 firstVisibleB=133.3 end=B
+
+[after | PID 39102 | main display, real Dock + copy enabled | 4 A windows then 2]
+verified on-diagonal point=1295.4,1061.8 ownerWhenStopped=B
+from=1259.5,1076.0 to=1598.0,942.0 goal=far plannedMs=440.0 initialPanel=786.0,828.0,934.0,208.0
+t=  975.2 point=1598.0,942.0 dock=- owner=A panel=786.0,828.0,934.0,208.0 reason=end
+PASS A remained visible into its tile
+copy-view + controller screenIndex=0 goal=far ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+verified on-diagonal point=1295.4,1061.8 ownerWhenStopped=B
+from=1259.5,1076.0 to=1598.0,942.0 goal=far plannedMs=1600.0 initialPanel=786.0,828.0,934.0,208.0
+t= 2133.6 point=1598.0,942.0 dock=- owner=A panel=786.0,828.0,934.0,208.0 reason=end
+PASS A remained visible into its tile
+copy-view + controller screenIndex=0 goal=far ms=1600.0 inputs=A>B>away owners=A beforeHold=["A"]
+from=1259.5,1076.0 to=1598.0,937.0 goal=elbow plannedMs=440.0 initialPanel=786.0,823.0,934.0,208.0
+t=  985.1 point=1598.0,937.0 dock=- owner=A panel=786.0,823.0,934.0,208.0 reason=end
+PASS A remained visible into its tile
+copy-view + controller screenIndex=0 goal=elbow ms=440.0 inputs=A>away owners=A beforeHold=["A"]
+from=1259.5,1076.0 to=1313.3,1076.0 goal=B plannedMs=560.0 initialPanel=786.0,823.0,934.0,208.0
+t= 1092.3 point=1313.3,1076.0 dock=B owner=B panel=1184.0,823.0,244.0,208.0 reason=end
+CONTROL B A->B OK
+copy-view + controller screenIndex=0 goal=B ms=560.0 inputs=A>B owners=A>B beforeHold=["A", "B"]
+from=1259.5,1076.0 to=1299.8,1059.0 goal=settle plannedMs=560.0 initialPanel=786.0,823.0,934.0,208.0
+t= 1095.2 point=1299.8,1059.0 dock=B owner=B panel=1191.0,828.0,244.0,208.0 reason=end
+CONTROL settle A->B OK
+copy-view + controller screenIndex=0 goal=settle ms=560.0 inputs=A>B owners=A>B beforeHold=["A"]
+worktree recorded hover samples=A>A>A>A finalWidth=934.0 dropB=false
+fixture A windows=2
+verified on-diagonal point=1295.4,1044.2 ownerWhenStopped=B
+from=1273.5,1076.0 to=1369.0,937.0 goal=far plannedMs=440.0 initialPanel=1022.0,828.0,474.0,208.0
+t=  950.4 point=1369.0,937.0 dock=- owner=A panel=1022.0,828.0,474.0,208.0 reason=end
+PASS A remained visible into its tile
+copy-view + controller screenIndex=0 goal=far ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+verified on-diagonal point=1295.4,1044.2 ownerWhenStopped=B
+from=1273.5,1076.0 to=1369.0,937.0 goal=far plannedMs=1600.0 initialPanel=1017.0,823.0,474.0,208.0
+t= 2168.6 point=1369.0,937.0 dock=- owner=A panel=1017.0,823.0,474.0,208.0 reason=end
+PASS A remained visible into its tile
+copy-view + controller screenIndex=0 goal=far ms=1600.0 inputs=A>B>away owners=A beforeHold=["A"]
+from=1273.5,1076.0 to=1369.0,937.0 goal=elbow plannedMs=440.0 initialPanel=1017.0,823.0,474.0,208.0
+t=  970.1 point=1369.0,937.0 dock=- owner=A panel=1017.0,823.0,474.0,208.0 reason=end
+PASS A remained visible into its tile
+copy-view + controller screenIndex=0 goal=elbow ms=440.0 inputs=A>away owners=A beforeHold=["A"]
+from=1273.5,1076.0 to=1313.3,1076.0 goal=B plannedMs=560.0 initialPanel=1017.0,823.0,474.0,208.0
+t= 1106.1 point=1313.3,1076.0 dock=B owner=B panel=1191.0,828.0,244.0,208.0 reason=end
+CONTROL B A->B OK
+copy-view + controller screenIndex=0 goal=B ms=560.0 inputs=A>B owners=A>B beforeHold=["A", "B"]
+from=1273.5,1076.0 to=1303.3,1059.0 goal=settle plannedMs=560.0 initialPanel=1017.0,823.0,474.0,208.0
+t= 1070.2 point=1303.3,1059.0 dock=B owner=B panel=1191.0,828.0,244.0,208.0 reason=end
+CONTROL settle A->B OK
+copy-view + controller screenIndex=0 goal=settle ms=560.0 inputs=A>B owners=A>B beforeHold=["A"]
+worktree recorded hover samples=A>A>A>A>A>A finalWidth=474.0 dropB=false
+worktree recorded hover samples=A>A>A>A>A>A>A>A>A>A>A>A finalWidth=474.0 dropB=false
+copy-view + controller screenIndex=0 goal=select ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+fixture tile selected; exact AX window focused, panel hidden
+
+[absolute endpoint control | PID 43276 | identical product, same four-window start and end as both diagonals above]
+from=1259.5,1076.0 to=1598.0,942.0 goal=elbow plannedMs=440.0 initialPanel=786.0,823.0,934.0,208.0
+pathEndpoint=1598.0,942.0
+t=    2.2 point=1259.5,1076.0 dock=A owner=A panel=786.0,823.0,934.0,208.0 reason=start
+t=  402.6 point=1529.6,942.0 dock=- owner=A panel=786.0,823.0,934.0,208.0 reason=move
+t=  987.5 point=1598.0,942.0 dock=- owner=A panel=786.0,823.0,934.0,208.0 reason=end
+PASS A remained visible into its tile
+
+[additional edge path | diagnostic input tap, not counted as a passing A/B route]
+4 A windows, +20 pt starting bias. A -> B -> away -> unrelated non-previewable Dock item.
+Real Dock item rect=(1355.38,10.00,52.97,68.97) pointer=(1356.52,74.58) inside=true (AppKit).
+Existing .other dismissal ran. No show(B) on the uninterrupted diagonal; a separate stationary calibration intentionally showed B.
