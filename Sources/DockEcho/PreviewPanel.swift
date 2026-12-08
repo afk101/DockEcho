@@ -42,10 +42,22 @@ final class PreviewContentView: NSVisualEffectView {
         state = .active
         appearance = NSAppearance(named: .darkAqua)
         wantsLayer = true
-        layer?.cornerRadius = 14
+        let radius = PreviewPanelConstants.cornerRadius
+        layer?.cornerRadius = radius
         layer?.masksToBounds = true
         layer?.borderWidth = 0.5
         layer?.borderColor = NSColor.white.withAlphaComponent(0.25).cgColor
+
+        // The layer clips the content; AppKit needs a mask for the behind-window material and shadow.
+        let side = 2 * radius + 1
+        let mask = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        mask.resizingMode = .stretch
+        maskImage = mask
 
         header.font = .systemFont(ofSize: 12, weight: .semibold)
         header.textColor = .secondaryLabelColor

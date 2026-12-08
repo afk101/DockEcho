@@ -9,3 +9,7 @@ enum DockBadgeConstants {
     static let fontFraction: CGFloat = 0.72
     static let horizontalPaddingFraction: CGFloat = 0.20
 }
+
+enum PreviewPanelConstants {
+    static let cornerRadius: CGFloat = 14
+}
