@@ -40,7 +40,7 @@ if mode=="capture" {
         }
         fflush(stdout)
     }
-    watcher.start(); print("ready");fflush(stdout);loop(Double(args.dropFirst().first ?? "5") ?? 5);exit(0)
+    watcher.start(trackingBounds: false); print("ready");fflush(stdout);loop(Double(args.dropFirst().first ?? "5") ?? 5);exit(0)
 }
 func owner(of panel: PreviewPanel) -> String {
     guard panel.isVisible else { return "-" }

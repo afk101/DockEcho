@@ -1,0 +1,119 @@
+2026-12-09 · macOS 26.5 arm64 · DockEcho 工作树；A/B/C 均为本地临时单窗应用。
+不保留桌面截图或其他应用名。以下为判定相关的实际输出。独立重跑才计入；设备实测、事件重放、无图对照各自计数。
+
+=== 产品 3a8ad71：修前上缘 AppKit 重放（先于产品修改） ===
+mode=replay scenario=strip N=6 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local= slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=2 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=3 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=A tip=A header=C title=C owner=C image=C lastHover=away events=away result=mismatch
+trial=4 dwellMs=650 retention=- insidePanel=false top=other local=else.m slot=B tip=B header=- title=- owner=- image=- lastHover=away events=away result=missing
+trial=5 dwellMs=650 retention=yes insidePanel=false top=other local= slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=6 dwellMs=650 retention=yes insidePanel=false top=other local= slot=A tip=A header=C title=C owner=C image=C lastHover=away events=away result=mismatch
+total=6 match=0 mismatch=5 missing=1 unscorable=0 imageNotScored=1
+
+=== 原始 Sources 重建：实机系统指针，标准 NSApp.run()，基线 ===
+mode=real scenario=liveStrip N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.in,else.m slot=B tip=B header=A title=A owner=A image=A lastHover=away events=B>away result=mismatch
+trial=2 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.out,else.m,copy.in,else.m slot=C tip=C header=B title=B owner=B image=B lastHover=away events=C>away result=mismatch
+trial=3 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.out,else.m,copy.in,else.m slot=A tip=A header=B title=B owner=B image=B lastHover=away events=B>A>away result=mismatch
+total=3 match=0 mismatch=3 missing=0 unscorable=0 imageNotScored=0
+
+=== 相同输入、同批夹具、同一驱动：实机候选 ===
+mode=real scenario=liveStrip N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.in,else.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+trial=2 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.out,else.m,copy.in,copy.m slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+trial=3 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.out,copy.m,copy.in,else.m slot=A tip=A header=A title=A owner=A image=A lastHover=A events=B>A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== 实机候选另一轮：标准主循环 ===
+mode=real scenario=liveStrip N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.in,else.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+trial=2 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.out,else.m,copy.in,else.m slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+trial=3 NSApp.run sweep8+dwell650 retention=yes insidePanel=false top=copy local=copy.out,else.m,copy.in,else.m slot=A tip=A header=A title=A owner=A image=A lastHover=A events=B>A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== 实机候选：离开整个测试窗 25ms 后返回上缘 ===
+mode=real scenario=return N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 leave25-return retention=yes insidePanel=false top=copy local=copy.in,else.m,copy.out,else.m,copy.in,copy.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=away>B result=match
+trial=2 leave25-return retention=yes insidePanel=false top=copy local=copy.out,copy.m,copy.in,else.m,copy.out,else.m,copy.in,copy.m slot=C tip=C header=C title=C owner=C image=C lastHover=C events=away>C result=match
+trial=3 leave25-return retention=yes insidePanel=false top=copy local=copy.out,copy.m,copy.in,else.m,copy.out,else.m,copy.in,else.m slot=A tip=A header=A title=A owner=A image=A lastHover=A events=away>A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== 系统原生 Dock 外屏对照（不作复制 Dock 的证明） ===
+mode=native scenario=switch N=2 screen=1 scale=1.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 rapid18x4 retention=- insidePanel=false top=other local= slot=B tip=B header=B title=B owner=B image=B lastHover=- events= result=match
+trial=2 rapid18x4 retention=- insidePanel=false top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=- events= result=match
+total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== 严格身份与实图：逐组 83/83 ===
+green-strip.log total=6 match=6 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+green-switch.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+green-return.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+green-painted.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+green-center.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+green-coldstrip.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+green-sweepStrip.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-rapidstrip.log total=4 match=4 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-returnstrip.log total=4 match=4 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-bottom-off.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-bottom-49.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-bottom-96.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-left-off.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-left-49.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-left-96.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-right-off.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-right-49.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-right-96.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-screen1.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-long.log total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-y61.log total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-y63.log total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-overhang-bottom.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-overhang-left.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+accept-overhang-right.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+last-command.log total=6 match=6 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== 机械手动泵事件试探：9 个目标标签没有核实，不是通过 ===
+accept-real.log total=3 match=0 mismatch=0 missing=0 unscorable=3 imageNotScored=0
+accept-reenter.log total=3 match=0 mismatch=0 missing=0 unscorable=3 imageNotScored=0
+accept-active.log total=3 match=0 mismatch=0 missing=0 unscorable=3 imageNotScored=0
+修前单命令和修后早期单跑各有一次未建立起始 A：tip=A header=-；不是已执行的终点。
+
+=== 有意延迟 / 不交付截图，只将有色缩略图计入图像 ===
+accept-asyncA.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=1
+accept-asyncB.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=1
+accept-asyncnonecenter.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=3
+accept-asyncnone.log total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=3
+
+=== 分隔区及实际左击（只用夹具） ===
+mode=replay scenario=dividers N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+gap=sep tip=- lastHover=away header=A noTileOrMenu=true
+gap=space tip=- lastHover=away header=A noTileOrMenu=true
+gap=sep tip=- lastHover=away header=B noTileOrMenu=true
+gap=space tip=- lastHover=away header=B noTileOrMenu=true
+gap=sep tip=- lastHover=away header=C noTileOrMenu=true
+gap=space tip=- lastHover=away header=C noTileOrMenu=true
+total=6 match=6 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+mode=replay scenario=clickbounds N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+fixture=B stripLeftClickRemainedHidden=true centerLeftClickActivated=true
+fixture=C stripLeftClickRemainedHidden=true centerLeftClickActivated=true
+fixture=A stripLeftClickRemainedHidden=true centerLeftClickActivated=true
+total=6 match=6 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== 另一套四窗/双窗的真实视图及控制器事件回放 ===
+path-creep: worktree recorded hover samples=A>A>A>A>A>A>A>A>A>A>A>A finalWidth=474.0 dropB=false
+path-four-B-560: copy-view + controller screenIndex=0 goal=B ms=560.0 inputs=A>B owners=A>B beforeHold=["A", "B"]
+path-four-elbow-440: copy-view + controller screenIndex=0 goal=elbow ms=440.0 inputs=A>away owners=A beforeHold=["A"]
+path-four-far-1600: copy-view + controller screenIndex=0 goal=far ms=1600.0 inputs=A>B>away owners=A beforeHold=["A"]
+path-four-far-440: copy-view + controller screenIndex=0 goal=far ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+path-four-settle-560: copy-view + controller screenIndex=0 goal=settle ms=560.0 inputs=A>B owners=A>B beforeHold=["A"]
+path-recorded-four: worktree recorded hover samples=A>A>A>A finalWidth=934.0 dropB=false
+path-recorded-two: worktree recorded hover samples=A>A>A>A>A>A finalWidth=474.0 dropB=false
+path-select: copy-view + controller screenIndex=0 goal=select ms=440.0 inputs=A>B>away owners=A beforeHold=["A"] / fixture tile selected; exact AX window focused, panel hidden
+path-two-B-560: copy-view + controller screenIndex=0 goal=B ms=560.0 inputs=A>B owners=A>B beforeHold=["A", "B"]
+path-two-elbow-440: copy-view + controller screenIndex=0 goal=elbow ms=440.0 inputs=A>away owners=A beforeHold=["A"]
+path-two-far-1600: copy-view + controller screenIndex=0 goal=far ms=1600.0 inputs=A>B>away owners=A beforeHold=["A"]
+path-two-far-440: copy-view + controller screenIndex=0 goal=far ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+path-two-settle-560: copy-view + controller screenIndex=0 goal=settle ms=560.0 inputs=A>B owners=A>B beforeHold=["A"]
+
+XCTest：新增 1 个真实 DockWindow 入口测试，在基线方向 × 放大配置 9/9 均未上报 B，修后 9 配置通过，完整项目 9 tests / 0 failures。Release 构建通过。

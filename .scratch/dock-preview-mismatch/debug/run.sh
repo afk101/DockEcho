@@ -8,5 +8,5 @@ if [[ -n ${DE_TEST_ASYNC:-} ]]; then binary=check-paced; build=paced; fi
 "$d/debug/build.sh" "$build"
 "$d/debug/fixtures.sh" start
 trap '"$d/debug/fixtures.sh" stop' EXIT
-sleep 0.8
+sleep 2   # Allow the three separate fixture apps to publish their initial AX windows.
 "$d/.runtime/$binary" "$mode" "$scenario" "$n" "$screen"

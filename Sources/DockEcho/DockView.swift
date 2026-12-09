@@ -75,7 +75,8 @@ final class IconsView: NSView {
     // State
     private var scales: [CGFloat] = []
     private var rects: [NSRect] = []
-    private var hovering = false
+    private var hoverPoint: NSPoint?
+    private var hovering: Bool { hoverPoint != nil }
     private var hoverAmount: CGFloat = 0        // 0...1, eased on enter/exit
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
@@ -84,10 +85,11 @@ final class IconsView: NSView {
     private var bounceObserver: NSObjectProtocol?
     private let driver = FrameDriver()
 
-    /// Reports for the window previews: the icon under the pointer (nil when none) and presses.
-    var onHoverItem: ((DockItem?, NSRect) -> Void)?
+    /// The item under the pointer (nil when none), its drawn rect for placement, and its hover area for tracking.
+    var onHoverItem: ((DockItem?, NSRect, NSRect) -> Void)?
     var onPress: (() -> Void)?
     private var reportedIndex: Int?
+    private var reportedArea = NSRect.zero
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -144,8 +146,8 @@ final class IconsView: NSView {
     }
 
     func resetHover() {
-        reportHover(at: nil)
-        hovering = false
+        hoverPoint = nil
+        reportHover(nil)
         hoverAmount = 0
         anchor = nil
         driver.stop()
@@ -255,15 +257,12 @@ final class IconsView: NSView {
         let (centers, total) = m.baseLayout(items)
         let originMain = (mainLength - total) / 2
         let sigma = m.base * 1.1
-        var best: (idx: Int, dist: CGFloat)?
         for (i, item) in items.enumerated() {
             guard item.isTile else { scales[i] = 1; continue }
             let d = abs(lastMain - (originMain + centers[i]))
             let g = 1 + (m.maxScale - 1) * exp(-(d * d) / (2 * sigma * sigma))
             scales[i] = 1 + (g - 1) * hoverAmount
-            if best == nil || d < best!.dist { best = (i, d) }
         }
-        anchor = best?.idx
     }
 
     private func currentRects() -> [NSRect] {
@@ -342,8 +341,11 @@ final class IconsView: NSView {
                 }
             }
         }
+        let slot = hoverPoint.flatMap { hoverSlot(at: $0) }
+        if hovering { anchor = slot?.index }
         updateTip()
         CATransaction.commit()
+        if hovering { reportHover(slot) }
     }
 
     private func updateTip() {
@@ -382,13 +384,30 @@ final class IconsView: NSView {
     }
 
     /// The copy owns half the gap on each side of a tile, not just its painted icon.
-    func hitBounds(for r: NSRect) -> NSRect {
+    private func hitBounds(for r: NSRect) -> NSRect {
         let half = metrics.spacing / 2
         switch metrics.orientation {
         case .bottom: return NSRect(x: r.minX - half, y: 0, width: r.width + 2 * half, height: r.maxY)
         case .left:   return NSRect(x: 0, y: r.minY - half, width: r.maxX, height: r.height + 2 * half)
         case .right:  return NSRect(x: r.minX, y: r.minY - half, width: bounds.width - r.minX, height: r.height + 2 * half)
         }
+    }
+
+    /// On the shelf the whole tile column can be hovered, even above its ink. Outside
+    /// the shelf only an actual (possibly magnified) icon can intercept travel to the panel.
+    private func hoverSlot(at point: NSPoint) -> (index: Int, area: NSRect)? {
+        let shelf = makeRect(mainCenter: mainLength / 2, mainSize: metrics.baseLayout(items).total,
+                             cross: 0, crossSize: metrics.shelfThickness)
+        let onShelf = shelf.contains(point)
+        for i in rects.indices where items[i].isTile {
+            let r = rects[i]
+            let area = onShelf
+                ? makeRect(mainCenter: mainCenter(of: r), mainSize: (vertical ? r.height : r.width) + metrics.spacing,
+                           cross: 0, crossSize: metrics.shelfThickness).intersection(shelf)
+                : hitBounds(for: r)
+            if area.contains(point) { return (i, area) }
+        }
+        return nil
     }
 
     // MARK: Animation
@@ -422,10 +441,9 @@ final class IconsView: NSView {
             return
         }
         lastMain = mainCoord(p)
-        hovering = true
+        hoverPoint = p
         relayout()                       // magnification follows the cursor with no lag
         if hoverAmount < 1 { driver.start() }
-        reportHover(at: convert(event.locationInWindow, from: nil))
     }
 
     /// Like the real Dock: the hover starts on the shelf, then lasts while the pointer stays on
@@ -453,22 +471,28 @@ final class IconsView: NSView {
     /// Ends the hover when the window stops taking the pointer (no mouseExited comes then).
     func endHover() {
         guard hovering else { return }
-        reportHover(at: nil)
-        hovering = false
+        hoverPoint = nil
+        reportHover(nil)
         driver.start()
     }
 
-    /// Tells the previews which icon is under the pointer, only when it changes.
-    private func reportHover(at point: NSPoint?) {
-        let i = point.flatMap { index(at: $0) }
-        guard i != reportedIndex else { return }
-        reportedIndex = i
-        if let i, i < rects.count { onHoverItem?(items[i], rects[i]) } else { onHoverItem?(nil, .zero) }
+    /// Send the same slot used by the label. An unchanged tile needs a fresh area only
+    /// when the pointer leaves the one already reported (e.g. onto a magnified overhang).
+    private func reportHover(_ slot: (index: Int, area: NSRect)?) {
+        if let slot, let point = hoverPoint {
+            guard reportedIndex != slot.index || !reportedArea.contains(point) else { return }
+            reportedIndex = slot.index
+            reportedArea = slot.area
+            onHoverItem?(items[slot.index], rects[slot.index], slot.area)
+        } else if reportedIndex != nil {
+            reportedIndex = nil
+            onHoverItem?(nil, .zero, .zero)
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
-        reportHover(at: nil)
-        hovering = false
+        hoverPoint = nil
+        reportHover(nil)
         driver.start()
     }
 

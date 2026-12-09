@@ -36,9 +36,19 @@ for f in fixtures {
     guard let u=f.bundleURL, u.deletingLastPathComponent().standardizedFileURL==dir else {block("fixture path differs")}
     guard WindowList.windows(of:f).count==1 else {block("fixture window not available")}
 }
-let fixtureItems=zip(names,fixtures).map { DockItem(id:id($0.0),url:$0.1.bundleURL!,name:"DMEcho"+$0.0,isRunning:true,kind:.app) }
+var fixtureItems=zip(names,fixtures).map { DockItem(id:id($0.0),url:$0.1.bundleURL!,name:"DMEcho"+$0.0,isRunning:true,kind:.app) }
+if scenario=="dividers", mode=="replay" {
+    let gaps=[("sep", DockItem.Kind.separator),("space", .spacer)].map {
+        DockItem(id:id($0.0),url:fixtures[0].bundleURL!,name:"",isRunning:false,kind:$0.1)
+    }
+    fixtureItems.insert(contentsOf:gaps,at:1)
+}
 var cfg=DockSettings.load()
-guard cfg.orientation == .bottom else {block("requires bottom Dock")}
+guard cfg.orientation == .bottom || mode=="replay" else {block("physical checks require bottom Dock")}
+if mode=="replay", let raw=ProcessInfo.processInfo.environment["DE_TEST_ORIENTATION"] {
+    guard let setting=DockOrientation(rawValue:raw) else { block("invalid test orientation") }
+    cfg.orientation=setting
+}
 if !full, let size=ProcessInfo.processInfo.environment["DE_TEST_LARGE"].flatMap(Double.init) {cfg.magnification=true;cfg.largeSize=size}
 if !full, ProcessInfo.processInfo.environment["DE_TEST_MAG"]=="off" { cfg.magnification=false }
 var virtual=NSPoint.zero,expectedPhysical:CGPoint?
@@ -75,7 +85,17 @@ if full {
     copy.update(items:fixtureItems,settings:cfg,on:screen)
 }
 guard let root=copy.contentView as? DockRootView else { block("no copy view") }
-if physical { guard CGPreflightPostEventAccess() else {block("no mouse event access")} } else { copy.ignoresMouseEvents=true }
+let stopEvents:[CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]
+func activityCounts() -> [UInt32] {
+    stopEvents.map { CGEventSource.counterForEventType(.combinedSessionState,eventType:$0) }
+}
+let initialActivity=activityCounts()
+if physical {
+    guard CGPreflightPostEventAccess() else {block("no mouse event access")}
+    guard (stopEvents + [.mouseMoved]).allSatisfy({
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:$0) >= 8
+    }) else {block("desktop recently active; no system pointer movement")}
+} else { copy.ignoresMouseEvents=true }
 if mode=="real" {
     // Same production view and tracking on a real display. Move only our own test shelf
     // sideways so the user's installed copy does not sit on top of these fixtures.
@@ -107,27 +127,33 @@ let monitor=NSEvent.addLocalMonitorForEvents(matching:[.mouseMoved,.mouseEntered
     let recipient=e.windowNumber == copy.windowNumber ? "copy":e.windowNumber==panel.windowNumber ? "panel":"else"
     let v=recipient+"."+type;if localTypes.last != v {localTypes.append(v)};return e
 }
-let baseY=4.0
 func targetPoint(_ t:String,_ band:String)->NSPoint {
     if mode=="native" {
         guard let r=nativeRect(t), r.intersects(screen.frame) else { block("real Dock fixture absent on requested screen") }
         return NSPoint(x:r.midX, y: band=="off" ? r.maxY+290 : band=="strip" ? r.maxY-2 : r.midY)
     }
     guard let i=items.firstIndex(where:{$0.id==id(t)}) else {block("fixture not in visible copy")}
-    let x=copy.frame.midX-cells.total/2+cells.centers[i]
+    let along=cells.centers[i]-cells.total/2
     let y:CGFloat
     switch band {
     case "strip": y=ProcessInfo.processInfo.environment["DE_TEST_Y"].flatMap(Double.init) ?? (m.iconEdge+m.base*m.maxScale+m.shelfThickness)/2
+    case "overhang": y=m.iconEdge+m.base*m.maxScale*0.82
     case "off": y=m.shelfThickness+m.overhang+280
     case "painted": y=m.iconEdge+m.base*0.92
     default: y=m.iconEdge+m.base/2
     }
-    return NSPoint(x:x,y:screen.frame.minY+baseY+y)
+    let f=copy.frame
+    switch m.orientation {
+    case .bottom: return NSPoint(x:f.midX+along, y:f.minY+y)
+    case .left: return NSPoint(x:f.minX+y, y:f.midY-along)
+    case .right: return NSPoint(x:f.maxX-y, y:f.midY-along)
+    }
 }
 func asQuartz(_ p:NSPoint)->CGPoint {
     ScreenGeometry.quartz(fromCocoa:NSRect(origin:p,size:.zero)).origin
 }
 func held()->Bool {
+    guard activityCounts()==initialActivity else {return false}
     guard let p=expectedPhysical else {return true}
     guard let now=CGEvent(source:nil)?.location else {return false}
     return hypot(p.x-now.x,p.y-now.y)<3
@@ -232,7 +258,47 @@ func check(_ t:String,_ when:String){
     print("\(when) retention=\(retention) insidePanel=\(inside) top=\(sink) local=\(localTypes.joined(separator:",")) slot=\(t) \(s.desc) lastHover=\(input) events=\(tokens.joined(separator:">")) result=\(result)")
     tokens.removeAll();localTypes.removeAll()
 }
-print("mode=\(mode) scenario=\(scenario) N=\(count) screen=\(screenIndex) base=\(m.base) maxScale=\(m.maxScale) shelfTop=\(m.shelfThickness) paintedTopMax=\(m.iconEdge+m.base*m.maxScale)")
+print("mode=\(mode) scenario=\(scenario) N=\(count) screen=\(screenIndex) scale=\(screen.backingScaleFactor) orientation=\(m.orientation) base=\(m.base) maxScale=\(m.maxScale) shelfTop=\(m.shelfThickness) paintedTopMax=\(m.iconEdge+m.base*m.maxScale)")
+func finish() -> Never {
+    restoreIfOwned?()
+    tick.invalidate();ctrl.hideNow();copy.orderOut(nil)
+    print("total=\(matched+mismatch+missing+badInput) match=\(matched) mismatch=\(mismatch) missing=\(missing) unscorable=\(badInput) imageNotScored=\(missingImage)")
+    if mismatch>0 || missing>0 {exit(1)}
+    let strict=ProcessInfo.processInfo.environment["DE_TEST_FULL_PIXELS"]=="1"
+    exit(badInput>0 || (strict && missingImage>0) ? 2:0)
+}
+// Use the same AppKit main loop as the product. Schedule the system-pointer inputs
+// between callbacks: never pump events manually or send a mouseMoved to the view.
+if mode=="real", scenario=="liveStrip" {
+    var steps=[(delay:Double,action:()->Void)]()
+    func add(_ delay:Double, _ action:@escaping ()->Void) { steps.append((delay,action)) }
+    for k in 1...count {
+        let a=names[(k-1)%3], b=names[k%3]
+        let start=targetPoint(a,"center"), end=targetPoint(b,"strip")
+        add(0) {move(targetPoint(a,"off"))}
+        add(0.36) {move(start)}
+        add(0.65) {
+            let s=readPanel()
+            guard s.label==a, s.header==a, s.owner==a else {block("real run-loop initial panel not verified: "+s.desc)}
+            tokens.removeAll()
+        }
+        for i in 1...8 {
+            let f=Double(i)/8
+            let p=NSPoint(x:start.x+(end.x-start.x)*f,y:start.y+(end.y-start.y)*f)
+            add(0.012) {move(p)}
+        }
+        add(0.65) {check(b,"trial=\(k) NSApp.run sweep8+dwell650")}
+    }
+    func next(_ i:Int) {
+        if i==steps.count {finish()}
+        DispatchQueue.main.asyncAfter(deadline:.now()+steps[i].delay) {
+            guard held() else {stopMovement()}
+            steps[i].action()
+            next(i+1)
+        }
+    }
+    next(0);app.run();block("event loop returned before verification")
+}
 // Establish an A panel at the normal center before every test.
 for k in 1...count {
     let a=names[(k-1)%3], b=names[k%3], c=names[(k+1)%3]
@@ -242,24 +308,58 @@ for k in 1...count {
     let start=readPanel()
     guard start.label==a, start.header==a, start.owner==a else {block("starting panel not verified: "+start.desc+" hover="+input+" events="+tokens.joined(separator:">")+" local="+localTypes.joined(separator:","))}
     tokens.removeAll()
+    let switchBand=ProcessInfo.processInfo.environment["DE_TEST_BAND"] ?? "center"
     switch scenario {
     case "sweepStrip","sweepCenter":
         let band=scenario=="sweepStrip" ? "strip":"center", entry=targetPoint(a,"center"), bend=targetPoint(a,band), end=targetPoint(b,band)
         if band=="strip" {trace(entry,bend,4,0.009)}
         trace(bend,end,8,0.009);finishAt(end);pump(0.65);check(b,"trial=\(k) sweep8x9+dwell650")
+    case "overhang":
+        guard m.iconEdge+m.base*m.maxScale*0.82 > m.shelfThickness else {block("needs magnified overhang")}
+        move(targetPoint(b,"center"));pump(0.012)
+        move(targetPoint(b,"overhang"));pump(0.65);check(b,"trial=\(k) same-slot-outside-shelf")
+    case "dividers":
+        for gap in ["sep","space"] {
+            move(targetPoint(a,"center"));pump(0.65)
+            let pt=targetPoint(gap,"strip")
+            move(pt);pump(0.40)
+            let s=readPanel()
+            let e=NSEvent.mouseEvent(with:.rightMouseDown,location:copy.convertPoint(fromScreen:pt),modifierFlags:[],
+                                     timestamp:0,windowNumber:copy.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:0)!
+            let empty=s.label=="-" && input=="away" && root.icons.menu(for:e)==nil && (s.header=="-" || s.header==a)
+            print("gap=\(gap) tip=\(s.label) lastHover=\(input) header=\(s.header) noTileOrMenu=\(empty)")
+            if empty {matched+=1} else {mismatch+=1}
+        }
+    case "clickbounds":
+        guard mode=="replay", let target=fixtures.first(where:{tag($0.bundleIdentifier)==b}) else {block("test app required")}
+        let previous=NSWorkspace.shared.frontmostApplication
+        func clickIcon(_ pt:NSPoint) {
+            move(pt)
+            for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
+                let e=NSEvent.mouseEvent(with:type,location:copy.convertPoint(fromScreen:pt),modifierFlags:[],
+                                          timestamp:0,windowNumber:copy.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:0)!
+                if type == .leftMouseDown {root.icons.mouseDown(with:e)} else {root.icons.mouseUp(with:e)}
+            }
+        }
+        _=target.hide();pump(0.25)
+        guard target.isHidden else {block("fixture did not enter the hidden control state")}
+        clickIcon(targetPoint(b,"strip"));pump(0.30)
+        let stayedHidden=target.isHidden
+        clickIcon(targetPoint(b,"center"));pump(0.50)
+        let activated = !target.isHidden && NSWorkspace.shared.frontmostApplication?.processIdentifier==target.processIdentifier
+        print("fixture=\(b) stripLeftClickRemainedHidden=\(stayedHidden) centerLeftClickActivated=\(activated)")
+        for ok in [stayedHidden,activated] {if ok {matched+=1} else {mismatch+=1}}
+        if activated {previous?.activate(options:[])}
     case "strip","center","painted":
         let dwell=ProcessInfo.processInfo.environment["DE_TEST_HOLD"].flatMap(Double.init) ?? 0.65;move(targetPoint(b,scenario));pump(dwell);check(b,"trial=\(k) dwellMs="+String(Int(dwell*1000)))
     case "return":
-        move(targetPoint(c,"center"));pump(0.018);move(targetPoint(a,"off"));pump(0.025);move(targetPoint(b,"center"));if physical {finishAt(targetPoint(b,"center"))};pump(0.66);check(b,"trial=\(k) leave25-return")
+        move(targetPoint(c,switchBand));pump(0.018);move(targetPoint(a,"off"));pump(0.025);move(targetPoint(b,switchBand));if physical {finishAt(targetPoint(b,switchBand))};pump(0.66);check(b,"trial=\(k) leave25-return")
     case "switch":
-        for target in [b,c,a,b] {move(targetPoint(target,"center"));pump(0.018)}
-        if physical {finishAt(targetPoint(b,"center"))};pump(0.65);check(b,"trial=\(k) rapid18x4")
+        for target in [b,c,a,b] {move(targetPoint(target,switchBand));pump(0.018)}
+        if physical {finishAt(targetPoint(b,switchBand))};pump(0.65);check(b,"trial=\(k) rapid18x4")
     case "brief":
         move(targetPoint(b,"center")); pump(0.010);check(b,"trial=\(k) early10");pump(0.65);check(b,"trial=\(k) settled")
     default: block("invalid scenario")
     }
 }
-restoreIfOwned?()
-tick.invalidate();ctrl.hideNow();copy.orderOut(nil)
-print("total=\(matched+mismatch+missing+badInput) match=\(matched) mismatch=\(mismatch) missing=\(missing) unscorable=\(badInput) imageNotScored=\(missingImage)")
-if mismatch>0 || missing>0 {exit(1)};exit(badInput>0 ? 2:0)
+finish()

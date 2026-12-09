@@ -29,7 +29,7 @@ final class DockWindow: NSPanel {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         contentView = root
-        root.icons.onHoverItem = { [weak self] item, rect in self?.reportHover(item, rect) }
+        root.icons.onHoverItem = { [weak self] item, icon, hit in self?.reportHover(item, icon, hit) }
         root.icons.onPress = { [weak self] in self?.onIconClick?() }
     }
 
@@ -95,7 +95,7 @@ final class DockWindow: NSPanel {
 
     // MARK: Window previews
 
-    private func reportHover(_ item: DockItem?, _ rectInView: NSRect) {
+    private func reportHover(_ item: DockItem?, _ rectInView: NSRect, _ hit: NSRect) {
         guard let item else { onHover?(.away); return }
         guard item.kind == .app, item.isRunning,
               let screen = ScreenGeometry.screen(withID: displayID) else {
@@ -112,7 +112,6 @@ final class DockWindow: NSPanel {
         case .left:   anchor = NSRect(x: f.minX, y: icon.minY, width: reach, height: icon.height)
         case .right:  anchor = NSRect(x: f.maxX - reach, y: icon.minY, width: reach, height: icon.height)
         }
-        let hit = root.icons.hitBounds(for: rectInView)
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
         onHover?(.app(HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
                                   orientation: metrics.orientation, hitArea: hitArea)))
