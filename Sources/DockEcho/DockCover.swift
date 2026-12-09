@@ -5,7 +5,9 @@ import ScreenCaptureKit
 struct DockCoverRegion: Equatable {
     let displayID: CGDirectDisplayID
     let dockPID: pid_t
+    let display: CGRect
     let frame: CGRect
+    let captureFrame: CGRect
 
     init?(dock: VisibleDock, display: CGRect, settings: DockSettings, scale: CGFloat) {
         // The trial is limited to the bottom, non-auto-hiding 1× configuration tested in person.
@@ -17,10 +19,29 @@ struct DockCoverRegion: Equatable {
                           width: dock.frame.width + 2 * DockCoverConstants.sidePadding,
                           height: display.maxY - dock.frame.minY + DockCoverConstants.topPadding)
             .integral.intersection(display)
-        guard !band.isEmpty, band.height <= display.height * DockCoverConstants.maximumHeightFraction else { return nil }
+        let heightLimit = floor(display.height * DockCoverConstants.maximumHeightFraction)
+        guard !band.isEmpty, band.height <= heightLimit else { return nil }
         displayID = dock.displayID
         dockPID = dock.pid
+        self.display = display
         frame = band
+        let side = DockCoverConstants.handoffSideReserve
+        let top = min(DockCoverConstants.handoffTopReserve, heightLimit - band.height)
+        captureFrame = CGRect(x: band.minX - side, y: band.minY - top,
+                              width: band.width + 2 * side, height: band.height + top)
+            .intersection(display)
+    }
+
+    func safelyCovers(_ other: DockCoverRegion) -> Bool {
+        displayID == other.displayID && dockPID == other.dockPID && display == other.display
+            && captureFrame.contains(other.frame)
+    }
+
+    func canReuse(for other: DockCoverRegion) -> Bool {
+        guard safelyCovers(other) else { return false }
+        let slop = DockCoverConstants.geometrySlop
+        return abs(frame.minX - other.frame.minX) <= slop && abs(frame.maxX - other.frame.maxX) <= slop
+            && abs(frame.minY - other.frame.minY) <= slop
     }
 }
 
@@ -30,11 +51,13 @@ struct DockCoverRegion: Equatable {
 final class DockCover: NSPanel {
     var onVisibilityChange: (() -> Void)?
     private var requested: DockCoverRegion?
+    private var presented: DockCoverRegion?
     private var capture: Task<Void, Never>?
+    private var firstFrameDeadline: Task<Void, Never>?
     private let backdrop = NSView()
     private var status = "not requested"
 
-    var coveredDisplay: CGDirectDisplayID? { isVisible ? requested?.displayID : nil }
+    var coveredDisplay: CGDirectDisplayID? { isVisible ? presented?.displayID : nil }
     var diagnostics: String { "Same-display local backdrop: \(status)" }
 
     init() {
@@ -66,21 +89,39 @@ final class DockCover: NSPanel {
     }
 
     func update(_ region: DockCoverRegion?) {
+        if let presented, region.map(presented.safelyCovers) != true {
+            hideBackdrop()
+        }
+        if let region, requested?.canReuse(for: region) == true { return }
         guard region != requested else { return }
         requested = region
-        hideBackdrop()
+        cancelFirstFrameDeadline()
+        if region != nil { startFirstFrameDeadline() }
         if let capture { capture.cancel() } else { startCapture() }
     }
 
     private func hideBackdrop() {
+        guard presented != nil else { return }
         orderOut(nil)
         backdrop.layer?.contents = nil
+        presented = nil
+    }
+
+    private func showNative(reason: String) {
+        status = reason
+        let wasVisible = isVisible
+        hideBackdrop()
+        if wasVisible { onVisibilityChange?() }
     }
 
     private func startCapture() {
         guard let region = requested else { status = "not requested or unsupported geometry"; return }
         // Never enter ScreenCaptureKit or request a new permission when access is not already granted.
-        guard CGPreflightScreenCaptureAccess() else { status = "no existing Screen Recording access"; return }
+        guard CGPreflightScreenCaptureAccess() else {
+            cancelFirstFrameDeadline()
+            showNative(reason: "no existing Screen Recording access; showing the native Dock")
+            return
+        }
         status = "waiting for the bounded backdrop"
         capture = Task { [weak self] in
             try? await DockCoverCapture.run(region) { [weak self] image in
@@ -90,29 +131,52 @@ final class DockCover: NSPanel {
         }
     }
 
+    private func startFirstFrameDeadline() {
+        firstFrameDeadline = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: DockCoverConstants.firstFrameTimeoutNanoseconds) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.firstFrameTimedOut()
+        }
+    }
+
+    private func cancelFirstFrameDeadline() {
+        firstFrameDeadline?.cancel()
+        firstFrameDeadline = nil
+    }
+
+    private func firstFrameTimedOut() {
+        requested = nil
+        firstFrameDeadline = nil
+        capture?.cancel()
+        showNative(reason: "no complete backdrop arrived in time; showing the native Dock")
+    }
+
     private func captureEnded(cancelled: Bool) {
         capture = nil
         if cancelled {
-            // Do not overlap streams; finish stopping the old region before starting another.
-            startCapture()
+            // Keep the old safe image while changing regions, but never overlap streams.
+            if requested != nil { startCapture() }
         } else {
-            status = "capture unavailable; showing the native Dock"
-            let wasVisible = isVisible
-            hideBackdrop()
-            if wasVisible { onVisibilityChange?() }
+            cancelFirstFrameDeadline()
+            showNative(reason: "capture unavailable; showing the native Dock")
         }
     }
 
     private func present(_ image: CGImage, for region: DockCoverRegion) {
         guard !Task.isCancelled, region == requested else { return }
+        cancelFirstFrameDeadline()
         let needsOrdering = !isVisible
-        if needsOrdering { setFrame(ScreenGeometry.cocoa(fromQuartz: region.frame), display: false) }
+        let frame = region.captureFrame
+        if presented != region {
+            status = "capturing \(Int(frame.width))×\(Int(frame.height)) pt at up to \(DockCoverConstants.framesPerSecond) fps"
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if presented != region { setFrame(ScreenGeometry.cocoa(fromQuartz: frame), display: false) }
         backdrop.layer?.contents = image
         CATransaction.commit()
+        presented = region
         if needsOrdering {
-            status = "capturing \(Int(region.frame.width))×\(Int(region.frame.height)) pt at up to \(DockCoverConstants.framesPerSecond) fps"
             orderFrontRegardless()
             onVisibilityChange?()
         }
@@ -133,10 +197,11 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
         guard CGPreflightScreenCaptureAccess() else { return }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         try Task.checkCancellation()
+        let frame = region.captureFrame
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let excluded = content.applications.filter { $0.processID == region.dockPID || $0.processID == ownPID }
         guard let display = content.displays.first(where: { $0.displayID == region.displayID }),
-              display.frame.contains(region.frame),
+              display.frame.contains(frame),
               excluded.contains(where: { $0.processID == region.dockPID }),
               excluded.contains(where: { $0.processID == ownPID }),
               CGPreflightScreenCaptureAccess() else { return }
@@ -150,9 +215,9 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
         let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: wallpaper)
         if #available(macOS 14.2, *) { filter.includeMenuBar = false }
         let config = SCStreamConfiguration()
-        config.sourceRect = region.frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-        config.width = Int(region.frame.width)
-        config.height = Int(region.frame.height)
+        config.sourceRect = frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+        config.width = Int(frame.width)
+        config.height = Int(frame.height)
         config.minimumFrameInterval = CMTime(value: 1, timescale: DockCoverConstants.framesPerSecond)
         config.queueDepth = DockCoverConstants.queueDepth
         config.showsCursor = false

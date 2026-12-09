@@ -22,6 +22,12 @@ enum PreviewSwitchConstants {
 enum DockCoverConstants {
     static let sidePadding: CGFloat = 20       // includes the measured native shadow; not visible shelf padding
     static let topPadding: CGFloat = 8
+    static let geometrySlop: CGFloat = 12
+    // One measured 52 pt width increase moves each side by 26 pt. Keep room for it
+    // and the small hover drift until the next capture has a complete frame.
+    static let handoffSideReserve: CGFloat = 32
+    static let handoffTopReserve: CGFloat = 8
+    static let firstFrameTimeoutNanoseconds: UInt64 = 2_000_000_000
     static let edgeTolerance: CGFloat = 20
     static let maximumHeightFraction: CGFloat = 0.20
     static let geometryPollInterval: TimeInterval = 0.2

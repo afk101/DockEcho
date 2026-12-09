@@ -15,6 +15,41 @@ final class DockCoverTests: XCTestCase {
         XCTAssertEqual(afterMinimizing.frame, CGRect(x: 1883, y: 994, width: 1610, height: 86))
         XCTAssertEqual(afterMinimizing.displayID, usual.displayID)
         XCTAssertEqual(afterMinimizing.dockPID, usual.pid)
+        XCTAssertFalse(normal.canReuse(for: afterMinimizing), "Start a handoff for a real width change")
+        XCTAssertTrue(normal.safelyCovers(afterMinimizing), "Keep the old cover until the replacement is ready")
+        XCTAssertTrue(afterMinimizing.safelyCovers(normal), "Keep covering while the original range is restored")
+    }
+
+    func testSmallHoverChangesKeepTheSampleBand() throws {
+        let usual = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 2085, y: 1002, width: 1206, height: 68))
+        let hover = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 2084, y: 1002, width: 1209, height: 68))
+        let settings = DockSettings()
+        let normal = try XCTUnwrap(DockCoverRegion(dock: usual, display: display, settings: settings, scale: 1))
+        let moved = try XCTUnwrap(DockCoverRegion(dock: hover, display: display, settings: settings, scale: 1))
+        XCTAssertNotEqual(normal.frame, moved.frame)
+        XCTAssertTrue(normal.canReuse(for: moved))
+        XCTAssertTrue(moved.canReuse(for: normal))
+    }
+
+    func testOnlyPreservesBackdropWhileItsBandAndSourceStillCoverTheDock() throws {
+        let frame = CGRect(x: 2085, y: 1002, width: 1206, height: 68)
+        let inputs = [
+            VisibleDock(displayID: 2, pid: 12, frame: frame),
+            VisibleDock(displayID: 2, pid: 12, frame: frame.insetBy(dx: -33, dy: 0)),
+            VisibleDock(displayID: 2, pid: 13, frame: frame),
+            VisibleDock(displayID: 3, pid: 12, frame: frame),
+        ]
+        let regions = try inputs.map {
+            try XCTUnwrap(DockCoverRegion(dock: $0, display: display, settings: DockSettings(), scale: 1))
+        }
+        for incompatible in regions.dropFirst() {
+            XCTAssertFalse(regions[0].safelyCovers(incompatible))
+            XCTAssertFalse(regions[0].canReuse(for: incompatible))
+        }
+        let changedDisplay = display.insetBy(dx: -10, dy: 0)
+        let moved = try XCTUnwrap(DockCoverRegion(dock: inputs[0], display: changedDisplay,
+                                                 settings: DockSettings(), scale: 1))
+        XCTAssertFalse(regions[0].safelyCovers(moved))
     }
 
     func testBandClipsOnlyPaddingAndRejectsUntestedOrUnsafeBounds() throws {
@@ -23,6 +58,9 @@ final class DockCoverTests: XCTestCase {
         let clipped = try XCTUnwrap(DockCoverRegion(dock: edge, display: display, settings: settings, scale: 1))
         XCTAssertEqual(clipped.frame.minX, display.minX)
         XCTAssertEqual(clipped.frame.maxY, display.maxY)
+        XCTAssertEqual(clipped.captureFrame.minX, display.minX)
+        XCTAssertEqual(clipped.captureFrame.maxY, display.maxY)
+        XCTAssertTrue(clipped.captureFrame.contains(clipped.frame))
         XCTAssertNil(DockCoverRegion(dock: edge, display: display, settings: settings, scale: 2))
 
         let misplaced = VisibleDock(displayID: 2, pid: 12, frame: edge.frame.offsetBy(dx: 0, dy: -100))
