@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: DockController!
     private let previews = PreviewController()
@@ -27,8 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         realDock.onHover = { [weak self] hover in self?.previews.hover(hover) }
         realDock.onDockDisplayChange = { [weak self] in self?.controller.reconcileWindows() }
+        realDock.onDockBoundsChange = { [weak self] in self?.controller.dockBoundsChanged() }
 
-        realDock.start()      // first, so the copies know which display already shows the real Dock
+        realDock.start(trackingBounds: controller.includePrimaryScreen)      // first, so the copies know which display already shows the real Dock
         controller.start()
         fitter.reservations = { [weak self] in self?.controller.reservations() ?? [] }
         fitter.start()

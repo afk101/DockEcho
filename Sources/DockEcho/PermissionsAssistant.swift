@@ -42,8 +42,9 @@ enum AssistantPermission: CaseIterable {
                 + "on the display you are using, close windows from the previews, and follow the real Dock "
                 + "from one display to another."
         case .screenRecording:
-            return "DockEcho uses it only to draw the window thumbnails in the previews. Nothing is recorded, "
-                + "saved or sent anywhere. Without it, the previews show app icons and titles instead."
+            return "DockEcho uses it to draw preview thumbnails and, when the same-display option is on, "
+                + "to show the live background in a narrow band behind the copy. Nothing is saved or sent. "
+                + "Without it, previews use app icons and titles, and the original Dock stays visible."
         }
     }
 

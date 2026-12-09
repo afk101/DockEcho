@@ -18,3 +18,13 @@ enum PreviewSwitchConstants {
     static let motionSlop: CGFloat = 3           // accumulate small steps rather than treating each as a stop
     static let settleInterval: TimeInterval = 0.16
 }
+
+enum DockCoverConstants {
+    static let sidePadding: CGFloat = 20       // includes the measured native shadow; not visible shelf padding
+    static let topPadding: CGFloat = 8
+    static let edgeTolerance: CGFloat = 20
+    static let maximumHeightFraction: CGFloat = 0.20
+    static let geometryPollInterval: TimeInterval = 0.2
+    static let framesPerSecond: Int32 = 15
+    static let queueDepth = 3
+}

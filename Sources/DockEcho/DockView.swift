@@ -62,6 +62,7 @@ final class IconsView: NSView {
     private(set) var items: [DockItem] = []
 
     private var badges: [String: String] = [:]
+    private var centerTiles = false
 
     // Layers
     private var tileLayers: [CALayer?] = []     // icon (or separator line) per item
@@ -128,7 +129,8 @@ final class IconsView: NSView {
 
     // MARK: Configuration
 
-    func configure(items newItems: [DockItem], settings: DockSettings) {
+    func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false) {
+        self.centerTiles = centerTiles
         metrics = DockMetrics(settings: settings)
         items = newItems
         scales = Array(repeating: 1, count: newItems.count)
@@ -282,7 +284,9 @@ final class IconsView: NSView {
 
         // Continuous anchoring: the point of the dock under the cursor stays under the cursor,
         // so icons never jump when the cursor crosses from one icon to the next.
-        let u = min(max(lastMain, originMain), originMain + total)
+        // The blank ends must not shift the trial's tile row out of its centered shelf.
+        let cellInset = centerTiles ? max(0, m.hPad - m.spacing / 2) : 0
+        let u = min(max(lastMain, originMain + cellInset), originMain + total - cellInset)
         var k = items.count - 1
         for i in items.indices {
             if u < originMain + centers[i] + m.width(of: items[i]) / 2 + m.spacing / 2 { k = i; break }
@@ -546,8 +550,8 @@ final class DockRootView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(items: [DockItem], settings: DockSettings) {
-        icons.configure(items: items, settings: settings)
+    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool) {
+        icons.configure(items: items, settings: settings, centerTiles: centerTiles)
         needsLayout = true
     }
 

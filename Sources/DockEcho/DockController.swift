@@ -37,7 +37,8 @@ final class DockWindow: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    func update(items newItems: [DockItem], settings newSettings: DockSettings, on screen: NSScreen) {
+    func update(items newItems: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
+                centerTiles: Bool = false) {
         items = newItems
         screenFrame = screen.frame
         displayID = ScreenGeometry.displayID(screen)
@@ -49,7 +50,7 @@ final class DockWindow: NSPanel {
         let wasAutohide = settings.autohide
         settings = fitted
         metrics = DockMetrics(settings: fitted)
-        root.configure(items: newItems, settings: fitted)
+        root.configure(items: newItems, settings: fitted, centerTiles: centerTiles)
 
         let length = min(metrics.windowLength(newItems), available)
         let thickness = min(metrics.thickness, vertical ? screen.frame.width : screen.frame.height)
@@ -180,6 +181,7 @@ final class DockWindow: NSPanel {
     }
 }
 
+@MainActor
 final class DockController {
     private static let includePrimaryKey = "includePrimaryScreen"
 
@@ -195,10 +197,12 @@ final class DockController {
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
     private let realDock: RealDockWatcher
+    private let cover = DockCover()
     private var badgeLabels: [String: String] = [:]
 
     init(realDock: RealDockWatcher) {
         self.realDock = realDock
+        cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
     }
 
     /// By default the display showing the real Dock gets no copy.
@@ -206,20 +210,20 @@ final class DockController {
         get { UserDefaults.standard.bool(forKey: Self.includePrimaryKey) }
         set {
             UserDefaults.standard.set(newValue, forKey: Self.includePrimaryKey)
+            realDock.trackBounds(newValue)
             reconcileWindows()
         }
     }
 
     private var targetScreens: [NSScreen] {
         let all = NSScreen.screens
-        if includePrimaryScreen { return all }
         guard let primary = all.first else { return [] }
         let primaryID = ScreenGeometry.displayID(primary)
         // The display currently showing the real Dock (nil: unknown, the primary display is assumed).
         let real = realDock.dockDisplay ?? primaryID
         // A stale id (display just unplugged) falls back to the primary display.
         let skip = all.contains { ScreenGeometry.displayID($0) == real } ? real : primaryID
-        return all.filter { ScreenGeometry.displayID($0) != skip }
+        return all.filter { ScreenGeometry.displayID($0) != skip || cover.coveredDisplay == skip }
     }
 
     func start() {
@@ -242,7 +246,9 @@ final class DockController {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(checkPreferences),
                                                             name: NSNotification.Name("com.apple.dock.prefchanged"),
                                                             object: nil)
-        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in self?.checkPreferences() }
+        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkPreferences() }
+        }
         RunLoop.main.add(t, forMode: .common)
         prefsTimer = t
     }
@@ -272,15 +278,20 @@ final class DockController {
         let raw = DockSettings.rawSnapshot()
         guard !raw.isEqual(lastRaw) else { return }
         lastRaw = raw
-        reload()
+        reconcileWindows()
     }
 
-    /// Reloads settings and content, then updates every copy.
-    private func reload() {
-        settings = DockSettings.load()
-        items = DockModel.items(settings: settings)
-        layoutWindows()
-        updateAutohideTimer()
+    private func updateCover() {
+        guard includePrimaryScreen, let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
+              let screen = ScreenGeometry.screen(withID: dock.displayID) else { cover.update(nil); return }
+        cover.update(DockCoverRegion(dock: dock, display: CGDisplayBounds(dock.displayID),
+                                     settings: settings, scale: screen.backingScaleFactor))
+    }
+
+    func dockBoundsChanged() {
+        let wasCovered = cover.coveredDisplay
+        updateCover()
+        if wasCovered != cover.coveredDisplay { syncMirrors(refreshExisting: false) }
     }
 
     @objc func refreshItems() {
@@ -290,6 +301,7 @@ final class DockController {
 
     /// Recreates every copy from scratch (menu: Refresh Dock).
     func rebuildWindows() {
+        cover.update(nil)
         windows.values.forEach { $0.orderOut(nil); $0.close() }
         windows.removeAll()
         reconcileWindows()
@@ -298,28 +310,48 @@ final class DockController {
     /// One copy per target display: copies of displays that are still there are kept,
     /// new displays get one, displays that are gone (or now show the real Dock) lose theirs.
     func reconcileWindows() {
-        let wanted = Set(targetScreens.map(ScreenGeometry.displayID))
+        settings = DockSettings.load()
+        items = DockModel.items(settings: settings)
+        updateCover()
+        syncMirrors(refreshExisting: true)
+        updateAutohideTimer()
+    }
+
+    private func syncMirrors(refreshExisting: Bool) {
+        let targets = targetScreens
+        let wanted = Set(targets.map(ScreenGeometry.displayID))
         for (id, window) in windows where !wanted.contains(id) {
             window.orderOut(nil)
             window.close()
             windows[id] = nil
         }
-        for id in wanted where windows[id] == nil {
-            let window = DockWindow()
-            window.updateBadges(badgeLabels)
-            window.onHover = { [weak self] target in self?.onHover?(target) }
-            window.onIconClick = { [weak self] in self?.onIconClick?() }
-            windows[id] = window
+        for screen in targets {
+            let id = ScreenGeometry.displayID(screen)
+            let isNew = windows[id] == nil
+            if isNew {
+                let window = DockWindow()
+                window.updateBadges(badgeLabels)
+                window.onHover = { [weak self] target in self?.onHover?(target) }
+                window.onIconClick = { [weak self] in self?.onIconClick?() }
+                windows[id] = window
+            }
+            if isNew || refreshExisting, let window = windows[id] {
+                layout(window, on: screen)
+                window.orderFrontRegardless()
+            }
         }
-        reload()
-        windows.values.forEach { $0.orderFrontRegardless() }
     }
 
     private func layoutWindows() {
         for (id, window) in windows {
             guard let screen = ScreenGeometry.screen(withID: id) else { continue }
-            window.update(items: items, settings: settings, on: screen)
+            layout(window, on: screen)
         }
+    }
+
+    private func layout(_ window: DockWindow, on screen: NSScreen) {
+        let centerTiles = cover.coveredDisplay == ScreenGeometry.displayID(screen)
+        window.update(items: items, settings: settings, on: screen, centerTiles: centerTiles)
     }
 
     func reservations() -> [DockReservation] {
@@ -327,17 +359,19 @@ final class DockController {
     }
 
     func diagnostics() -> [String] {
-        windows.keys.sorted().compactMap { windows[$0]?.diagnostics }
+        windows.keys.sorted().compactMap { windows[$0]?.diagnostics } + [cover.diagnostics]
     }
 
     private func updateAutohideTimer() {
         // Always running: it also lets clicks through the copies above their shelf.
         guard autohideTimer == nil else { return }
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
-            let mouse = NSEvent.mouseLocation
-            self?.windows.values.forEach {
-                $0.autohideTick(mouse: mouse)
-                $0.pointerTick(mouse: mouse)
+            MainActor.assumeIsolated {
+                let mouse = NSEvent.mouseLocation
+                self?.windows.values.forEach {
+                    $0.autohideTick(mouse: mouse)
+                    $0.pointerTick(mouse: mouse)
+                }
             }
         }
         RunLoop.main.add(t, forMode: .common)
