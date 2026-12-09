@@ -1,0 +1,22 @@
+1. Initial external 1x configuration; full actual workspace model before and after terminating only our Z. View/controller trace, not installed pixels.
+real-workspace Z quit; model counts 21->20, A/B/Z indices [16, 17, 15]->[15, 16, -1]
+fixedXY bias=-19.0 actualFinalSlot=A frameWidth=1303->1249 old/newLocalX=974/947 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A invalidate+sameXY=A/A/A/A events=0/copy:A>0/copy:B
+fixedXY bias=-16.0 actualFinalSlot=A frameWidth=1303->1249 old/newLocalX=977/950 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A invalidate+sameXY=A/A/A/A events=0/copy:A>1/copy:B
+fixedXY bias=-8.0 actualFinalSlot=A frameWidth=1303->1249 old/newLocalX=985/958 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A invalidate+sameXY=A/A/A/A events=0/copy:A>0/copy:B
+fixedXY bias=0.0 actualFinalSlot=edge frameWidth=1303->1249 old/newLocalX=993/966 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B invalidate+sameXY=B/B/B/B events=0/copy:B
+fixedXY bias=8.0 actualFinalSlot=B frameWidth=1303->1249 old/newLocalX=1001/974 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B invalidate+sameXY=B/B/B/B events=0/copy:B
+fixedXY bias=16.0 actualFinalSlot=B frameWidth=1303->1249 old/newLocalX=1009/982 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B invalidate+sameXY=B/B/B/B events=0/copy:B
+fixedXY bias=19.0 actualFinalSlot=B frameWidth=1303->1249 old/newLocalX=1012/985 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B invalidate+sameXY=B/B/B/B events=0/copy:B
+actual-model red=3 physical-slot-scorable=6 boundary/unscorable=1 correct-after-forced-rehit=6
+
+2. Repeat after external display disconnected; current built-in 2x, same production controller with the measured inputs and a non-interactive test shelf.
+screen scale=2.0 bounds=(1728.0, 1117.0)
+real-workspace Z quit; model counts 21->20, A/B/Z indices [16, 17, 15]->[15, 16, -1]
+fixedXY bias=-19.0 actualFinalSlot=A frameWidth=1303->1249 old/newLocalX=974/947 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A labelReportedAreaHasGlobalPoint=no invalidate+sameXY=A/A/A/A events=0/copy:A>0/copy:B
+fixedXY bias=-16.0 actualFinalSlot=A frameWidth=1303->1249 old/newLocalX=977/950 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A labelReportedAreaHasGlobalPoint=no invalidate+sameXY=A/A/A/A events=0/copy:A>0/copy:B
+fixedXY bias=-8.0 actualFinalSlot=A frameWidth=1303->1249 old/newLocalX=985/958 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A labelReportedAreaHasGlobalPoint=no invalidate+sameXY=A/A/A/A events=0/copy:A>2/copy:B
+fixedXY bias=0.0 actualFinalSlot=edge frameWidth=1303->1249 old/newLocalX=993/966 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+fixedXY bias=8.0 actualFinalSlot=B frameWidth=1303->1249 old/newLocalX=1001/974 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+fixedXY bias=16.0 actualFinalSlot=B frameWidth=1303->1249 old/newLocalX=1009/982 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+fixedXY bias=19.0 actualFinalSlot=B frameWidth=1303->1249 old/newLocalX=1012/985 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+actual-model red=3 physical-slot-scorable=6 boundary/unscorable=1 correct-after-forced-rehit=6
