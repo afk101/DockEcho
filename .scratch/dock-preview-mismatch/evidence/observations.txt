@@ -1,0 +1,164 @@
+脱敏的逐轮读数；A/B/C 均为本次生成的无文档彩色窗口。以下来自同一产品基线，诊断驱动逐步补齐了系统事件和保留区域的观测。top/local 在 replay 模式不是注入指针的命中依据。
+
+=== async-lateA-center ===
+mode=replay scenario=center N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+capture-delivered testOwner=B visibleHeader=B delayMs=10
+trial=1 dwell650 top=other local= slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+capture-delivered testOwner=A visibleHeader=- delayMs=800
+capture-delivered testOwner=B visibleHeader=B delayMs=10
+capture-delivered testOwner=C visibleHeader=C delayMs=10
+trial=2 dwell650 top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+capture-delivered testOwner=C visibleHeader=C delayMs=10
+trial=3 dwell650 top=other local= slot=A tip=A header=A title=A owner=A image=- lastHover=A events=A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=1
+exit=0
+
+=== async-lateB-center ===
+mode=replay scenario=center N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+capture-delivered testOwner=A visibleHeader=A delayMs=10
+trial=1 dwell650 top=other local= slot=B tip=B header=B title=B owner=B image=- lastHover=B events=B result=match
+capture-delivered testOwner=B visibleHeader=B delayMs=800
+capture-delivered testOwner=C visibleHeader=C delayMs=10
+capture-delivered testOwner=B visibleHeader=C delayMs=800
+trial=2 dwell650 top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+capture-delivered testOwner=C visibleHeader=C delayMs=10
+capture-delivered testOwner=A visibleHeader=A delayMs=10
+trial=3 dwell650 top=other local= slot=A tip=A header=A title=A owner=A image=A lastHover=A events=A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=1
+exit=0
+
+=== async-none-center ===
+mode=replay scenario=center N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 top=other local= slot=B tip=B header=B title=B owner=B image=- lastHover=B events=B result=match
+trial=2 dwell650 top=other local= slot=C tip=C header=C title=C owner=C image=- lastHover=C events=C result=match
+trial=3 dwell650 top=other local= slot=A tip=A header=A title=A owner=A image=- lastHover=A events=A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=3
+exit=0
+
+=== async-none-strip ===
+mode=replay scenario=strip N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 top=other local= slot=B tip=B header=A title=A owner=A image=- lastHover=away events=away result=mismatch
+trial=2 dwell650 top=other local= slot=C tip=C header=B title=B owner=B image=- lastHover=away events=away result=mismatch
+trial=3 dwell650 top=other local= slot=A tip=A header=C title=C owner=C image=- lastHover=away events=away result=mismatch
+total=3 match=0 mismatch=3 missing=0 unscorable=0 imageNotScored=3
+exit=1
+
+=== control-cold ===
+mode=replay scenario=coldstrip N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 no-prior-panel retention=- insidePanel=false top=other local= slot=B tip=B header=- title=- owner=- image=- lastHover=away events=A>away result=missing
+trial=2 no-prior-panel retention=- insidePanel=false top=other local= slot=C tip=C header=- title=- owner=- image=- lastHover=away events=B>away result=missing
+total=2 match=0 mismatch=0 missing=2 unscorable=0 imageNotScored=2
+
+=== control-long ===
+mode=replay scenario=strip N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=1500 retention=yes insidePanel=false top=other local=else.m slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=2 dwellMs=1500 retention=- insidePanel=false top=other local=else.m slot=C tip=C header=- title=- owner=- image=- lastHover=away events=away result=missing
+total=2 match=0 mismatch=1 missing=1 unscorable=0 imageNotScored=1
+
+=== control-mag96 ===
+mode=replay scenario=strip N=2 screen=0 base=48.0 maxScale=2.0 shelfTop=68.16 paintedTopMax=108.96000000000001
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local= slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+trial=2 dwellMs=650 retention=yes insidePanel=false top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== control-y61 ===
+BLOCKED starting panel not verified: tip=B header=- title=- owner=- image=- hover=B events=away>B local=
+mode=replay scenario=strip N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=650 retention=- insidePanel=false top=other local= slot=B tip=B header=- title=- owner=- image=- lastHover=B events=B result=missing
+
+=== control-y63 ===
+mode=replay scenario=strip N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local= slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=2 dwellMs=650 retention=yes insidePanel=false top=other local= slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+total=2 match=0 mismatch=2 missing=0 unscorable=0 imageNotScored=0
+
+=== control-y65 ===
+mode=replay scenario=strip N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local= slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=2 dwellMs=650 retention=yes insidePanel=false top=other local= slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+total=2 match=0 mismatch=2 missing=0 unscorable=0 imageNotScored=0
+
+=== final-one-command ===
+mode=replay scenario=strip N=6 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local= slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=2 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=3 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=A tip=A header=C title=C owner=C image=C lastHover=away events=away result=mismatch
+trial=4 dwellMs=650 retention=- insidePanel=false top=other local= slot=B tip=B header=- title=- owner=- image=- lastHover=away events=away result=missing
+trial=5 dwellMs=650 retention=yes insidePanel=false top=other local= slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=6 dwellMs=650 retention=yes insidePanel=false top=other local= slot=A tip=A header=C title=C owner=C image=C lastHover=away events=away result=mismatch
+total=6 match=0 mismatch=5 missing=1 unscorable=0 imageNotScored=1
+
+=== physical-copy-centers ===
+mode=real scenario=center N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 slot=B tip=A header=A title=A owner=A image=A lastHover=A events= result=unscorable
+trial=2 dwell650 slot=C tip=B header=B title=B owner=B image=B lastHover=B events= result=unscorable
+total=2 match=0 mismatch=0 missing=0 unscorable=2 imageNotScored=0
+
+=== physical-copy-strip ===
+mode=real scenario=strip N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 slot=B tip=A header=A title=A owner=A image=A lastHover=A events= result=unscorable
+trial=2 dwell650 slot=C tip=B header=B title=B owner=B image=B lastHover=B events= result=unscorable
+trial=3 dwell650 slot=A tip=C header=C title=C owner=C image=C lastHover=C events= result=unscorable
+total=3 match=0 mismatch=0 missing=0 unscorable=3 imageNotScored=0
+
+=== physical-full-center ===
+BLOCKED starting panel not verified: tip=- header=A title=A owner=A image=A hover=copy:away events=copy:A>copy:away
+mode=full scenario=center N=2 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+
+=== physical-full-center1 ===
+BLOCKED no production copy on chosen screen
+
+=== physical-isolated-strip ===
+mode=real scenario=strip N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwellMs=650 top=copy local=copy.in,else.m slot=B tip=A header=A title=A owner=A image=A lastHover=A events= result=unscorable
+trial=2 dwellMs=650 top=copy local=copy.out,else.m,copy.in,copy.m slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=3 dwellMs=650 top=copy local=copy.out,copy.m,copy.in,else.m slot=A tip=C header=C title=C owner=C image=C lastHover=C events= result=unscorable
+total=3 match=0 mismatch=1 missing=0 unscorable=2 imageNotScored=0
+
+=== physical-native-switch ===
+mode=native scenario=switch N=2 screen=1 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 rapid18x4 top=other local= slot=B tip=B header=B title=B owner=B image=B lastHover=- events= result=match
+trial=2 rapid18x4 top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=- events= result=match
+total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== physical-sweepStrip ===
+BLOCKED physical pointer displaced; no more commands or restore
+mode=real scenario=sweepStrip N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+
+=== replay-center ===
+mode=replay scenario=center N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+trial=2 dwell650 slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+trial=3 dwell650 slot=A tip=A header=A title=A owner=A image=A lastHover=A events=A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== replay-painted ===
+mode=replay scenario=painted N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+trial=2 dwell650 slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+trial=3 dwell650 slot=A tip=A header=A title=A owner=A image=A lastHover=A events=A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== replay-return ===
+mode=replay scenario=return N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 leave25-return slot=B tip=B header=B title=B owner=B image=B lastHover=B events=C>away>B result=match
+trial=2 leave25-return slot=C tip=C header=C title=C owner=C image=C lastHover=C events=A>away>C result=match
+trial=3 leave25-return slot=A tip=A header=A title=A owner=A image=A lastHover=A events=B>away>A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+
+=== replay-strip ===
+mode=replay scenario=strip N=6 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 dwell650 slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=2 dwell650 slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=3 dwell650 slot=A tip=A header=C title=C owner=C image=C lastHover=away events=away result=mismatch
+trial=4 dwell650 slot=B tip=B header=A title=A owner=A image=A lastHover=away events=away result=mismatch
+trial=5 dwell650 slot=C tip=C header=B title=B owner=B image=B lastHover=away events=away result=mismatch
+trial=6 dwell650 slot=A tip=A header=C title=C owner=C image=C lastHover=away events=away result=mismatch
+total=6 match=0 mismatch=6 missing=0 unscorable=0 imageNotScored=0
+
+=== replay-switch ===
+mode=replay scenario=switch N=3 screen=0 base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+trial=1 rapid18x4 slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B>C>A>B result=match
+trial=2 rapid18x4 slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C>A>B>C result=match
+trial=3 rapid18x4 slot=A tip=A header=A title=A owner=A image=A lastHover=A events=A>B>C>A result=match
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0
