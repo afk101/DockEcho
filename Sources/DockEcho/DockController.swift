@@ -197,6 +197,7 @@ final class DockController {
     /// One copy per display, keyed by display id (stable when displays are added, removed or reordered).
     private var windows: [CGDirectDisplayID: DockWindow] = [:]
     private var items: [DockItem] = []
+    private var regularApplications: [NSRunningApplication] = []
     private var settings = DockSettings()
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
@@ -280,14 +281,21 @@ final class DockController {
         windows.values.forEach { $0.updateBadges(labels) }
     }
 
-    /// Re-reads the Dock preferences; only recomputes if something actually changed.
+    /// Re-reads Dock preferences and checks for app role changes that do not send a launch or quit notification.
     @objc func checkPreferences() {
         refreshBadges()   // badge changes do not change the Dock preferences
-        if TrashState.refresh() { refreshItems() }   // empty <-> full Trash icon
+        let trashChanged = TrashState.refresh()   // empty <-> full Trash icon
         let raw = DockSettings.rawSnapshot()
-        guard !raw.isEqual(lastRaw) else { return }
-        lastRaw = raw
-        reconcileWindows()
+        if !raw.isEqual(lastRaw) {
+            lastRaw = raw
+            reconcileWindows()
+            return
+        }
+        let applications = DockModel.regularApplications()
+        if trashChanged || applications != regularApplications {
+            updateItems(applications: applications)
+            layoutWindows()
+        }
     }
 
     private func updateCover() {
@@ -304,8 +312,13 @@ final class DockController {
     }
 
     @objc func refreshItems() {
-        items = DockModel.items(settings: settings)
+        updateItems(applications: DockModel.regularApplications())
         layoutWindows()
+    }
+
+    private func updateItems(applications: [NSRunningApplication]) {
+        regularApplications = applications
+        items = DockModel.items(settings: settings, applications: applications)
     }
 
     /// Recreates every copy from scratch (menu: Refresh Dock).
@@ -320,7 +333,7 @@ final class DockController {
     /// new displays get one, displays that are gone (or now show the real Dock) lose theirs.
     func reconcileWindows() {
         settings = DockSettings.load()
-        items = DockModel.items(settings: settings)
+        updateItems(applications: DockModel.regularApplications())
         updateCover()
         syncMirrors(refreshExisting: true)
         updateAutohideTimer()

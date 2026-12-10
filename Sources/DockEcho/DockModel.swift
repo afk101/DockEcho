@@ -52,9 +52,12 @@ enum DockModel {
         Bundle(url: url)?.bundleIdentifier ?? url.path
     }
 
-    static func items(settings: DockSettings) -> [DockItem] {
-        let running = NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
+    static func regularApplications() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+    }
+
+    static func items(settings: DockSettings, applications: [NSRunningApplication] = regularApplications()) -> [DockItem] {
+        let running = applications
             .sorted { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
         let runningIDs = Set(running.compactMap { $0.bundleIdentifier })
 
