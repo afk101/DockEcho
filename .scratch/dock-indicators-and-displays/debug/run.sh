@@ -4,8 +4,8 @@ cd "$(dirname "$0")/../../.."
 debug="$PWD/.scratch/dock-indicators-and-displays/debug"
 mode="${1:-display}"
 case "$mode" in
-    display|exit|demote) ;;
-    *) echo "Usage: $0 [display|exit|demote]" >&2; exit 2 ;;
+    display|exit|demote|events) ;;
+    *) echo "Usage: $0 [display|exit|demote|events]" >&2; exit 2 ;;
 esac
 
 runtime="$(mktemp -d)"

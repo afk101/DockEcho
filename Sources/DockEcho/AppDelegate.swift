@@ -27,10 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.onIconClick = { [weak self] in self?.previews.hideNow() }
 
         realDock.onHover = { [weak self] hover in self?.previews.hover(hover) }
+        realDock.start(trackingBounds: controller.includePrimaryScreen)      // first, so the copies know which display already shows the real Dock
         realDock.onDockDisplayChange = { [weak self] in self?.controller.reconcileWindows() }
         realDock.onDockBoundsChange = { [weak self] in self?.controller.dockBoundsChanged() }
-
-        realDock.start(trackingBounds: controller.includePrimaryScreen)      // first, so the copies know which display already shows the real Dock
         controller.start()
         fitter.reservations = { [weak self] in self?.controller.reservations() ?? [] }
         fitter.start()

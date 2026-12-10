@@ -198,6 +198,8 @@ final class DockController {
     private var windows: [CGDirectDisplayID: DockWindow] = [:]
     private var items: [DockItem] = []
     private var regularApplications: [NSRunningApplication] = []
+    private var runningApplicationsObservation: NSKeyValueObservation?
+    private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
     private var settings = DockSettings()
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
@@ -213,6 +215,12 @@ final class DockController {
     init(realDock: RealDockWatcher) {
         self.realDock = realDock
         cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
+    }
+
+    deinit {
+        runningApplicationsObservation?.invalidate()
+        // Stop observing before the dictionary releases the application objects.
+        policyObservations.values.forEach { $0.invalidate() }
     }
 
     /// By default the display showing the real Dock gets no copy.
@@ -240,14 +248,9 @@ final class DockController {
         TrashState.refresh()
         lastRaw = DockSettings.rawSnapshot()
         refreshBadges()
+        observeRunningApplications()
         reconcileWindows()
 
-        // Apps launched / quit
-        let ws = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didLaunchApplicationNotification,
-                     NSWorkspace.didTerminateApplicationNotification] {
-            ws.addObserver(self, selector: #selector(refreshItems), name: name, object: nil)
-        }
         // Displays plugged / unplugged / reconfigured
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification,
@@ -261,6 +264,56 @@ final class DockController {
         }
         RunLoop.main.add(t, forMode: .common)
         prefsTimer = t
+    }
+
+    private func observeRunningApplications() {
+        let workspace = NSWorkspace.shared
+        // Observe list changes to catch launches and quits, including background apps.
+        runningApplicationsObservation = workspace.observe(\.runningApplications) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                if let self, self.syncApplicationObservers(NSWorkspace.shared.runningApplications) {
+                    self.refreshItems()
+                }
+            }
+        }
+        syncApplicationObservers(workspace.runningApplications)
+    }
+
+    @discardableResult
+    private func syncApplicationObservers(_ applications: [NSRunningApplication]) -> Bool {
+        let departed = Set(policyObservations.keys).subtracting(applications)
+        for application in departed {
+            policyObservations.removeValue(forKey: application)?.invalidate()
+        }
+        let previousCount = regularApplications.count
+        if !departed.isEmpty {
+            regularApplications.removeAll(where: departed.contains)
+        }
+        var changed = regularApplications.count != previousCount
+        for application in applications where policyObservations[application] == nil {
+            // An app can lose or gain its Dock icon while the same process stays alive.
+            policyObservations[application] = application.observe(\.activationPolicy) { [weak self] application, _ in
+                DispatchQueue.main.async {
+                    if let self, self.policyObservations[application] != nil, self.updateApplicationRole(application) {
+                        self.refreshItems()
+                    }
+                }
+            }
+            if updateApplicationRole(application) { changed = true }
+        }
+        return changed
+    }
+
+    private func updateApplicationRole(_ application: NSRunningApplication) -> Bool {
+        let index = regularApplications.firstIndex(of: application)
+        if application.activationPolicy == .regular {
+            guard index == nil else { return false }
+            regularApplications.append(application)
+        } else {
+            guard let index else { return false }
+            regularApplications.remove(at: index)
+        }
+        return true
     }
 
     /// macOS posts several notifications while displays are reconfigured, sometimes with a
@@ -281,7 +334,7 @@ final class DockController {
         windows.values.forEach { $0.updateBadges(labels) }
     }
 
-    /// Re-reads Dock preferences and checks for app role changes that do not send a launch or quit notification.
+    /// Re-reads Dock preferences, badges and Trash state.
     @objc func checkPreferences() {
         refreshBadges()   // badge changes do not change the Dock preferences
         let trashChanged = TrashState.refresh()   // empty <-> full Trash icon
@@ -291,11 +344,7 @@ final class DockController {
             reconcileWindows()
             return
         }
-        let applications = DockModel.regularApplications()
-        if trashChanged || applications != regularApplications {
-            updateItems(applications: applications)
-            layoutWindows()
-        }
+        if trashChanged { refreshItems() }
     }
 
     private func updateCover() {
@@ -311,14 +360,13 @@ final class DockController {
         if wasCovered != cover.coveredDisplay { syncMirrors(refreshExisting: false) }
     }
 
-    @objc func refreshItems() {
-        updateItems(applications: DockModel.regularApplications())
+    private func refreshItems() {
+        updateItems()
         layoutWindows()
     }
 
-    private func updateItems(applications: [NSRunningApplication]) {
-        regularApplications = applications
-        items = DockModel.items(settings: settings, applications: applications)
+    private func updateItems() {
+        items = DockModel.items(settings: settings, applications: regularApplications)
     }
 
     /// Recreates every copy from scratch (menu: Refresh Dock).
@@ -333,7 +381,7 @@ final class DockController {
     /// new displays get one, displays that are gone (or now show the real Dock) lose theirs.
     func reconcileWindows() {
         settings = DockSettings.load()
-        updateItems(applications: DockModel.regularApplications())
+        updateItems()
         updateCover()
         syncMirrors(refreshExisting: true)
         updateAutohideTimer()

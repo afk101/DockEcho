@@ -49,13 +49,23 @@ func member<Value>(_ name: String, of object: Any) -> Value? {
 }
 
 @MainActor
-func exitProbe(_ fixtureURL: URL, demote: Bool) {
+func exitProbe(_ fixtureURL: URL, demote: Bool, eventsOnly: Bool) {
     let id = "org.local.dockecho.exitprobe"
     let workspace = NSWorkspace.shared
     var exitTime: Date?
     var fixturePID: pid_t?
     let dock = DockController(realDock: RealDockWatcher())
     dock.start()
+    if eventsOnly {
+        guard let timer: Timer = member("prefsTimer", of: dock) else {
+            print("INCONCLUSIVE: cannot isolate application events")
+            exit(2)
+        }
+        timer.invalidate()
+        DistributedNotificationCenter.default().removeObserver(
+            dock, name: NSNotification.Name("com.apple.dock.prefchanged"), object: nil
+        )
+    }
 
     func dots() -> [Bool] {
         let windows: [CGDirectDisplayID: DockWindow] = member("windows", of: dock) ?? [:]
@@ -72,6 +82,30 @@ func exitProbe(_ fixtureURL: URL, demote: Bool) {
         let handle = workspace.runningApplications.first { $0.bundleIdentifier == id }
         let live = fixturePID.map { kill($0, 0) == 0 } ?? false
         print("\(label) osProcess=\(live) appKitListed=\(handle != nil) appKitTerminated=\(handle?.isTerminated.description ?? "-") role=\(handle.map { String($0.activationPolicy.rawValue) } ?? "-") dots=\(dots())")
+    }
+
+    func checkRoleEvents(_ application: NSRunningApplication) async {
+        let pid = application.processIdentifier
+        for (signal, policy) in [(SIGUSR1, NSApplication.ActivationPolicy.accessory), (SIGUSR2, .regular)] {
+            guard kill(pid, signal) == 0 else { exit(2) }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            record("after changing activation policy to \(policy.rawValue)")
+            guard kill(pid, 0) == 0, application.activationPolicy == policy else {
+                print("INCONCLUSIVE: live fixture did not change activation policy")
+                exit(2)
+            }
+            guard dots().contains(true) == (policy == .regular) else {
+                print("RED: indicator did not follow the role change without polling")
+                exit(1)
+            }
+        }
+        guard application.terminate() else { exit(2) }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        record("after terminating the fixture")
+        guard kill(pid, 0) != 0 else { exit(2) }
+        let stale = dots().contains(true)
+        print(stale ? "RED: indicator survived termination" : "Launch, both role changes, and exit updated the indicator without polling")
+        exit(stale ? 1 : 0)
     }
 
     let nc = workspace.notificationCenter
@@ -95,6 +129,10 @@ func exitProbe(_ fixtureURL: URL, demote: Bool) {
                     print("INCONCLUSIVE: no initial running dot")
                     exit(2)
                 }
+                if eventsOnly {
+                    Task { await checkRoleEvents(application) }
+                    return
+                }
                 let requested = demote ? kill(application.processIdentifier, SIGUSR1) == 0 : application.terminate()
                 guard requested else {
                     print("INCONCLUSIVE: fixture did not accept the state change")
@@ -113,8 +151,6 @@ func exitProbe(_ fixtureURL: URL, demote: Bool) {
                             exit(2)
                         }
                         let stale = dots().contains(true)
-                        dock.refreshItems()
-                        record("after refreshItems")
                         print(stale ? "RED: visible running dot survives a switch to background" : "Observed the test dot clear after role change")
                         exit(stale ? 1 : 0)
                     }
@@ -133,12 +169,12 @@ func exitProbe(_ fixtureURL: URL, demote: Bool) {
 
 let mode = CommandLine.arguments.dropFirst().first
 if mode == "display" { displayProbe() }
-else if mode == "exit" || mode == "demote", let path = CommandLine.arguments.dropFirst(2).first {
+else if mode == "exit" || mode == "demote" || mode == "events", let path = CommandLine.arguments.dropFirst(2).first {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
-    MainActor.assumeIsolated { exitProbe(URL(fileURLWithPath: path), demote: mode == "demote") }
+    MainActor.assumeIsolated { exitProbe(URL(fileURLWithPath: path), demote: mode == "demote", eventsOnly: mode == "events") }
     app.run()
 } else {
-    print("Usage: probe display | exit /path/to/fixture.app | demote /path/to/fixture.app")
+    print("Usage: probe display | {exit|demote|events} /path/to/fixture.app")
     exit(2)
 }
