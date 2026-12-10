@@ -20,6 +20,7 @@ enum PreviewSwitchConstants {
 }
 
 enum DockCoverConstants {
+    static let supportedScales: Set<CGFloat> = [1, 2]
     static let sidePadding: CGFloat = 20       // includes the measured native shadow; not visible shelf padding
     static let topPadding: CGFloat = 8
     static let geometrySlop: CGFloat = 12

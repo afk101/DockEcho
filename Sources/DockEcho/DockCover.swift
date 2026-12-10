@@ -8,10 +8,15 @@ struct DockCoverRegion: Equatable {
     let display: CGRect
     let frame: CGRect
     let captureFrame: CGRect
+    let scale: CGFloat
+
+    var capturePixelSize: CGSize {
+        CGSize(width: captureFrame.width * scale, height: captureFrame.height * scale)
+    }
 
     init?(dock: VisibleDock, display: CGRect, settings: DockSettings, scale: CGFloat) {
-        // The trial is limited to the bottom, non-auto-hiding 1× configuration tested in person.
-        guard settings.orientation == .bottom, !settings.autohide, scale == 1,
+        // Cover the bottom Dock while it is always visible.
+        guard settings.orientation == .bottom, !settings.autohide, DockCoverConstants.supportedScales.contains(scale),
               !dock.frame.isEmpty, display.contains(dock.frame),
               display.maxY - dock.frame.maxY <= DockCoverConstants.edgeTolerance else { return nil }
         let band = CGRect(x: dock.frame.minX - DockCoverConstants.sidePadding,
@@ -24,6 +29,7 @@ struct DockCoverRegion: Equatable {
         displayID = dock.displayID
         dockPID = dock.pid
         self.display = display
+        self.scale = scale
         frame = band
         let side = DockCoverConstants.handoffSideReserve
         let top = min(DockCoverConstants.handoffTopReserve, heightLimit - band.height)
@@ -34,7 +40,7 @@ struct DockCoverRegion: Equatable {
 
     func safelyCovers(_ other: DockCoverRegion) -> Bool {
         displayID == other.displayID && dockPID == other.dockPID && display == other.display
-            && captureFrame.contains(other.frame)
+            && scale == other.scale && captureFrame.contains(other.frame)
     }
 
     func canReuse(for other: DockCoverRegion) -> Bool {
@@ -168,11 +174,14 @@ final class DockCover: NSPanel {
         let needsOrdering = !isVisible
         let frame = region.captureFrame
         if presented != region {
-            status = "capturing \(Int(frame.width))×\(Int(frame.height)) pt at up to \(DockCoverConstants.framesPerSecond) fps"
+            status = "capturing \(image.width)×\(image.height) px at up to \(DockCoverConstants.framesPerSecond) fps"
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if presented != region { setFrame(ScreenGeometry.cocoa(fromQuartz: frame), display: false) }
+        if presented != region {
+            setFrame(ScreenGeometry.cocoa(fromQuartz: frame), display: false)
+            backdrop.layer?.contentsScale = region.scale
+        }
         backdrop.layer?.contents = image
         CATransaction.commit()
         presented = region
@@ -216,8 +225,8 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
         if #available(macOS 14.2, *) { filter.includeMenuBar = false }
         let config = SCStreamConfiguration()
         config.sourceRect = frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-        config.width = Int(frame.width)
-        config.height = Int(frame.height)
+        config.width = Int(region.capturePixelSize.width)
+        config.height = Int(region.capturePixelSize.height)
         config.minimumFrameInterval = CMTime(value: 1, timescale: DockCoverConstants.framesPerSecond)
         config.queueDepth = DockCoverConstants.queueDepth
         config.showsCursor = false

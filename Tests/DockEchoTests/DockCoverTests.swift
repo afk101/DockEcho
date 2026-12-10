@@ -61,7 +61,7 @@ final class DockCoverTests: XCTestCase {
         XCTAssertEqual(clipped.captureFrame.minX, display.minX)
         XCTAssertEqual(clipped.captureFrame.maxY, display.maxY)
         XCTAssertTrue(clipped.captureFrame.contains(clipped.frame))
-        XCTAssertNil(DockCoverRegion(dock: edge, display: display, settings: settings, scale: 2))
+        XCTAssertNil(DockCoverRegion(dock: edge, display: display, settings: settings, scale: 3))
 
         let misplaced = VisibleDock(displayID: 2, pid: 12, frame: edge.frame.offsetBy(dx: 0, dy: -100))
         let oversize = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 1734, y: 800, width: 1700, height: 275))
@@ -74,6 +74,20 @@ final class DockCoverTests: XCTestCase {
         settings.autohide = false
         settings.orientation = .left
         XCTAssertNil(DockCoverRegion(dock: edge, display: display, settings: settings, scale: 1))
+    }
+
+    func testRetinaCoverKeepsPointGeometryAndDoublesCapturePixels() throws {
+        let dock = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 2085, y: 1002, width: 1206, height: 68))
+        let settings = DockSettings()
+        let standard = try XCTUnwrap(DockCoverRegion(dock: dock, display: display, settings: settings, scale: 1))
+        let retina = try XCTUnwrap(DockCoverRegion(dock: dock, display: display, settings: settings, scale: 2))
+
+        XCTAssertEqual(retina.frame, standard.frame)
+        XCTAssertEqual(retina.captureFrame, standard.captureFrame)
+        XCTAssertEqual(standard.capturePixelSize, standard.captureFrame.size)
+        XCTAssertEqual(retina.capturePixelSize,
+                       CGSize(width: standard.captureFrame.width * 2, height: standard.captureFrame.height * 2))
+        XCTAssertFalse(standard.canReuse(for: retina))
     }
 
     func testOnlyTrialCentersTilesAtRest() throws {
