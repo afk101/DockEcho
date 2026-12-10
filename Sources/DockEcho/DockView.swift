@@ -76,7 +76,7 @@ final class IconsView: NSView {
     private var scales: [CGFloat] = []
     private var rects: [NSRect] = []
     private var hoverPoint: NSPoint?
-    private var hovering: Bool { hoverPoint != nil }
+    var hovering: Bool { hoverPoint != nil }
     private var hoverAmount: CGFloat = 0        // 0...1, eased on enter/exit
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
@@ -138,11 +138,14 @@ final class IconsView: NSView {
         scales = Array(repeating: 1, count: newItems.count)
         anchor = nil
         tipIndex = nil
-        reportedIndex = nil
+        // Do not publish an old local point while the window and its subviews change size.
+        // Keep the last reported index so a pointer now outside can still send .away.
+        hoverPoint = nil
+        reportedArea = .zero
         bounceStart = bounceStart.filter { id, _ in newItems.contains { $0.id == id && !$0.isRunning } }
         rebuildLayers()
         relayout()
-        if hovering || !bounceStart.isEmpty { driver.start() }
+        if !bounceStart.isEmpty { driver.start() }
     }
 
     func resetHover() {
@@ -317,7 +320,11 @@ final class IconsView: NSView {
 
     /// Recomputes the geometry and moves the layers (no implicit animations).
     private func relayout() {
-        guard !items.isEmpty, scales.count == items.count, tileLayers.count == items.count else { return }
+        guard !items.isEmpty, scales.count == items.count, tileLayers.count == items.count else {
+            rects = []
+            tipBox.opacity = 0
+            return
+        }
         computeScales()
         rects = currentRects()
         let m = metrics
@@ -437,9 +444,26 @@ final class IconsView: NSView {
         // The window reaches far above the shelf (magnified icons, bounce, labels): only that
         // zone counts, as with the real Dock.
         guard isInActiveZone(p) else {
-            if hovering { mouseExited(with: event) }
+            endHover()
             return
         }
+        trackHover(at: p)
+    }
+
+    /// Only a previously hovered copy resumes. Recompute the magnified geometry before
+    /// checking whether a point above the new shelf still lies on an actual icon.
+    func resumeHover(atWindowPoint point: NSPoint) {
+        let p = convert(point, from: nil)
+        guard bounds.contains(p), !items.isEmpty else {
+            reportHover(nil)
+            driver.start()
+            return
+        }
+        trackHover(at: p)
+        if !isInActiveZone(p) { endHover() }
+    }
+
+    private func trackHover(at p: NSPoint) {
         lastMain = mainCoord(p)
         hoverPoint = p
         relayout()                       // magnification follows the cursor with no lag

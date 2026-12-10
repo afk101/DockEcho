@@ -1,0 +1,112 @@
+2026-12-10 | 360igMacBook-Pro.local | macOS 26.5
+内建 1728×1117 pt @2×；外接 1920×1080 pt @1×。底部，48 pt，放大上限 49 pt。
+纯测试窗口 A=2/B=1/Z=0。控制器终点按标签/面板/卡片/窗口归属读取；窗口归属由 AX PID 与同一窗口的 WindowServer owner PID 一起核对。model 是实际进程清单的前后快照、真实账户之外的测试窗口、冻结的屏幕坐标输入，不是安装包的用户手势。下面的 “boundary” 不加入已知物理槽位的分母。
+
+[baseline]
+screen scale=1.0 bounds=(1920.0, 1080.0)
+real-workspace Z quit; model counts 22->21, A/B/Z indices [17, 18, 16]->[16, 17, -1]
+fixedXY bias=-16.0 actualFinalSlot=A frameWidth=1357->1303 old/newLocalX=1031/1004 early=B/A/A/A 280ms=B/A/A/A 1160ms=B/A/A/A labelReportedAreaHasGlobalPoint=no invalidate+sameXY=A/A/A/A events=0/copy:A>0/copy:B
+fixedXY bias=16.0 actualFinalSlot=B frameWidth=1357->1303 old/newLocalX=1063/1036 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+actual-model red=3 physical-slot-scorable=6 boundary/unscorable=1 correct-after-forced-rehit=6
+
+[green-1x]
+screen scale=1.0 bounds=(1920.0, 1080.0)
+real-workspace Z quit; model counts 24->23, A/B/Z indices [19, 20, 18]->[18, 19, -1]
+fixedXY bias=-16.0 actualFinalSlot=A frameWidth=1464->1411 old/newLocalX=1138/1112 early=A/A/A/A 280ms=A/A/A/A 1160ms=A/A/A/A labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=A/A/A/A events=0/copy:A
+fixedXY bias=16.0 actualFinalSlot=B frameWidth=1464->1411 old/newLocalX=1170/1144 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+actual-model red=0 physical-slot-scorable=6 settled+hit=6 boundary=1 unscorable=0 correct-after-forced-rehit=6
+
+[green-2x]
+screen scale=2.0 bounds=(1728.0, 1117.0)
+real-workspace Z quit; model counts 24->23, A/B/Z indices [19, 20, 18]->[18, 19, -1]
+fixedXY bias=-16.0 actualFinalSlot=A frameWidth=1464->1411 old/newLocalX=1138/1112 early=A/A/A/A 280ms=A/A/A/A 1160ms=A/A/A/A labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=A/A/A/A events=0/copy:A
+fixedXY bias=16.0 actualFinalSlot=B frameWidth=1464->1411 old/newLocalX=1170/1144 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+actual-model red=0 physical-slot-scorable=6 settled+hit=6 boundary=1 unscorable=0 correct-after-forced-rehit=6
+
+[final-model]
+screen scale=1.0 bounds=(1920.0, 1080.0)
+real-workspace Z quit; model counts 23->22, A/B/Z indices [18, 19, 17]->[17, 18, -1]
+fixedXY bias=-16.0 actualFinalSlot=A frameWidth=1411->1357 old/newLocalX=1085/1058 early=A/A/A/A 280ms=A/A/A/A 1160ms=A/A/A/A labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=A/A/A/A events=0/copy:A
+fixedXY bias=16.0 actualFinalSlot=B frameWidth=1411->1357 old/newLocalX=1117/1090 early=B/A/A/A 280ms=B/B/B/B 1160ms=B/B/B/B labelReportedAreaHasGlobalPoint=yes invalidate+sameXY=B/B/B/B events=0/copy:B
+actual-model red=0 physical-slot-scorable=6 settled+hit=6 boundary=1 unscorable=0 correct-after-forced-rehit=6
+
+[增/减、含无可用窗口]
+resize n=27 persistent-label/whole-card mismatch=1 correct-scored-slots=16/16 gaps-or-boundary=11 unscorable=0
+resize=[0, 1]->[2, 0, 1] bias=0.0 early=Z/A/A/A 250=Z/A/A/A 680=Z/A/A/A expected=edge/gap areaContainsPoint=false warmAtSameXY=Z/A/A/A->Z/A/A/A physicalNowLocal=160 nativeEvents=0 inputs=0/copy:Z repeated=0/copy:Z
+[数学分界：原／新，不重排的普通移动]
+boundary-original
+no-reflow control (final layout already in place): initial=A/A/A/A ordinary-move=Z/A/A/A same fractional screen point=(2661.12, 77.96000000000001)
+boundary-final
+no-reflow control (final layout already in place): initial=A/A/A/A ordinary-move=Z/A/A/A same fractional screen point=(2661.12, 77.96000000000001)
+[候选四个相邻整像素与分界本身]
+boundary point=(2660.0, 77.96000000000001) reported=Optional((2606.490699370741, 41.0, 54.64779638732824, 68.16)) deltaToUpperX=Optional(-1.1384957580689843) reportedContains=true inPanel=false
+boundary point=(2661.0, 77.96000000000001) reported=Optional((2606.482490039327, 41.0, 54.63947307020477, 68.16)) deltaToUpperX=Optional(-0.12196310953186185) reportedContains=true inPanel=false
+boundary point=(2661.12, 77.96000000000001) reported=Optional((2606.4815416447486, 41.0, 54.63845835525137, 68.16)) deltaToUpperX=Optional(0.0) reportedContains=false inPanel=false
+boundary point=(2662.0, 77.96000000000001) reported=Optional((2661.105499960204, 41.0, 54.64582061300911, 68.16)) deltaToUpperX=Optional(-53.75132057321298) reportedContains=true inPanel=false
+boundary point=(2663.0, 77.96000000000001) reported=Optional((2661.088737996678, 41.0, 54.65396026520807, 68.16)) deltaToUpperX=Optional(-52.74269826188629) reportedContains=true inPanel=false
+
+[上缘、点击、间隔、斜向]
+upper
+BLOCKED starting panel not verified: tip=B header=- title=- owner=- image=- hover=B events=away>B local=else.m
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+upper2
+BLOCKED starting panel not verified: tip=A header=- title=- owner=- image=- hover=A events=A local=else.m
+upper-external
+trial=1 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B result=match
+trial=2 dwellMs=650 retention=yes insidePanel=false top=other local=else.m slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C result=match
+trial=3 dwellMs=650 retention=- insidePanel=false top=other local=else.m slot=A tip=A header=- title=- owner=- image=- lastHover=A events=A result=missing
+total=3 match=2 mismatch=0 missing=1 unscorable=0 imageNotScored=1
+return
+trial=1 leave25-return retention=yes insidePanel=false top=other local=else.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=C>away>B result=match
+trial=2 leave25-return retention=yes insidePanel=false top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=C events=A>away>C result=match
+total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+cross
+trial=1 rapid18x4 retention=yes insidePanel=false top=other local=else.m slot=B tip=B header=B title=B owner=B image=B lastHover=B events=B>C>A>B result=match
+trial=2 rapid18x4 retention=yes insidePanel=false top=other local=else.m slot=C tip=C header=C title=C owner=C image=C lastHover=C events=C>A>B>C result=match
+total=2 match=2 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+gaps
+gap=sep tip=- lastHover=away header=A noTileOrMenu=true
+gap=space tip=- lastHover=away header=A noTileOrMenu=true
+gap=sep tip=- lastHover=away header=B noTileOrMenu=true
+gap=space tip=- lastHover=away header=B noTileOrMenu=true
+total=4 match=4 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+click
+fixture=B stripLeftClickRemainedHidden=true centerLeftClickActivated=true
+fixture=C stripLeftClickRemainedHidden=true centerLeftClickActivated=true
+total=4 match=4 mismatch=0 missing=0 unscorable=0 imageNotScored=0
+live-strip
+BLOCKED desktop recently active; no system pointer movement
+diag-B-560.log
+copy-view + controller screenIndex=0 goal=B ms=560.0 inputs=A>B owners=A>B beforeHold=["A", "B"]
+diag-elbow-440.log
+copy-view + controller screenIndex=0 goal=elbow ms=440.0 inputs=A>away owners=A beforeHold=["A"]
+diag-far-1600.log
+copy-view + controller screenIndex=0 goal=far ms=1600.0 inputs=A>B>away owners=A beforeHold=["A"]
+diag-far-440.log
+copy-view + controller screenIndex=0 goal=far ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+diag-select-440.log
+copy-view + controller screenIndex=0 goal=select ms=440.0 inputs=A>B>away owners=A beforeHold=["A"]
+fixture tile selected; exact AX window focused, panel hidden
+diag-settle-560.log
+copy-view + controller screenIndex=0 goal=settle ms=560.0 inputs=A>B owners=A>B beforeHold=["A"]
+
+[外部输入观测：只增加读数，无产品逻辑改动]
+TRACE hide global click 1686.4380576666667
+EXTERNAL click while replaying t=0.727
+BLOCKED starting panel not verified: tip=A header=- title=- owner=- image=- hover=A events=A local=else.m
+trial calibrated 1 t=0.813 outsideClicks=1
+
+[项目/旧安装预检]
+	 Executed 1 test, with 21 failures (0 unexpected) in 0.245 (0.245) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.128 (0.130) seconds
+Build complete! (5.55s)
+installedPID=673 screen=1 scale=1.0 shelf=100 covers=0 counts=2,1,0
+NOT_SCORED physical input; stop without restoring
+
+[无外部点击的独立上缘验收]
+mode=replay scenario=quietStrip N=3 screen=0 scale=2.0 orientation=bottom base=48.0 maxScale=1.0208333333333333 shelfTop=68.16 paintedTopMax=61.96
+uninterrupted upper edge retention=yes insidePanel=false top=other local= slot=B tip=B header=B title=B owner=B image=B lastHover=B events=A>B result=match
+uninterrupted upper edge retention=yes insidePanel=false top=other local= slot=C tip=C header=C title=C owner=C image=C lastHover=C events=away>B>C result=match
+uninterrupted upper edge retention=yes insidePanel=false top=other local= slot=A tip=A header=A title=A owner=A image=A lastHover=A events=away>C>A result=match
+uninterrupted upper edge completed=3/3 externally interrupted=0
+total=3 match=3 mismatch=0 missing=0 unscorable=0 imageNotScored=0

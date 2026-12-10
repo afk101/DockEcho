@@ -16,7 +16,10 @@ final class DockWindow: NSPanel {
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
 
-    init() {
+    private let mouseLocation: () -> NSPoint
+
+    init(mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+        self.mouseLocation = mouseLocation
         super.init(contentRect: .zero,
                    styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -50,6 +53,7 @@ final class DockWindow: NSPanel {
         let wasAutohide = settings.autohide
         settings = fitted
         metrics = DockMetrics(settings: fitted)
+        let wasHovering = root.icons.hovering
         root.configure(items: newItems, settings: fitted, centerTiles: centerTiles)
 
         let length = min(metrics.windowLength(newItems), available)
@@ -73,6 +77,12 @@ final class DockWindow: NSPanel {
             if !wasAutohide { setRevealed(false, animated: false) }
         } else {
             setRevealed(true, animated: false)
+        }
+
+        if wasHovering && isRevealed {
+            // Resizing and recentering can move a different slot under a stationary pointer.
+            root.layoutSubtreeIfNeeded()
+            root.icons.resumeHover(atWindowPoint: convertPoint(fromScreen: mouseLocation()))
         }
     }
 

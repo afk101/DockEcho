@@ -299,6 +299,36 @@ if mode=="real", scenario=="liveStrip" {
     }
     next(0);app.run();block("event loop returned before verification")
 }
+// A real click outside DockEcho intentionally cancels any pending preview. During
+// controller replay on a shared desktop, keep those interruptions separate from
+// an actual missing preview after an uninterrupted hover. Never move the mouse.
+if mode=="replay", scenario=="quietStrip" {
+    func clickCounts()->[UInt32] {
+        [CGEventType.leftMouseDown, .rightMouseDown].map {
+            CGEventSource.counterForEventType(.combinedSessionState,eventType:$0)
+        }
+    }
+    var verified=0, interrupted=0
+    for _ in 0..<(count*6) {
+        let a=names[verified%3], b=names[(verified+1)%3], before=clickCounts()
+        ctrl.hideNow();root.icons.endHover()
+        move(targetPoint(a,"center"));pump(0.65)
+        let start=readPanel()
+        if clickCounts() != before {interrupted+=1;continue}
+        guard start.label==a, start.header==a, start.owner==a else {
+            block("click-free starting panel not verified: "+start.desc)
+        }
+        move(targetPoint(b,"strip"));pump(0.65)
+        if clickCounts() != before {interrupted+=1;continue}
+        check(b,"uninterrupted upper edge")
+        if mismatch+missing+badInput+missingImage>0 {break}
+        verified+=1
+        if verified==count {break}
+    }
+    print("uninterrupted upper edge completed=\(verified)/\(count) externally interrupted=\(interrupted)")
+    if mismatch+missing+badInput+missingImage==0 && verified<count {block("not enough uninterrupted input")}
+    finish()
+}
 // Establish an A panel at the normal center before every test.
 for k in 1...count {
     let a=names[(k-1)%3], b=names[k%3], c=names[(k+1)%3]

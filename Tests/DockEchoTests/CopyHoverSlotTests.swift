@@ -3,6 +3,63 @@ import XCTest
 @testable import DockEcho
 
 final class CopyHoverSlotTests: XCTestCase {
+    func testHoveredCopyRehitsOnlyTheFinalLayoutWithTheCurrentScreenPointer() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let url = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+        let before = ["Z", "A", "B"].map { DockItem(id: $0, url: url, name: $0, isRunning: true, kind: .app) }
+        let after = Array(before.dropFirst())
+        var settings = DockSettings()
+        settings.tileSize = 48
+
+        for orientation in [DockOrientation.bottom, .left, .right] {
+            settings.orientation = orientation
+            // First A stays under the pointer; then B moves underneath it; then it leaves
+            // the shelf. The last two cases use a current pointer different from the last event.
+            for (oldOffset, offset, depth, want) in [(-16, -16, 35, "A"), (16, 16, 35, "B"),
+                                                      (-16, 16, 35, "B"), (-16, -16, 190, "-")] {
+                var pointer = NSPoint.zero
+                let window = DockWindow(mouseLocation: { pointer })
+                var events = [DockHover]()
+                window.onHover = { events.append($0) }
+                window.update(items: before, settings: settings, on: screen, centerTiles: true)
+                XCTAssertTrue(events.isEmpty, "An untouched copy must not steal another Dock's hover")
+                let root = try XCTUnwrap(window.contentView as? DockRootView)
+                root.layoutSubtreeIfNeeded()
+                // A is the middle of the three centered, equal-width slots.
+                func screenPoint(_ offset: Int, _ depth: Int) -> NSPoint {
+                    let f = window.frame
+                    switch orientation {
+                    case .bottom: return NSPoint(x: f.midX + CGFloat(offset), y: f.minY + CGFloat(depth))
+                    case .left: return NSPoint(x: f.minX + CGFloat(depth), y: f.midY - CGFloat(offset))
+                    case .right: return NSPoint(x: f.maxX - CGFloat(depth), y: f.midY - CGFloat(offset))
+                    }
+                }
+                pointer = screenPoint(oldOffset, 35)
+                let move = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved,
+                    location: window.convertPoint(fromScreen: pointer), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+                root.icons.mouseMoved(with: move)
+                guard case .app(let start) = events.last else { return XCTFail("No initial A") }
+                XCTAssertEqual(start.bundleID, "A")
+                events.removeAll()
+                pointer = screenPoint(offset, depth)
+                window.update(items: after, settings: settings, on: screen, centerTiles: true)
+                root.layoutSubtreeIfNeeded()
+                let context = "\(orientation), \(oldOffset)→\(offset) depth=\(depth)"
+                XCTAssertEqual(events.count, 1, context)
+                switch events.last {
+                case .app(let target):
+                    XCTAssertEqual(target.bundleID, want, context)
+                    XCTAssertTrue(try XCTUnwrap(target.hitArea).contains(pointer), context)
+                case .away: XCTAssertEqual(want, "-", context)
+                default: XCTFail("Missing final target: " + context)
+                }
+                root.icons.resetHover()
+            }
+        }
+    }
+
     func testShelfSlotsAndClickBoundsInAllOrientations() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)
