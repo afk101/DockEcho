@@ -2,16 +2,25 @@ import AppKit
 
 /// DockEcho's preferences, separate from the real Dock's System Settings pane.
 @MainActor
-final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSWindowDelegate {
     private let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
                                   backing: .buffered, defer: true)
     private let limit = NSPopUpButton(frame: .zero, pullsDown: false)
 
-    override init() {
+    private let custom = NSTextField(string: "")
+    private let feedback = NSTextField(labelWithString: SettingsWindowText.customHelp)
+
+    private var showingError = false
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         super.init()
         window.title = SettingsWindowText.title
         window.isReleasedWhenClosed = false
+        window.delegate = self
         configurePicker()
+        configureCustomInput()
         let divider = NSBox()
         divider.boxType = .separator
         // A vertical NSBox separator needs an explicit width; its height follows the panes.
@@ -27,11 +36,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     func show() {
-        limit.selectItem(withTag: UserDefaults.standard.vsCodeRecentProjectLimit)
+        if !window.isVisible { refreshControls() }
         window.animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .default
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(limit)
     }
 
     private func makeSidebar() -> NSView {
@@ -95,6 +103,9 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             limit.addItem(withTitle: value == 0 ? "0 项（关闭）" : "\(value) 项")
             limit.lastItem?.tag = value
         }
+        limit.menu?.addItem(.separator())
+        limit.addItem(withTitle: "自定义…")
+        limit.lastItem?.tag = VSCodeRecentProjectLimit.customTag
         limit.target = self
         limit.action = #selector(changeLimit)
         limit.setAccessibilityLabel(SettingsWindowText.field)
@@ -105,7 +116,54 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     @objc private func changeLimit() {
-        UserDefaults.standard.vsCodeRecentProjectLimit = limit.selectedTag()
+        let choice = limit.selectedTag()
+        if choice == VSCodeRecentProjectLimit.customTag {
+            custom.selectText(nil)
+        } else {
+            custom.abortEditing()
+            defaults.vsCodeRecentProjectLimit = choice
+            refreshControls()
+        }
+    }
+
+    private func configureCustomInput() {
+        custom.delegate = self
+        custom.font = SettingsWindowFont.value
+        custom.setAccessibilityLabel(SettingsWindowText.custom)
+        custom.setAccessibilityHelp(SettingsWindowText.customHelp)
+        custom.placeholderString = SettingsWindowText.range
+        feedback.font = SettingsWindowFont.supporting
+        feedback.textColor = .secondaryLabelColor
+    }
+
+    private func refreshControls(error: Bool = false) {
+        showingError = error
+        let value = defaults.vsCodeRecentProjectLimit
+        let tag = VSCodeRecentProjectLimit.presets.contains(value) ? value : VSCodeRecentProjectLimit.customTag
+        limit.selectItem(withTag: tag)
+        custom.stringValue = String(value)
+        feedback.stringValue = error
+            ? "请输入 \(SettingsWindowText.range) 的整数，仍使用 \(value) 项。"
+            : SettingsWindowText.customHelp
+        feedback.textColor = error ? .systemRed : .secondaryLabelColor
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        let text = custom.stringValue
+        guard text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int(text),
+              VSCodeRecentProjectLimit.allowed.contains(value) else {
+            refreshControls(error: true)
+            return
+        }
+        if defaults.vsCodeRecentProjectLimit != value { defaults.vsCodeRecentProjectLimit = value }
+        refreshControls()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // End an active field edit before hiding the reusable window.
+        let wasEditing = custom.currentEditor() != nil
+        sender.makeFirstResponder(nil)
+        return !wasEditing || !showingError
     }
 
     private func supportingText(_ text: String) -> NSTextField {
@@ -119,10 +177,9 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         let title = NSTextField(labelWithString: SettingsWindowText.category)
         title.font = SettingsWindowFont.title
         let context = supportingText("设置正式版 VS Code 右键菜单中的项目数量。")
-        let saved = supportingText("更改会自动保存。")
 
         let group = makeLimitGroup()
-        let detail = NSStackView(views: [title, context, group, saved])
+        let detail = NSStackView(views: [title, context, group, feedback])
         detail.orientation = .vertical
         detail.alignment = .leading
         detail.spacing = SettingsWindowLayout.labelGap
@@ -146,9 +203,14 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         let box = NSBox()
         box.titlePosition = .noTitle
         box.contentViewMargins = .zero
-        let row = NSStackView(views: [labels, limit])
-        row.alignment = .centerY
-        row.spacing = SettingsWindowLayout.controlGap
+        let customLabel = NSTextField(labelWithString: SettingsWindowText.custom)
+        customLabel.font = SettingsWindowFont.label
+        let row = NSGridView(views: [[labels, limit], [customLabel, custom]])
+        row.columnSpacing = SettingsWindowLayout.controlGap
+        row.rowSpacing = SettingsWindowLayout.iconGap
+        row.column(at: 0).xPlacement = .leading
+        row.column(at: 1).xPlacement = .fill
+        row.yPlacement = .center
         row.translatesAutoresizingMaskIntoConstraints = false
         let inside = box.contentView!
         inside.addSubview(row)

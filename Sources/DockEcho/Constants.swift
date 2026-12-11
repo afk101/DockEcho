@@ -40,6 +40,7 @@ enum VSCodeRecentProjectLimit {
     static let key = "vsCodeRecentProjectLimit"
     static let allowed = 0...500
     static let presets = Array(0...7) + [10, 15, 20]
+    static let customTag = -1
     static let defaultValue = 5
 }
 
@@ -48,6 +49,9 @@ enum SettingsWindowText {
     static let category = "最近项目"
     static let field = "最多显示的项目数"
     static let hint = "选择 0 项即可关闭项目列表。"
+    static let custom = "自定义数量"
+    static let range = "\(VSCodeRecentProjectLimit.allowed.lowerBound)–\(VSCodeRecentProjectLimit.allowed.upperBound)"
+    static let customHelp = "输入 \(range) 的整数，按回车或移开焦点后自动保存。"
 }
 
 enum SettingsWindowFont {
