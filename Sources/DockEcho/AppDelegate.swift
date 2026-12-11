@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.delegate = self
         add(mainMenu, "About DockEcho…", #selector(showAbout))
         mainMenu.addItem(.separator())
-        add(mainMenu, "DockEcho Settings…", #selector(showDockEchoSettings))
+        add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         add(mainMenu, "Dock Settings…", #selector(openDockSettings), key: ",")
         add(mainMenu, "Refresh Dock", #selector(refresh), key: "r")
         configure(primaryItem, #selector(togglePrimary))

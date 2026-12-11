@@ -42,11 +42,23 @@ enum VSCodeRecentProjectLimit {
     static let defaultValue = 5
 }
 
+enum SettingsWindowText {
+    static let title = "DockEcho 设置"
+    static let category = "最近项目"
+    static let field = "最多显示的项目数"
+    static let hint = "选择 0 项即可关闭项目列表。"
+}
+
 enum SettingsWindowLayout {
-    static let groupWidth: CGFloat = 368
-    static let margin: CGFloat = 20
-    static let sectionGap: CGFloat = 16
+    static let sidebarWidth: CGFloat = 148
+    static let sidebarInset: CGFloat = 12
+    static let categoryHeight: CGFloat = 30
+    static let iconSize: CGFloat = 16
+    static let iconGap: CGFloat = 8
+    static let groupWidth: CGFloat = 334
+    static let margin: CGFloat = 24
+    static let sectionGap: CGFloat = 20
     static let rowInset: CGFloat = 14
-    static let labelGap: CGFloat = 3
-    static let pickerWidth: CGFloat = 84
+    static let labelGap: CGFloat = 4
+    static let pickerWidth: CGFloat = 104
 }
