@@ -1,4 +1,4 @@
-# 需求回放：在 DockEcho 的 VS Code 右键菜单显示最近项目
+# 需求回放：VS Code 最近项目与 DockEcho 配置中心
 
 状态：待确认修订版
 
@@ -6,7 +6,7 @@
 
 **你已明确：** 在 macOS 上右键单击 DockEcho 的 VS Code 图标时，你想直接看到最近使用的项目。截图顶部每一行都是一个项目；底部的「显示最近使用的项目」是另一条系统命令。只加底部命令，不能满足看到具体项目的需求。
 
-本次只完善正式版 VS Code 的右键菜单。菜单显示在点击的 DockEcho 图标旁。
+菜单显示在点击的 DockEcho 图标旁，项目列表只用于正式版 VS Code。你也希望 DockEcho 有自己的配置中心，首期可以在这里调整菜单最多显示多少个项目。
 
 ## 现状事实：今天右键时发生什么
 
@@ -15,11 +15,21 @@
 - **项目是谁登记的。** [VS Code 的历史服务](https://github.com/microsoft/vscode/blob/f6cfa2ea2403534de03f069bdf160d06451ed282/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts#L454-L510)先请 Electron 清空该应用登记给系统的最近列表，再从 VS Code 历史筛出仍存在的本地工作区、文件夹和文件，分组反向登记，使最近项靠近菜单底部。[Electron 39.8.8 的 macOS 实现](https://github.com/electron/electron/blob/v39.8.8/shell/browser/browser_mac.mm#L164-L185)把 URL 交给 Apple 的 `NSDocumentController` 登记。另一路 [VS Code 自建 Dock 菜单](https://github.com/microsoft/vscode/blob/f6cfa2ea2403534de03f069bdf160d06451ed282/src/vs/platform/menubar/electron-main/menubar.ts#L290-L299)在该版本添加的是「新建窗口」，不负责生成顶部项目行。
 - **VS Code 自己的历史不等于系统列表。** [该版本的读写代码](https://github.com/microsoft/vscode/blob/f6cfa2ea2403534de03f069bdf160d06451ed282/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts#L247-L274)使用应用共享存储。本机只读核对在 `~/.vscode-shared/sharedStorage/state.vscdb` 的 `ItemTable` 命中 `history.recentlyOpenedPathsList`；检查过的旧库没有命中。记录分为文件夹 `folderUri`、已保存工作区 `workspace.configPath`、文件 `fileUri`。库的位置与格式可能随版本、自定义数据目录而变；系统的 `sfl4` 也是私有格式。两者都不是承诺稳定的跨应用接口。
 
+- **现有设置入口打开 macOS 设置。** DockEcho 菜单栏里的 `Dock Settings…`（⌘,）打开「桌面与程序坞」。DockEcho 已有通过 `UserDefaults.standard` 保存自身偏好的做法。新增的数量上限属于 DockEcho。 [菜单入口](../../Sources/DockEcho/AppDelegate.swift#L44-L88) · [偏好保存](../../Sources/DockEcho/DockController.swift#L226-L233)
+- **VS Code 登记的数量与 DockEcho 显示上限各自独立。** 本机核对的 VS Code 1.121.0 最多保存 500 条文件夹和工作区历史，向系统重新登记时最多提交 7 个项目。系统实际允许的条目可能更少。DockEcho 在其可确认的条目中应用用户设置的上限。 [保存上限](https://github.com/microsoft/vscode/blob/f6cfa2ea2403534de03f069bdf160d06451ed282/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts#L118-L136) · [登记上限](https://github.com/microsoft/vscode/blob/f6cfa2ea2403534de03f069bdf160d06451ed282/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts#L454-L510)
+
 ## 已选定的行为
 
 1. **菜单显示在点击处。** 右键单击正式版 VS Code 图标时，DockEcho 在该图标旁展开自己的菜单。项目组位于现有操作上方。
 2. **遵守系统对最近项目的设置。** 系统清空或关闭最近项目后，DockEcho 隐藏项目组，即使 VS Code 仍保存历史。只有能确认某条历史记录当前允许显示时，才显示该条。无法可靠判断时，隐藏项目组。目前还需验证如何得到可靠的系统状态或条目证据。
-3. **最多显示五个项目。** 候选项是仍存在的本地文件夹和已保存的 `.code-workspace`。从可显示的候选项中取最近五项，按从旧到新排列，最新项在组底。普通文件、远程地址、未保存的工作区及底部系统命令「显示最近使用的项目」均不在范围内。
+3. **按设置限制项目数量。** 候选项是仍存在的本地文件夹和已保存的 `.code-workspace`。按设置的上限从可显示的候选项中取最近的项目，按从旧到新排列，最新项在组底。普通文件、远程地址、未保存的工作区及底部系统命令「显示最近使用的项目」均不在范围内。
+
+## DockEcho 配置中心
+
+- **你已明确**：提供 DockEcho 自己的配置中心，首项设置用于调整正式版 VS Code 最近项目的显示数量。界面设计遵循 Emil Kowalski 的设计技能，成品需要有清晰的视觉层级和细致的交互反馈。
+- **建议的入口**：在 DockEcho 菜单栏菜单加入「DockEcho 设置…」。重复打开时将同一窗口带到前台。原 macOS 设置入口及其快捷键沿用现状。
+- **建议的数量、保存和生效方式**：用单个数字控件选择 `0–7` 的整数。首次使用默认 `5`，`0` 关闭项目组并跳过历史读取。DockEcho 自动保存到自己的偏好设置。下一次右键使用新值，重启后继续使用。实际显示数量取设置上限和合格项目数的较小值。
+- **设计要求**：实现前阅读 [emil-design-eng](https://github.com/emilkowalski/skills/blob/8191efe18fc813cc77854c0b7dc10960d18130fa/skills/emil-design-eng/SKILL.md)，结合 [apple-design](https://github.com/emilkowalski/skills/blob/8191efe18fc813cc77854c0b7dc10960d18130fa/skills/apple-design/SKILL.md) 落到 macOS。用系统字体、清晰的标题和标签、统一间距及对齐突出数量控件。当前值和 `0` 的含义应一眼可见。浅色和深色模式均须清楚可读。键盘焦点及控件反馈清晰，数值变化时布局稳定。动效仅用于表达状态，遵守系统「减少动态效果」设置。
 
 ## 操作与失败表现
 
@@ -35,11 +45,14 @@
 | --- | --- |
 | 点击图标与真 Dock 位于同一屏、不同屏，各试一次 | 菜单始终贴着点击的图标，另一屏不弹出菜单。 |
 | VS Code 运行与完全退出，各右键一次，再点一个项目 | 只右键时不为列清单而启动应用；点项目后，由正式版 VS Code 显示选中项目的内容。以可区分的标记文件核对，不以窗口出现或回调成功代替。 |
-| 按顺序打开示例甲、乙、丙，再打开甲 | 组内从上到下为乙、丙、甲，甲仅一行；超过五个合格项目时保留最近五个。 |
+| 按顺序打开示例甲、乙、丙，再打开甲 | 组内从上到下为乙、丙、甲，甲仅一行；达到上限后保留最近的合格项目。 |
 | 两个父目录各含同名文件夹「演示」，另有「Design Lab」 | 菜单能辨认两个「演示」的父目录。依次点选，窗口内标记对应各自路径；带空格的文件夹作为一个完整目标打开。 |
 | 历史同时含本地文件夹、保存的多根 `.code-workspace`、普通文件、远程记录及已删除目录 | 只列前两类；选工作区后核对示例的两个根，而不只看窗口标题或其中一个文件夹。 |
 | 空历史、权限拒绝、未知格式，或项目在点击前消失 | 无可用条目时仍能操作原菜单；一条失效不影响其他项。点击后不误开替代项目，不弹全盘访问请求。 |
 | 分别清空和关闭系统最近项目，再右键。另测系统状态无法可靠判断 | 即使 VS Code 仍保存历史，菜单只显示原有操作。重新启用后，只有能确认允许显示的近期记录才进入项目组。菜单没有底部系统命令。 |
+| 首次打开设置，再将上限从 5 改成 6，关闭设置后重新右键 | 首次显示 5。若有至少 6 个合格项目，下次右键显示 6 个。若只有 2 个合格项目，上限为 7 时也只显示 2 个。 |
+| 设为 0，再退出并重启 DockEcho | 设置仍显示 0，右键只显示原有操作。改回 5 后，下次右键恢复显示符合条件的项目。 |
+| 在浅色和深色模式打开设置，用键盘调整数值，再启用「减少动态效果」检查 | 标题、标签和当前值清晰可读；焦点可见，调整数值时界面位置稳定，系统减少动效偏好生效。实现后提供两种模式的截图供审阅。 |
 | 右键另一个应用或 VS Code Insiders | 与改动前的菜单一致，不插入正式版 VS Code 的项目。 |
 
 请审阅修订版并回复确认或修改意见。
