@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 enum DockBadgeConstants {
     // The Dock exposes this AX attribute, but the SDK does not define a constant for it.
@@ -49,16 +49,26 @@ enum SettingsWindowText {
     static let hint = "选择 0 项即可关闭项目列表。"
 }
 
+enum SettingsWindowFont {
+    // Use three system text sizes. Weight and semantic color distinguish roles within each size.
+    static let title = NSFont.systemFont(
+        ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold)
+    static let value = NSFont.preferredFont(forTextStyle: .title3)
+    static let label = NSFont.systemFont(ofSize: value.pointSize, weight: .medium)
+    static let supporting = NSFont.preferredFont(forTextStyle: .body)
+}
+
 enum SettingsWindowLayout {
     static let sidebarWidth: CGFloat = 148
-    static let sidebarInset: CGFloat = 12
+    static let sidebarTopInset: CGFloat = 8
     static let categoryHeight: CGFloat = 30
     static let iconSize: CGFloat = 16
     static let iconGap: CGFloat = 8
-    static let groupWidth: CGFloat = 334
+    static let minimumGroupWidth: CGFloat = 348
     static let margin: CGFloat = 24
     static let sectionGap: CGFloat = 20
-    static let rowInset: CGFloat = 14
+    static let rowInset: CGFloat = 16
+    static let controlGap: CGFloat = 20
     static let labelGap: CGFloat = 4
-    static let pickerWidth: CGFloat = 104
+    static let minimumPickerWidth: CGFloat = 108
 }

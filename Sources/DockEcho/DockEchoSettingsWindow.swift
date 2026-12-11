@@ -39,10 +39,6 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         pane.material = .sidebar
         pane.blendingMode = .withinWindow
 
-        let caption = NSTextField(labelWithString: "分类")
-        caption.font = .preferredFont(forTextStyle: .caption1)
-        caption.textColor = .secondaryLabelColor
-
         let table = NSTableView()
         table.headerView = nil
         table.style = .sourceList
@@ -57,15 +53,11 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         scroll.drawsBackground = false
         scroll.documentView = table
 
-        for view in [caption, scroll] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            pane.addSubview(view)
-        }
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        pane.addSubview(scroll)
         NSLayoutConstraint.activate([
             pane.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.sidebarWidth),
-            caption.topAnchor.constraint(equalTo: pane.topAnchor, constant: SettingsWindowLayout.margin),
-            caption.leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: SettingsWindowLayout.sidebarInset),
-            scroll.topAnchor.constraint(equalTo: caption.bottomAnchor, constant: SettingsWindowLayout.iconGap),
+            scroll.topAnchor.constraint(equalTo: pane.topAnchor, constant: SettingsWindowLayout.sidebarTopInset),
             scroll.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: pane.bottomAnchor)
@@ -82,6 +74,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
         let title = NSTextField(labelWithString: SettingsWindowText.category)
+        title.font = SettingsWindowFont.label
         let row = NSStackView(views: [icon, title])
         row.spacing = SettingsWindowLayout.iconGap
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -106,21 +99,27 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         limit.action = #selector(changeLimit)
         limit.setAccessibilityLabel(SettingsWindowText.field)
         limit.setAccessibilityHelp(SettingsWindowText.hint)
-        limit.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.pickerWidth).isActive = true
+        limit.font = SettingsWindowFont.value
+        limit.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        limit.widthAnchor.constraint(greaterThanOrEqualToConstant: SettingsWindowLayout.minimumPickerWidth).isActive = true
     }
 
     @objc private func changeLimit() {
         UserDefaults.standard.vsCodeRecentProjectLimit = limit.selectedTag()
     }
 
+    private func supportingText(_ text: String) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = SettingsWindowFont.supporting
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
     private func makeDetail() -> NSStackView {
         let title = NSTextField(labelWithString: SettingsWindowText.category)
-        title.font = .preferredFont(forTextStyle: .title2)
-        let context = NSTextField(labelWithString: "设置正式版 VS Code 右键菜单中的项目数量。")
-        context.textColor = .secondaryLabelColor
-        let saved = NSTextField(labelWithString: "更改会自动保存。")
-        saved.font = .preferredFont(forTextStyle: .callout)
-        saved.textColor = .secondaryLabelColor
+        title.font = SettingsWindowFont.title
+        let context = supportingText("设置正式版 VS Code 右键菜单中的项目数量。")
+        let saved = supportingText("更改会自动保存。")
 
         let group = makeLimitGroup()
         let detail = NSStackView(views: [title, context, group, saved])
@@ -131,16 +130,14 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         detail.setCustomSpacing(SettingsWindowLayout.iconGap, after: group)
         let m = SettingsWindowLayout.margin
         detail.edgeInsets = NSEdgeInsets(top: m, left: m, bottom: m, right: m)
-        detail.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.groupWidth + 2 * m).isActive = true
+        group.widthAnchor.constraint(equalTo: detail.widthAnchor, constant: -2 * m).isActive = true
         return detail
     }
 
     private func makeLimitGroup() -> NSBox {
         let label = NSTextField(labelWithString: SettingsWindowText.field)
-        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        let hint = NSTextField(labelWithString: SettingsWindowText.hint)
-        hint.font = .preferredFont(forTextStyle: .callout)
-        hint.textColor = .secondaryLabelColor
+        label.font = SettingsWindowFont.label
+        let hint = supportingText(SettingsWindowText.hint)
         let labels = NSStackView(views: [label, hint])
         labels.orientation = .vertical
         labels.alignment = .leading
@@ -149,14 +146,15 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         let box = NSBox()
         box.titlePosition = .noTitle
         box.contentViewMargins = .zero
-        let row = NSStackView(views: [labels, NSView(), limit])
+        let row = NSStackView(views: [labels, limit])
         row.alignment = .centerY
+        row.spacing = SettingsWindowLayout.controlGap
         row.translatesAutoresizingMaskIntoConstraints = false
         let inside = box.contentView!
         inside.addSubview(row)
         let inset = SettingsWindowLayout.rowInset
         NSLayoutConstraint.activate([
-            box.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.groupWidth),
+            box.widthAnchor.constraint(greaterThanOrEqualToConstant: SettingsWindowLayout.minimumGroupWidth),
             row.leadingAnchor.constraint(equalTo: inside.leadingAnchor, constant: inset),
             row.trailingAnchor.constraint(equalTo: inside.trailingAnchor, constant: -inset),
             row.topAnchor.constraint(equalTo: inside.topAnchor, constant: inset),
