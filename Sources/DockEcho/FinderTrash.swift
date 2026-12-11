@@ -24,6 +24,11 @@ enum FinderTrash {
         }
     }
 
+    /// Observe Finder's ordinary Empty Trash command without opening a menu or invoking it.
+    static func isFull() -> Bool? {
+        emptyCommand().flatMap { AX.bool($0, kAXEnabledAttribute) }
+    }
+
     static func requestEmpty(_ item: DockItem) {
         if let command = emptyCommand() {
             guard AX.bool(command, kAXEnabledAttribute) == true else { return }

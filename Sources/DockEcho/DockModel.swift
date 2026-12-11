@@ -19,16 +19,19 @@ extension Notification.Name {
 enum TrashState {
     private(set) static var isFull = false
 
-    /// Returns true if the state changed.
-    /// Reading ~/.Trash requires Full Disk Access; without it the Trash is assumed empty.
-    @discardableResult
-    static func refresh() -> Bool {
+    // Legacy fallback when Finder's menu cannot be read but the directory is accessible.
+    private static func homeTrashIsFull() -> Bool? {
         let path = NSHomeDirectory() + "/.Trash"
-        let contents = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
-        let full = contents.contains { $0 != ".DS_Store" }
-        let changed = full != isFull
+        return try? FileManager.default.contentsOfDirectory(atPath: path).contains { $0 != ".DS_Store" }
+    }
+
+    /// Finder sees the system Trash, including mounted volumes. A failed read is not an empty Trash.
+    @discardableResult
+    static func refresh(finderState: Bool? = FinderTrash.isFull(),
+                        readHome: () -> Bool? = homeTrashIsFull) -> Bool {
+        guard let full = finderState ?? readHome(), full != isFull else { return false }
         isFull = full
-        return changed
+        return true
     }
 }
 
