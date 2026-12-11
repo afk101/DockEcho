@@ -35,3 +35,9 @@ enum DockCoverConstants {
     static let framesPerSecond: Int32 = 15
     static let queueDepth = 3
 }
+
+enum VSCodeRecentProjectLimit {
+    static let key = "vsCodeRecentProjectLimit"
+    static let allowed = 0...7
+    static let defaultValue = 5
+}
