@@ -41,3 +41,12 @@ enum VSCodeRecentProjectLimit {
     static let allowed = 0...7
     static let defaultValue = 5
 }
+
+enum SettingsWindowLayout {
+    static let groupWidth: CGFloat = 368
+    static let margin: CGFloat = 20
+    static let sectionGap: CGFloat = 16
+    static let rowInset: CGFloat = 14
+    static let labelGap: CGFloat = 3
+    static let pickerWidth: CGFloat = 84
+}
