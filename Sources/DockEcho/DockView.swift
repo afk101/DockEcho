@@ -591,6 +591,7 @@ final class IconsView: NSView {
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
+        addRecentProjects(to: menu, for: item)
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))
@@ -600,6 +601,51 @@ final class IconsView: NSView {
             add("Quit", #selector(menuQuit(_:)))
         }
         return menu
+    }
+
+    private struct ProjectAction {
+        let project: VSCodeProject
+        let application: URL
+    }
+
+    private func addRecentProjects(to menu: NSMenu, for item: DockItem) {
+        guard item.kind == .app, item.id == VSCodeHistoryLayout.bundleID else { return }
+        let limit = UserDefaults.standard.vsCodeRecentProjectLimit
+        guard limit > 0, let bundle = Bundle(url: item.url), bundle.bundleIdentifier == item.id,
+              let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              let history = VSCodeHistory(app: item.url, version: version) else { return }
+        let projects = history.projects(limit: limit)
+        guard !projects.isEmpty else { return }
+        for project in projects {
+            let row = NSMenuItem(title: project.menuTitle(among: projects),
+                                 action: #selector(menuOpenProject(_:)), keyEquivalent: "")
+            row.target = self
+            row.toolTip = project.url.path
+            row.representedObject = ProjectAction(project: project, application: item.url)
+            menu.addItem(row)
+        }
+        menu.addItem(.separator())
+    }
+
+    @objc private func menuOpenProject(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? ProjectAction else { return }
+        guard action.project.isAvailable else {
+            Self.showProjectError("项目已不可用", detail: action.project.url.path)
+            return
+        }
+        NSWorkspace.shared.open([action.project.url], withApplicationAt: action.application,
+                                configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error { DispatchQueue.main.async {
+                Self.showProjectError("未能用 VS Code 打开项目", detail: error.localizedDescription)
+            } }
+        }
+    }
+
+    private static func showProjectError(_ title: String, detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
     }
 
     @objc private func menuOpen(_ s: NSMenuItem) {

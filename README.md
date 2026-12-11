@@ -22,7 +22,14 @@ hidden temporary location (Gatekeeper's "app translocation"). In both cases the 
 can look granted in System Settings and still not work, and the window previews stay empty.
 From `/Applications`, they hold.
 
-A menu bar icon gives access to: About, Dock Settings… (opens System Settings > Desktop & Dock), Refresh Dock, Also Show on the Display with the Real Dock, Open Apps on DockEcho's Display, Keep Windows Clear of the Copies, Show Window Previews, Permissions, Copy Diagnostics, Quit.
+A menu bar icon gives access to: About, DockEcho Settings…, Dock Settings… (opens System Settings > Desktop & Dock), Refresh Dock, Also Show on the Display with the Real Dock, Open Apps on DockEcho's Display, Keep Windows Clear of the Copies, Show Window Previews, Permissions, Copy Diagnostics, Quit.
+
+**DockEcho Settings…** saves the maximum number of recent projects for the stable release of
+Visual Studio Code. Choose a preset (0–7, 10, 15, or 20), or type a whole number from 0 to
+500. The default is 5; 0 hides the list and skips reading history. Presets save immediately.
+Typed values save on Return or when editing ends; invalid entries leave the last limit in place.
+The next right-click on the stable VS Code icon uses the saved limit. **Dock Settings…** (⌘,)
+still opens the macOS Desktop & Dock pane.
 
 Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 

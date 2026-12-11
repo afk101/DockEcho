@@ -52,3 +52,55 @@ enum TrashMenuConstants {
     static let empty = strings?.localizedString(forKey: "EMPTY_TRASH", value: "Empty Trash", table: "DockMenus")
         ?? "Empty Trash"
 }
+
+enum VSCodeRecentProjectLimit {
+    static let key = "vsCodeRecentProjectLimit"
+    static let allowed = 0...500
+    static let presets = Array(0...7) + [10, 15, 20]
+    static let customTag = -1
+    static let defaultValue = 5
+}
+
+enum SettingsWindowText {
+    static let title = "DockEcho 设置"
+    static let category = "最近项目"
+    static let field = "最多显示的项目数"
+    static let hint = "选择 0 项即可关闭项目列表。"
+    static let custom = "自定义数量"
+    static let range = "\(VSCodeRecentProjectLimit.allowed.lowerBound)–\(VSCodeRecentProjectLimit.allowed.upperBound)"
+    static let customHelp = "输入 \(range) 的整数，按回车或移开焦点后自动保存。"
+}
+
+enum SettingsWindowFont {
+    // Use three system text sizes. Weight and semantic color distinguish roles within each size.
+    static let title = NSFont.systemFont(
+        ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold)
+    static let value = NSFont.preferredFont(forTextStyle: .title3)
+    static let label = NSFont.systemFont(ofSize: value.pointSize, weight: .medium)
+    static let supporting = NSFont.preferredFont(forTextStyle: .body)
+}
+
+enum SettingsWindowLayout {
+    static let sidebarWidth: CGFloat = 148
+    static let sidebarTopInset: CGFloat = 8
+    static let categoryHeight: CGFloat = 30
+    static let iconSize: CGFloat = 16
+    static let iconGap: CGFloat = 8
+    static let minimumGroupWidth: CGFloat = 348
+    static let margin: CGFloat = 24
+    static let sectionGap: CGFloat = 20
+    static let rowInset: CGFloat = 16
+    static let controlGap: CGFloat = 20
+    static let labelGap: CGFloat = 4
+    static let minimumPickerWidth: CGFloat = 108
+}
+
+enum VSCodeHistoryLayout {
+    static let bundleID = "com.microsoft.VSCode"
+    static let legacyMinors = 100...117
+    static let sharedMinors = 118...121
+    static let portableDirectory = "code-portable-data"
+    static let sharedDatabase = "sharedStorage/state.vscdb"
+    static let legacyDatabase = "User/globalStorage/state.vscdb"
+    static let historyKey = "history.recentlyOpenedPathsList"
+}

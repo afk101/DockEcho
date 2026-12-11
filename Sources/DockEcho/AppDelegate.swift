@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: DockController!
     private let previews = PreviewController()
     private var assistant: PermissionsAssistant?
+    private lazy var settingsWindow = DockEchoSettingsWindow()
     private let realDock = RealDockWatcher()
     private let fitter = WindowFitter()
     private var statusItem: NSStatusItem!
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.delegate = self
         add(mainMenu, "About DockEcho…", #selector(showAbout))
         mainMenu.addItem(.separator())
+        add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         add(mainMenu, "Dock Settings…", #selector(openDockSettings), key: ",")
         add(mainMenu, "Refresh Dock", #selector(refresh), key: "r")
         configure(primaryItem, #selector(togglePrimary))
@@ -115,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: Actions
+
+    @objc private func showDockEchoSettings() { settingsWindow.show() }
 
     @objc private func togglePrimary() { controller.includePrimaryScreen.toggle() }
     @objc private func togglePreviews() { previews.isEnabled.toggle() }
@@ -184,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opens System Settings > Desktop & Dock (System Preferences pane on macOS 12).
     @objc private func openDockSettings() {
         if #available(macOS 13.0, *),
-           let url = URL(string: "x-apple.systempreferences:com.apple.Dock-Settings.extension"),
+           let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension"),
            NSWorkspace.shared.open(url) {
             return
         }
