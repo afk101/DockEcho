@@ -72,3 +72,13 @@ enum SettingsWindowLayout {
     static let labelGap: CGFloat = 4
     static let minimumPickerWidth: CGFloat = 108
 }
+
+enum VSCodeHistoryLayout {
+    static let bundleID = "com.microsoft.VSCode"
+    static let legacyMinors = 100...117
+    static let sharedMinors = 118...121
+    static let portableDirectory = "code-portable-data"
+    static let sharedDatabase = "sharedStorage/state.vscdb"
+    static let legacyDatabase = "User/globalStorage/state.vscdb"
+    static let historyKey = "history.recentlyOpenedPathsList"
+}
