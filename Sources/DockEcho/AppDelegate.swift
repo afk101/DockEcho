@@ -188,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opens System Settings > Desktop & Dock (System Preferences pane on macOS 12).
     @objc private func openDockSettings() {
         if #available(macOS 13.0, *),
-           let url = URL(string: "x-apple.systempreferences:com.apple.Dock-Settings.extension"),
+           let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension"),
            NSWorkspace.shared.open(url) {
             return
         }
