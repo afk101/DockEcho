@@ -93,6 +93,7 @@ final class IconsView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
         wantsLayer = true
         layer?.masksToBounds = false
 
@@ -530,6 +531,36 @@ final class IconsView: NSView {
         defer { pressed = nil }
         guard let i, i == pressed else { return }
         DockActions.activate(items[i], on: window?.screen)
+    }
+
+    func trashDropOperation(atWindowPoint point: NSPoint, sourceMask: NSDragOperation,
+                            pasteboard: NSPasteboard) -> NSDragOperation {
+        guard sourceMask.contains(.move), let i = index(at: convert(point, from: nil)),
+              items[i].kind == .trash,
+              pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        else { return [] }
+        return .move
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        trashDropOperation(atWindowPoint: sender.draggingLocation, sourceMask: sender.draggingSourceOperationMask,
+                           pasteboard: sender.draggingPasteboard)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard draggingUpdated(sender) == .move,
+              let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                  options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty,
+              urls.count == sender.draggingPasteboard.pasteboardItems?.count, urls.allSatisfy(\.isFileURL)
+        else { return false }
+        NSWorkspace.shared.recycle(urls) { _, error in
+            if let error { NSApp.presentError(error) }
+        }
+        return true
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

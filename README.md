@@ -128,7 +128,7 @@ Supported settings:
 - Pinned apps, spacers (`spacer-tile`), folders/files (`persistent-others`), Trash
 
 Not supported (no public API or too complex): minimized windows in the Dock, minimize effect,
-stacks (fan/grid), custom Dock tile artwork, drag and drop.
+stacks (fan/grid), custom Dock tile artwork, drag and drop except for moving Finder files and folders to the Trash.
 
 ## Notes
 - Animations: each icon is a Core Animation layer driven by the display's refresh
