@@ -38,7 +38,8 @@ enum DockCoverConstants {
 
 enum VSCodeRecentProjectLimit {
     static let key = "vsCodeRecentProjectLimit"
-    static let allowed = 0...7
+    static let allowed = 0...500
+    static let presets = Array(0...7) + [10, 15, 20]
     static let defaultValue = 5
 }
 

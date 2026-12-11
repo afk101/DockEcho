@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 import SQLite3
+import Darwin
 @testable import DockEcho
 
 final class VSCodeMenuTests: XCTestCase {
@@ -21,7 +22,8 @@ final class VSCodeMenuTests: XCTestCase {
         try fm.createDirectory(at: storage, withIntermediateDirectories: true)
         let dbFile = storage.appendingPathComponent("state.vscdb")
         let paths = ["A/demo", "B/demo", "Design Lab", "four", "five", "six"]
-        let rows = try paths.map { path -> [String: String] in
+        let extra = (7...30).map { "项目\($0)" }
+        let rows = try (paths + extra).map { path -> [String: String] in
             let dir = root.appendingPathComponent(path)
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             return ["folderUri": dir.absoluteString]
@@ -62,8 +64,25 @@ final class VSCodeMenuTests: XCTestCase {
         XCTAssertEqual(try titles(), Array(five.prefix(2)) + ["six"] + five.dropFirst(2))
         XCTAssertEqual(try titles(id: "com.microsoft.VSCodeInsiders"), base)
         XCTAssertEqual(try titles(kind: .folder), base)
+        for count in [10, 15, 20, 25, 500] {
+            limit(count)
+            let additions = Array(extra.prefix(count - paths.count).reversed())
+            XCTAssertEqual(try titles(), Array(five.prefix(2)) + additions + ["six"] + five.dropFirst(2))
+        }
+        // Backdate atime, then use a positive control to distinguish "not read" from "no atime updates".
+        var times = [timeval(tv_sec: 1_000_000, tv_usec: 0), timeval(tv_sec: time(nil), tv_usec: 0)]
+        XCTAssertEqual(utimes(dbFile.path, &times), 0)
+        func accessed() -> Int {
+            var metadata = stat()
+            XCTAssertEqual(stat(dbFile.path, &metadata), 0)
+            return metadata.st_atimespec.tv_sec
+        }
         limit(0)
         XCTAssertEqual(try titles(), base)
+        XCTAssertEqual(accessed(), times[0].tv_sec)
+        limit(5)
+        XCTAssertEqual(try titles(), five)
+        XCTAssertGreaterThan(accessed(), times[0].tv_sec)
         limit(6)
         try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: dbFile.path)
         XCTAssertEqual(try titles(), base)

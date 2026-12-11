@@ -91,7 +91,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func configurePicker() {
-        for value in VSCodeRecentProjectLimit.allowed {
+        for value in VSCodeRecentProjectLimit.presets {
             limit.addItem(withTitle: value == 0 ? "0 项（关闭）" : "\(value) 项")
             limit.lastItem?.tag = value
         }
