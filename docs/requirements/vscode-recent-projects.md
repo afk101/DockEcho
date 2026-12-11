@@ -55,3 +55,22 @@
 | 设为 0，再退出并重启 DockEcho | 设置仍显示 0，右键只显示原有操作。改回 5 后，下次右键恢复显示符合条件的项目。 |
 | 在浅色和深色模式打开设置，用键盘调整数值，再启用「减少动态效果」检查 | 标题、标签和当前值清晰可读；焦点可见，调整数值时界面位置稳定，系统减少动效偏好生效。实现后提供两种模式的截图供审阅。 |
 | 右键另一个应用或 VS Code Insiders | 与改动前的菜单一致，不插入正式版 VS Code 的项目。 |
+
+## 已支持的历史布局
+
+仅对标识为 `com.microsoft.VSCode` 的应用包，从其版本选择一个只读 SQLite 库。未核实的版本不套用相邻版本的规则。
+
+| 正式版 | 默认库（相对于用户主目录） | 应用旁有 `code-portable-data` 的便携版（相对于该目录） |
+| --- | --- | --- |
+| 1.100–1.117 | `Library/Application Support/Code/User/globalStorage/state.vscdb` | `user-data/User/globalStorage/state.vscdb` |
+| 1.118–1.121 | `.vscode-shared/sharedStorage/state.vscdb` | `shared-data/sharedStorage/state.vscdb` |
+
+[1.117 的历史服务](https://github.com/microsoft/vscode/blob/1.117.0/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts)使用应用存储，[1.118](https://github.com/microsoft/vscode/blob/1.118.0/src/vs/platform/workspaces/electron-main/workspacesHistoryMainService.ts)已改为应用共享存储。两者均查询 `ItemTable` 的 `history.recentlyOpenedPathsList`。只识别回滚日志模式和 `entries` 记录，不尝试恢复数据库、读取备份或生成 WAL 辅助文件。支持上述约定位置，不扫描磁盘、进程参数或环境变量来寻找任意自定义数据目录。
+
+## 隔离验收记录（正式版 1.121.0）
+
+- 原安装版不替换。用保持微软签名的正式版应用副本及其独立便携目录，预置两个同名项目、带空格的项目和含两个根的工作区。测试前后，日常 VS Code 共享库和日常 DockEcho 可执行文件的 SHA-256 均未改变；系统最近项目设置未调整。
+- 在运行的 release 测试副本中打开「DockEcho 设置…」，数量从默认 5 改为 6、再设为 0。使用同一测试偏好域的 DockWindow 下次右键分别生成 5、6、0 个项目。设为 0 时，样例数据库的访问时间保持不变；改回 5 后再次读取，同一数据库的访问时间随之更新。
+- 在独立 AppKit 窗口中使用产品的 DockWindow 和 IconsView；图标旁出现原生菜单。两条同名项目分别显示为「demo — A」和「demo — B」。项目菜单动作可从退出状态启动便携版，也可交给运行中的同一副本；打开后，VS Code 内的实际目录和标记分别是 `A/demo`、`B/demo`、`Design Lab`。对弹出菜单中的 `Dual.code-workspace` 执行选择，VS Code 资源管理器截图显示 `RootOne`、`RootTwo` 和各自的标记文件，两个根的路径及文件内容也相符。
+- 在旧测试库保留历史，分别清空、移走、损坏或禁止读取当前库；四次均只显示原来的菜单，没有额外分隔线。自动测试另覆盖非正式版标识、非应用图标、去重、过滤、排序、删除目标及其他既有 Dock 行为。
+- 现场只有一块 1920 × 1080 屏幕。窗口和菜单使用真实 AppKit，不是双物理屏；**真实副屏的复制栏布局、与真 Dock 分屏时的位置仍未验收**。旧版本按上游源码和合成数据库核实，没有逐版本启动测试。
