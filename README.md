@@ -135,7 +135,9 @@ stacks (fan/grid), custom Dock tile artwork, drag and drop except for moving Fin
   (CADisplayLink on macOS 14+, a 120 Hz timer on older systems), so the magnification
   stays smooth. Magnification follows the cursor with no lag and eases in and out only
   when the cursor enters or leaves.
-- Trash: the real macOS Trash icons are used. To switch between the empty and full icons,
+- Trash: right-click for Open or Empty Trash. With Accessibility access, DockEcho uses Finder’s normal
+  Empty Trash command and respects Finder’s warning setting. If the command is unavailable, it opens
+  the Trash in Finder instead. The real macOS Trash icons are used. To switch between the empty and full icons,
   DockEcho needs to read `~/.Trash`, which requires Full Disk Access
   (System Settings > Privacy & Security > Full Disk Access). Without it the empty icon is shown.
 - Window Layouts (versions 1.1 to 1.2.1) has been removed. Layouts it saved can be deleted:

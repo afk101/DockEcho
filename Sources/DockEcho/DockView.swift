@@ -568,17 +568,29 @@ final class IconsView: NSView {
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
         let item = items[i]
         let menu = NSMenu()
-        let title = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
-        title.isEnabled = false
-        menu.addItem(title)
-        menu.addItem(.separator())
-
-        func add(_ t: String, _ sel: Selector) {
+        @discardableResult
+        func add(_ t: String, _ sel: Selector) -> NSMenuItem {
             let m = NSMenuItem(title: t, action: sel, keyEquivalent: "")
             m.target = self
             m.representedObject = item
             menu.addItem(m)
+            return m
         }
+        if item.kind == .trash {
+            menu.autoenablesItems = false
+            add(TrashMenuConstants.open, #selector(menuOpen(_:)))
+            menu.addItem(.separator())
+            let empty = add(TrashMenuConstants.empty, #selector(menuEmptyTrash(_:)))
+            if let command = FinderTrash.emptyCommand() {
+                empty.isEnabled = AX.bool(command, kAXEnabledAttribute) == true
+            }
+            return menu
+        }
+
+        let title = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
+        title.isEnabled = false
+        menu.addItem(title)
+        menu.addItem(.separator())
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))
@@ -594,6 +606,11 @@ final class IconsView: NSView {
         guard let item = s.representedObject as? DockItem else { return }
         DockActions.activate(item, on: window?.screen)
     }
+    @objc private func menuEmptyTrash(_ sender: NSMenuItem) {
+        guard let item = sender.representedObject as? DockItem, item.kind == .trash else { return }
+        FinderTrash.requestEmpty(item)
+    }
+
     @objc private func menuReveal(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
         NSWorkspace.shared.activateFileViewerSelecting([item.url])

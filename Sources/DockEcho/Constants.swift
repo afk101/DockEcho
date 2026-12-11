@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 enum DockBadgeConstants {
     // The Dock exposes this AX attribute, but the SDK does not define a constant for it.
@@ -34,4 +34,21 @@ enum DockCoverConstants {
     static let geometryPollInterval: TimeInterval = 0.2
     static let framesPerSecond: Int32 = 15
     static let queueDepth = 3
+}
+
+enum TrashMenuConstants {
+    static let finderID = "com.apple.finder"
+
+    // 直接使用系统程序坞的菜单译名；未找到资源时仍可显示英文菜单。
+    private static let strings: Bundle? = {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dock"),
+              let dock = Bundle(url: url),
+              let language = Bundle.preferredLocalizations(from: dock.localizations,
+                  forPreferences: Locale.preferredLanguages).first,
+              let localized = dock.url(forResource: language, withExtension: "lproj") else { return nil }
+        return Bundle(url: localized)
+    }()
+    static let open = strings?.localizedString(forKey: "OPEN", value: "Open", table: "DockMenus") ?? "Open"
+    static let empty = strings?.localizedString(forKey: "EMPTY_TRASH", value: "Empty Trash", table: "DockMenus")
+        ?? "Empty Trash"
 }
