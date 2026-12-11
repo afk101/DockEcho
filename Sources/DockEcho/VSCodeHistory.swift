@@ -5,6 +5,21 @@ struct VSCodeProject {
     let url: URL
     let isFolder: Bool
 
+    func menuTitle(among projects: [VSCodeProject]) -> String {
+        let name = url.lastPathComponent
+        let peers = projects.filter { $0.url != url && $0.url.lastPathComponent == name }
+        guard !peers.isEmpty else { return name }
+        let parent = url.deletingLastPathComponent().pathComponents
+        // Use only as many parent components as the collision actually needs.
+        for depth in 1...max(1, parent.count) {
+            let suffix = parent.suffix(depth)
+            if peers.allSatisfy({ $0.url.deletingLastPathComponent().pathComponents.suffix(depth) != suffix }) {
+                return name + " — " + NSString.path(withComponents: Array(suffix))
+            }
+        }
+        return name + " — " + url.deletingLastPathComponent().path
+    }
+
     var isAvailable: Bool {
         var directory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory),
