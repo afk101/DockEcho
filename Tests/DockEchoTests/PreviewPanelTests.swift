@@ -52,6 +52,32 @@ final class PreviewPanelTests: XCTestCase {
         }
     }
 
+    @MainActor func testCaptionAndCountKeepDynamicColorAcrossAppearances() throws {
+        _ = NSApplication.shared
+        let panel = PreviewPanel()
+        let target = WindowInfo(element: AXUIElementCreateApplication(-1), windowID: 0, pid: -1,
+                                title: "样例", isMinimized: false)
+        let view = panel.content
+        let size = view.show(appName: "测试", groups: [PreviewGroup(label: "其他屏 2", windows: [target])],
+                             placeholder: NSImage(), available: NSSize(width: 320, height: 310), mode: .list, size: .small)
+        panel.setFrame(NSRect(origin: .zero, size: size), display: false)
+        func labels(_ node: NSView) -> [NSTextField] {
+            if let field = node as? NSTextField { return [field] }
+            return node.subviews.flatMap(labels)
+        }
+        let secondary = labels(view).filter { $0.stringValue == "其他屏 2" || $0.stringValue == "1 个窗口" }
+        XCTAssertEqual(secondary.count, 2)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            panel.appearance = NSAppearance(named: appearance)
+            for label in secondary {
+                label.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    let white = label.textColor?.usingColorSpace(.genericGray)?.whiteComponent
+                    XCTAssertEqual(white.map { $0 > 0.5 }, appearance == .darkAqua)
+                }
+            }
+        }
+    }
+
     func testMaterialMaskHasTransparentCornersAndFixedCapInsets() throws {
         _ = NSApplication.shared
         let view = PreviewPanel().content

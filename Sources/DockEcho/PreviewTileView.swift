@@ -35,7 +35,8 @@ final class PreviewTileView: NSView {
         title.lineBreakMode = .byTruncatingMiddle
         caption.stringValue = info.isMinimized ? "\(display) · 已最小化" : display
         caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        caption.textColor = .labelColor.withAlphaComponent(C.captionOpacity)
+        caption.textColor = .labelColor
+        caption.alphaValue = C.captionOpacity
         caption.lineBreakMode = .byTruncatingMiddle
         for field in [title, caption] {
             field.alignment = isList ? .left : .center

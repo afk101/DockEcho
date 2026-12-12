@@ -41,7 +41,8 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
         header.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         header.lineBreakMode = .byTruncatingTail
         counter.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        counter.textColor = .labelColor.withAlphaComponent(C.captionOpacity)
+        counter.textColor = .labelColor
+        counter.alphaValue = C.captionOpacity
         addSubview(header)
         addSubview(counter)
 
