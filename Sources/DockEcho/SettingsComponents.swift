@@ -1,0 +1,76 @@
+import SwiftUI
+
+/// Use Divider() between related rows. Each group supplies its own heading and material.
+struct SettingsGroup<Content: View>: View {
+    private let title: String
+    private let content: Content
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    init(_ title: String = "", @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: SettingsWindowLayout.groupRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
+            if !title.isEmpty {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: 0) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SettingsWindowLayout.rowInset)
+                .background(Color(nsColor: .controlBackgroundColor), in: shape)
+                .overlay(shape.strokeBorder(Color(nsColor: .separatorColor),
+                                            lineWidth: contrast == .increased ? 1 : 0.5))
+        }
+    }
+}
+
+struct SettingsRow<Control: View>: View {
+    private let title: String
+    private let detail: String?
+    private let control: Control
+
+    init(_ title: String, detail: String? = nil, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.detail = detail
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(spacing: SettingsWindowLayout.controlGap) {
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+                Text(title)
+                if let detail {
+                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control
+        }
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
+    }
+}
+
+struct SettingsToggle: View {
+    private let title: String
+    private let detail: String?
+    @Binding private var isOn: Bool
+
+    init(_ title: String, detail: String? = nil, isOn: Binding<Bool>) {
+        self.title = title
+        self.detail = detail
+        _isOn = isOn
+    }
+
+    var body: some View {
+        SettingsRow(title, detail: detail) {
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityHint(detail ?? "")
+        }
+    }
+}
