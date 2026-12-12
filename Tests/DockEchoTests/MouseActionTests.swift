@@ -57,6 +57,10 @@ import XCTest
         try? FileManager.default.removeItem(at: item.url)
     }
 
+    func reopenedDefaults() throws -> UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
     func bind(_ gesture: MouseGesture, to action: MouseAction) {
         defaults.set(action.rawValue, forKey: gesture.rawValue)
     }
