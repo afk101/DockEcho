@@ -39,7 +39,7 @@ final class FolderPreviewView: NSVisualEffectView {
     private let title = NSTextField(labelWithString: "")
     private let caption = NSTextField(labelWithString: "")
     private let message = NSTextField(labelWithString: "")
-    private let keyboard = NSButton()
+    private let keyboard = FolderButton(symbol: "keyboard", label: "用键盘浏览")
     let scroll = NSScrollView()
     let table = FolderPreviewTable()
 
@@ -56,14 +56,13 @@ final class FolderPreviewView: NSVisualEffectView {
         caption.textColor = .secondaryLabelColor
         message.textColor = .secondaryLabelColor
         message.alignment = .center
-        keyboard.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "用键盘浏览")
-        keyboard.isBordered = false
         keyboard.toolTip = "用键盘浏览：方向键选择，回车打开，⌘ 回车在访达中显示，Esc 关闭"
         keyboard.target = self
         keyboard.action = #selector(focusList)
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
         scroll.documentView = table
+        table.onUnavailable = { [weak self] in self?.caption.stringValue = "项目已移走或不可用" }
         [title, caption, keyboard, message, scroll].forEach { addSubview($0) }
     }
 

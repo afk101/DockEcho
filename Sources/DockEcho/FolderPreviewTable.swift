@@ -2,10 +2,22 @@ import AppKit
 import Carbon.HIToolbox
 import UniformTypeIdentifiers
 
+enum FolderCommand { case open, reveal }
+
 final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
     private typealias C = FolderPanelMetrics
     private(set) var items: [URL] = []
     var onDismiss: (() -> Void)?
+    var onCommand: ((FolderCommand, URL) -> Void)?
+    var onUnavailable: (() -> Void)?
+    private var pressed: (row: Int, point: NSPoint)?
+    private var checkingDrag = false
+    private var generation = 0
+    private let dragSource = FolderDragSource()
+    var isDraggingFile: Bool { dragSource.onEnd != nil }
+    lazy var startDrag: (NSDraggingItem, NSEvent, FolderDragSource) -> Void = { [weak self] item, event, source in
+        _ = self?.beginDraggingSession(with: [item], event: event, source: source)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -24,6 +36,10 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func replace(with files: [URL]) {
+        generation += 1
+        pressed = nil
+        checkingDrag = false
+        dragSource.onEnd = nil
         deselectAll(nil)
         items = files
         reloadData()
@@ -37,7 +53,72 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         let cell = makeView(withIdentifier: id, owner: self) as? FolderItemCell ?? FolderItemCell()
         cell.identifier = id
         cell.configure(items[row])
+        cell.reveal.target = self
+        cell.reveal.action = #selector(reveal(_:))
         return cell
+    }
+
+    // The button handles its own press. A file label, icon and its padding are one drag target.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit is NSButton ? hit : self
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var needsPanelToBecomeKey: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        generation += 1
+        checkingDrag = false
+        let index = row(at: convert(event.locationInWindow, from: nil))
+        guard items.indices.contains(index) else { pressed = nil; return }
+        pressed = (index, event.locationInWindow)
+        selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { pressed = nil }
+        guard let pressed, !checkingDrag,
+              row(at: convert(event.locationInWindow, from: nil)) == pressed.row else { return }
+        perform(.open, row: pressed.row)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = event.locationInWindow
+        guard let pressed, !checkingDrag,
+              hypot(point.x - pressed.point.x, point.y - pressed.point.y) >= C.dragThreshold else { return }
+        checkingDrag = true
+        withAvailableItem(at: pressed.row) { table, url in
+            guard table.pressed != nil,
+                  let cell = table.view(atColumn: 0, row: pressed.row, makeIfNecessary: false) as? FolderItemCell,
+                  let item = cell.dragItem(for: url, in: table) else { return }
+            table.pressed = nil
+            table.dragSource.onEnd = { [weak table] in table?.onDismiss?() }
+            table.startDrag(item, event, table.dragSource)
+        }
+    }
+
+    @objc private func reveal(_ sender: NSButton) {
+        perform(.reveal, row: row(for: sender))
+    }
+
+    private func perform(_ command: FolderCommand, row: Int) {
+        withAvailableItem(at: row) { table, url in table.onCommand?(command, url) }
+    }
+
+    /// Recheck on demand, not while scrolling. A later press or a new list invalidates the operation.
+    private func withAvailableItem(at row: Int, perform: @escaping (FolderPreviewTable, URL) -> Void) {
+        guard items.indices.contains(row), items[row].isFileURL else { return }
+        generation += 1
+        let current = generation, url = items[row]
+        DispatchQueue.global(qos: .userInitiated).async {
+            let available = FileManager.default.fileExists(atPath: url.path)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == current else { return }
+                guard available else { self.onUnavailable?(); return }
+                perform(self, url)
+            }
+        }
     }
 
     func selectVisibleRow() {
@@ -50,6 +131,9 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         let next: Int
         switch Int(event.keyCode) {
         case kVK_Escape: onDismiss?(); return
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            perform(event.modifierFlags.contains(.command) ? .reveal : .open, row: selectedRow)
+            return
         case kVK_Home: next = 0
         case kVK_End: next = items.count - 1
         case kVK_UpArrow: next = selectedRow - 1
@@ -65,10 +149,43 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     }
 }
 
+/// A drag advertises only public.file-url and never asks a receiver to move or remove the original.
+final class FolderDragSource: NSObject, NSDraggingSource {
+    let operation: NSDragOperation = .copy
+    var onEnd: (() -> Void)?
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        operation
+    }
+
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        let finish = onEnd
+        onEnd = nil
+        finish?()
+    }
+}
+
+final class FolderButton: NSButton {
+    init(symbol: String, label: String) {
+        super.init(frame: .zero)
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        imagePosition = .imageOnly
+        isBordered = false
+        toolTip = label
+        setAccessibilityLabel(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 private final class FolderItemCell: NSTableCellView {
     private typealias C = FolderPanelMetrics
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
+    let reveal = FolderButton(symbol: "magnifyingglass", label: "在访达中显示")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -77,6 +194,7 @@ private final class FolderItemCell: NSTableCellView {
         imageView = icon
         addSubview(icon)
         addSubview(name)
+        addSubview(reveal)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -86,14 +204,25 @@ private final class FolderItemCell: NSTableCellView {
         let type = url.hasDirectoryPath ? UTType.folder : (UTType(filenameExtension: url.pathExtension) ?? .data)
         icon.image = NSWorkspace.shared.icon(for: type)
         name.stringValue = url.lastPathComponent
+        reveal.setAccessibilityLabel("在访达中显示 \(url.lastPathComponent)")
         toolTip = url.path
+    }
+
+    func dragItem(for url: URL, in table: NSTableView) -> NSDraggingItem? {
+        let reference = NSPasteboardItem()
+        guard reference.setString(url.absoluteString, forType: .fileURL) else { return nil }
+        let item = NSDraggingItem(pasteboardWriter: reference)
+        item.setDraggingFrame(convert(icon.frame, to: table), contents: icon.image)
+        return item
     }
 
     override func layout() {
         super.layout()
         icon.frame = NSRect(x: C.padding, y: (bounds.height - C.icon) / 2, width: C.icon, height: C.icon)
         let left = icon.frame.maxX + C.padding
+        reveal.frame = NSRect(x: bounds.width - C.padding - C.button, y: (bounds.height - C.button) / 2,
+                              width: C.button, height: C.button)
         name.frame = NSRect(x: left, y: (bounds.height - C.title) / 2,
-                            width: max(0, bounds.width - left - C.padding), height: C.title)
+                            width: max(0, reveal.frame.minX - left - C.padding), height: C.title)
     }
 }

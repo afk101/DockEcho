@@ -3,7 +3,7 @@ import XCTest
 @testable import DockEcho
 
 final class FolderPreviewTests: XCTestCase {
-    private func makeFolder() throws -> URL {
+    func makeFolder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.standardizedFileURL
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

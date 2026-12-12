@@ -31,6 +31,7 @@ enum FolderPanelMetrics {
     static let button: CGFloat = 26
     static let caption: CGFloat = 16
     static let title: CGFloat = 20
+    static let dragThreshold: CGFloat = 4
 }
 
 enum FolderSort: String, CaseIterable {
