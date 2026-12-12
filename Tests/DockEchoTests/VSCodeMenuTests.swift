@@ -60,6 +60,13 @@ final class VSCodeMenuTests: XCTestCase {
                     "demo — A", "|", "Open", "Show in Finder"]
         XCTAssertEqual(defaults.vsCodeRecentProjectLimit, 5)
         XCTAssertEqual(try titles(), five)
+        // Pinned folders stay above the recent list, even when no history is requested.
+        defaults.setVolatileDomain(original.merging([
+            "projectMenuPinning": true, VSCodeRecentProjectLimit.key: 0,
+            "pinnedProjects.com.microsoft.VSCode": [root.appendingPathComponent("six").path],
+        ]) { _, v in v }, forName: UserDefaults.argumentDomain)
+        XCTAssertEqual(try titles(), ["Code", "|", "six", "|", "固定项目…", "取消固定", "|", "Open", "Show in Finder"])
+        XCTAssertEqual(try titles(id: "com.microsoft.VSCodeInsiders"), base)
         limit(6)
         XCTAssertEqual(try titles(), Array(five.prefix(2)) + ["six"] + five.dropFirst(2))
         XCTAssertEqual(try titles(id: "com.microsoft.VSCodeInsiders"), base)
