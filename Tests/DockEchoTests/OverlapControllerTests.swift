@@ -121,6 +121,25 @@ private final class OverlapFixture {
 
 @MainActor
 final class OverlapControllerTests: XCTestCase {
+    func testPendingFitCannotReuseAReservationAfterAModeOrNativeDisplayChange() async throws {
+        let f = try OverlapFixture()
+        defer { f.close() }
+        let fitter = WindowFitter() // Do not start the timer or touch AX.
+        fitter.reservations = { f.host.reservations() }
+        let previous = try XCTUnwrap(f.host.reservations().first)
+        XCTAssertTrue(fitter.stillReserves(previous))
+        f.sample([f.main])
+        f.save(DisplayPreferences(hideOnOverlap: true), f.main)
+        XCTAssertFalse(fitter.stillReserves(previous))
+        try await f.finish()
+        f.prohibit()
+        f.save(DisplayPreferences(), f.main)
+        XCTAssertTrue(fitter.stillReserves(previous))
+        f.dock.move(to: f.main)
+        f.apply()
+        XCTAssertFalse(fitter.stillReserves(previous))
+    }
+
     func testOneSnapshotForBothCopiesAndCountsAndPerScreenReservations() async throws {
         let f = try OverlapFixture()
         defer { f.close() }

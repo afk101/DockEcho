@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 
 /// Space taken by a copy on its display, along the Dock's edge.
-struct DockReservation {
+struct DockReservation: Equatable {
     let screenFrame: NSRect      // Cocoa coordinates
     let visibleFrame: NSRect     // what macOS considers usable (it ignores the copies)
     let orientation: DockOrientation
@@ -23,6 +23,12 @@ final class WindowFitter {
 
     /// Current reservations, one per display with a visible (not auto-hidden) copy.
     var reservations: (() -> [DockReservation])?
+
+    /// AX reads can outlast the copy or its reservation. Consult the controller once more
+    /// before a resize, not the old list from before a mode or native Dock change.
+    func stillReserves(_ region: DockReservation) -> Bool {
+        reservations?().contains(region) == true
+    }
 
     private var timer: Timer?
     private let queue = DispatchQueue(label: "DockEcho.WindowFitter", qos: .userInitiated)
@@ -50,12 +56,15 @@ final class WindowFitter {
         busy = true
         // Accessibility calls can block on a busy app: keep them off the main thread.
         queue.async { [weak self] in
-            Self.fit(pid: pid, reservations: list, primaryHeight: primaryHeight)
+            Self.fit(pid: pid, reservations: list, primaryHeight: primaryHeight) { [weak self] region in
+                DispatchQueue.main.sync { Self.isEnabled && self?.stillReserves(region) == true }
+            }
             DispatchQueue.main.async { self?.busy = false }
         }
     }
 
-    private static func fit(pid: pid_t, reservations: [DockReservation], primaryHeight: CGFloat) {
+    private static func fit(pid: pid_t, reservations: [DockReservation], primaryHeight: CGFloat,
+                            current: (DockReservation) -> Bool) {
         for w in AX.windows(of: pid) {
             guard AX.string(w, kAXSubroleAttribute) == kAXStandardWindowSubrole,
                   AX.bool(w, kAXMinimizedAttribute) != true,
@@ -72,19 +81,19 @@ final class WindowFitter {
             case .bottom:
                 let limit = s.minY + r.inset
                 guard abs(f.minY - r.visibleFrame.minY) <= tolerance, f.minY < limit - 1,
-                      f.maxY - limit >= minLength else { continue }
+                      f.maxY - limit >= minLength, current(r) else { continue }
                 // The top edge stays put: in Quartz coordinates only the height changes.
                 AX.set(w, size: CGSize(width: f.width, height: f.maxY - limit))
             case .left:
                 let limit = s.minX + r.inset
                 guard abs(f.minX - r.visibleFrame.minX) <= tolerance, f.minX < limit - 1,
-                      f.maxX - limit >= minLength else { continue }
+                      f.maxX - limit >= minLength, current(r) else { continue }
                 AX.set(w, position: CGPoint(x: limit, y: q.minY))
                 AX.set(w, size: CGSize(width: f.maxX - limit, height: f.height))
             case .right:
                 let limit = s.maxX - r.inset
                 guard abs(f.maxX - r.visibleFrame.maxX) <= tolerance, f.maxX > limit + 1,
-                      limit - f.minX >= minLength else { continue }
+                      limit - f.minX >= minLength, current(r) else { continue }
                 AX.set(w, size: CGSize(width: limit - f.minX, height: f.height))
             }
         }
