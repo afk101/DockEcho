@@ -1,0 +1,66 @@
+import SwiftUI
+
+/// Embed in the settings window's scrolling detail column with the live controller's preferences.
+struct PreviewSettingsPage: View {
+    @ObservedObject var preferences: PreviewPreferences
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+            SettingsGroup {
+                SettingsToggle("显示窗口预览", detail: "指向程序坞中的应用图标时显示。", isOn: $preferences.enabled)
+                Divider()
+                SettingsRow("显示延迟") {
+                    Picker("显示延迟", selection: $preferences.delay) {
+                        ForEach(PreviewDefaults.delays, id: \.self) { delay in
+                            Text(delay == 0 ? "立即" : "\(delay.formatted()) 秒").tag(delay)
+                        }
+                    }
+                    .disabled(!preferences.enabled)
+                }
+                Divider()
+                SettingsToggle("只有一个窗口时跳过", isOn: $preferences.skipSingle)
+                    .disabled(!preferences.enabled)
+            }
+            presentation.disabled(!preferences.enabled)
+            SettingsGroup("单击窗口") {
+                SettingsToggle("优先在原屏激活", detail: clickDetail, isOn: $preferences.originalFirst)
+            }
+            .disabled(!preferences.enabled)
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+    }
+
+    private var presentation: some View {
+        SettingsGroup("显示方式") {
+            SettingsRow("布局", detail: "自动模式在窗口多或空间不足时改用标题列表。") {
+                Picker("布局", selection: $preferences.mode) {
+                    ForEach(PreviewMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+            Divider()
+            SettingsRow("缩略图大小") {
+                Picker("缩略图大小", selection: $preferences.size) {
+                    ForEach(PreviewSize.allCases, id: \.self) { size in
+                        Text("\(size.title) · \(size.rawValue) 点").tag(size)
+                    }
+                }
+            }
+            .disabled(preferences.mode == .list)
+            Divider()
+            SettingsRow("组内排序", detail: "按屏幕分组，本屏始终排在前面。") {
+                Picker("组内排序", selection: $preferences.sort) {
+                    ForEach(PreviewSort.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            }
+            Divider()
+            SettingsToggle("悬停放大", detail: "指向窗口可查看大图。需要屏幕录制权限。", isOn: $preferences.magnify)
+        }
+    }
+
+    private var clickDetail: String {
+        preferences.originalFirst
+            ? "单击在原屏激活。按住 Option 单击移到本屏。"
+            : "单击移到本屏。按住 Option 单击在原屏激活。"
+    }
+}
