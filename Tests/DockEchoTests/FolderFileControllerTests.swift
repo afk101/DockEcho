@@ -34,6 +34,33 @@ extension FolderPreviewTests {
         return (controller, try XCTUnwrap(panel), privacy, target)
     }
 
+    @MainActor func testHoverAndKeyboardSelectionDoNotRenderBeforeSpaceOrWhileDisabled() throws {
+        let folder = try makePreviewFolder()
+        try sampleImage(folder.appendingPathComponent("A.png"), red: true)
+        try sampleImage(folder.appendingPathComponent("B.png"), red: false)
+        let unexpected = expectation(description: "no speculative rendering")
+        unexpected.isInverted = true
+        let (controller, panel, _, target) = try fileController(folder: folder) { _, _ in
+            unexpected.fulfill()
+            return nil
+        }
+        defer { controller.hideNow() }
+        try focusFolderList(panel)
+        try sendFileKey(panel, kVK_DownArrow)
+        XCTAssertEqual(panel.content.table.selectedRow, 1)
+        XCTAssertFalse(panel.content.isPreviewing)
+        XCTAssertNotNil(panel.content.onPreview)
+        wait(for: [unexpected], timeout: 0.1)
+        controller.preferences.previewFiles = false
+        controller.hover(.folder(folder, target))
+        untilFileState("list still works without previews") { panel.content.table.numberOfRows == 2 }
+        try focusFolderList(panel)
+        XCTAssertNil(panel.content.onPreview)
+        try sendFileKey(panel, kVK_Space, characters: " ")
+        XCTAssertFalse(panel.content.isPreviewing)
+        XCTAssertNil(panel.content.fileView.image.image)
+    }
+
     @MainActor func testSpaceSwitchZoomPagingAndReturnKeepRealSelectionAndListPosition() throws {
         let root = try makePreviewFolder()
         for i in 0..<40 { try Data().write(to: root.appendingPathComponent("00 文件 \(i).txt")) }
