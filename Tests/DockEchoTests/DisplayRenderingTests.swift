@@ -32,15 +32,72 @@ final class DisplayRenderingTests: XCTestCase {
         XCTAssertNotEqual(copies.first, copies.last)
     }
 
+    @MainActor func testLocalCopiesAndMirrorShareOneSample() throws {
+        _ = NSApplication.shared
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let left = CGRect(x: 0, y: 0, width: 1920, height: 1080), right = left.offsetBy(dx: 1920, dy: 0)
+        let screens = [MoveDisplay(id: 1, key: "A", frame: left, visible: left),
+                       MoveDisplay(id: 2, key: "B", frame: right, visible: right)]
+        let choices = screens.map { DisplayChoice(id: $0.key, name: "Studio Display", frame: $0.frame) }
+        print("Running app tests: physical screen frames", NSScreen.screens.map(\.frame))
+        let light = DockAppearance(theme: .light, cornerRadius: 18, showsWindowCounts: true)
+        let dark = DockAppearance(theme: .dark, cornerRadius: 18, showsWindowCounts: true)
+        for style in [light, dark] {
+            let compact = style.theme == .dark
+            DisplayPreferences(orientation: compact ? .right : .bottom, autohide: false, tileSize: 64,
+                               runningItems: .local).save(for: "A", defaults: defaults)
+            style.save(defaults: defaults)
+            let page = try renderPage(defaults: defaults, displays: choices, style: style, width: compact ? 431 : 511)
+            _ = try encode(page, name: "settings-" + style.theme.rawValue, running: true)
+        }
+        let paths = ["/System/Library/CoreServices/Finder", "/System/Applications/Photos", "/System/Applications/Messages",
+                     "/System/Applications/Notes", "/System/Applications/Mail"]
+        var items = paths.map { path in
+            let url = URL(fileURLWithPath: path + ".app"), title = url.deletingPathExtension().lastPathComponent
+            return DockItem(id: title, url: url, name: title, isRunning: title != "Photos", kind: .app,
+                            runningOnly: title == "Notes" || title == "Mail")
+        }
+        items.append(DockItem(id: "separator", url: TrashMenuConstants.finderURL, name: "", isRunning: false, kind: .separator))
+        items.append(DockItem(id: "trash", url: TrashMenuConstants.finderURL, name: "Trash", isRunning: false, kind: .trash))
+        let rows = [RunningSample.row(50, pid: 2), RunningSample.row(460, pid: 2),
+                    RunningSample.row(2180, pid: 2), RunningSample.row(860)]
+        let original = RunningSample.read(rows, displays: screens)
+        let two = RunningSample.read(rows + [RunningSample.row(2730)], displays: screens)
+        func draw(_ name: String, on screen: String, sample: DockWindowCounts, mode: RunningItemMode,
+                  edge: DockOrientation, expected: [String]) throws {
+            let copy = DockModel.contents(items, on: screen, mode: mode, sample: sample)
+            let window = DockWindow(defaults: defaults)
+            window.updateBadges(["Messages": "42"])
+            window.updateWindowCounts(copy.counts)
+            let style = DockStyle(appearance: edge == .bottom ? light : dark, reduceMotion: true)
+            window.update(items: copy.items, settings: DockSettings(magnification: true, orientation: edge),
+                          on: try XCTUnwrap(NSScreen.screens.first), centerTiles: true, style: style)
+            let root = try XCTUnwrap(window.contentView as? DockRootView)
+            XCTAssertEqual(root.icons.items.filter(\.runningOnly).map(\.id), expected)
+            XCTAssertFalse(root.icons.metrics.settings.magnification)
+            let image = try raster(window, style: style)
+            _ = try encode(image, name: name, running: true)
+            let small = DockMetrics.fitted(DockSettings(tileSize: 128, orientation: edge),
+                                           items: copy.items, available: 280)
+            XCTAssertLessThanOrEqual(DockMetrics(settings: small).baseLayout(copy.items).total, 280)
+        }
+        try draw("mirror", on: "A", sample: original, mode: .mirror, edge: .bottom, expected: ["Notes", "Mail"])
+        try draw("local-left", on: "A", sample: original, mode: .local, edge: .bottom, expected: ["Notes"])
+        try draw("local-right", on: "B", sample: original, mode: .local, edge: .bottom, expected: [])
+        try draw("side-dark", on: "B", sample: two, mode: .local, edge: .right, expected: ["Notes"])
+    }
+
     @MainActor private func renderPage(defaults: UserDefaults, displays: [DisplayChoice],
-                                       style: DockAppearance) throws -> NSBitmapImageRep {
+                                       style: DockAppearance, width: CGFloat = 511) throws -> NSBitmapImageRep {
         let controller = DockController(realDock: RealDockWatcher(), defaults: defaults, present: { _ in })
         let host = NSHostingView(rootView:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
                 Text("显示器与外观").font(.title.bold())
                 DisplaySettingsPage(controller: controller, displays: { displays })
             }
-            .frame(width: 511)
+            .frame(width: width)
             .padding(28)
             .background(Color(nsColor: .windowBackgroundColor).overlay(Color(nsColor: .separatorColor).opacity(0.32)))
             .environment(\.colorScheme, style.theme == .dark ? .dark : .light)
@@ -69,6 +126,10 @@ final class DisplayRenderingTests: XCTestCase {
         window.updateWindowCounts(["Finder": 2, "Safari": 12, "Messages": 3, "Mail": 112])
         window.update(items: items, settings: settings, on: try XCTUnwrap(NSScreen.screens.first),
                       centerTiles: true, style: style)
+        return try raster(window, style: style)
+    }
+
+    @MainActor private func raster(_ window: DockWindow, style: DockStyle) throws -> NSBitmapImageRep {
         let root = try XCTUnwrap(window.contentView as? DockRootView)
         root.layoutSubtreeIfNeeded()
         let shelf = try XCTUnwrap(root.subviews.compactMap { $0 as? NSVisualEffectView }.first)
@@ -106,7 +167,9 @@ final class DisplayRenderingTests: XCTestCase {
             let py = Int((crop.maxY - messages.minY - y * messages.height) * scale)
             return try XCTUnwrap(image.colorAt(x: px, y: py)?.usingColorSpace(.sRGB))
         }
-        let notification = try sample(0.68, 0.90)
+        // With magnification disabled, (0.68, 0.90) hits the antialiased edge of "4".
+        // Probe the red fill to its left; retain the original magnified-image check.
+        let notification = try style.reduceMotion ? sample(0.55, 0.80) : sample(0.68, 0.90)
         XCTAssertGreaterThan(notification.redComponent - notification.greenComponent, 0.4)
         let count = try sample(0.10, 0.23)
         XCTAssertEqual(count.alphaComponent, 1, accuracy: 0.02)
@@ -114,12 +177,14 @@ final class DisplayRenderingTests: XCTestCase {
         return image
     }
 
-    private func encode(_ bitmap: NSBitmapImageRep, name: String) throws -> Data {
+    private func encode(_ bitmap: NSBitmapImageRep, name: String, running: Bool = false) throws -> Data {
         let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        if ProcessInfo.processInfo.environment["DOCKECHO_DISPLAY_EVIDENCE"] == "1" {
+        let flag = running ? "DOCKECHO_RUNNING_EVIDENCE" : "DOCKECHO_DISPLAY_EVIDENCE"
+        if ProcessInfo.processInfo.environment[flag] == "1" {
             let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent(".scratch/dockecho-suite/evidence/displays")
+                .appendingPathComponent(".scratch/dockecho-suite")
+                .appendingPathComponent(running ? "running-apps/evidence" : "evidence/displays")
             try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
             try png.write(to: base.appendingPathComponent(name + ".png"), options: .atomic)
         }

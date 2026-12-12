@@ -125,7 +125,7 @@ struct DisplaySettingsPage: View {
                 Text("本屏运行项").tag(RunningItemMode.local)
             }
             .labelsHidden().pickerStyle(.segmented)
-            .frame(width: DisplayPreferenceConstants.controlWidth)
+            .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
             .accessibilityHint("本屏模式只显示在此屏幕有可见窗口的未固定应用。")
         }
         Divider()
