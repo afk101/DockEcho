@@ -7,7 +7,9 @@ enum DockEchoRelease: Equatable {
     case unavailable
 
     static var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        // A command-line host such as XCTest has its own, unrelated version.
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return ReleaseConstants.fallbackVersion }
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? ReleaseConstants.fallbackVersion
     }
 

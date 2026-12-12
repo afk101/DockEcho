@@ -240,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Copies a description of the displays and copies, to help diagnose display problems.
     @objc private func copyDiagnostics() {
-        var lines = ["DockEcho \(appVersion) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
+        var lines = ["DockEcho \(DockEchoRelease.currentVersion) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
         for (i, s) in NSScreen.screens.enumerated() {
             lines.append("Display \(i): id \(ScreenGeometry.displayID(s)), \"\(s.localizedName)\", "
                          + "frame \(s.frame), scale \(s.backingScaleFactor)")
@@ -251,10 +251,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lines += Permissions.diagnostics
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
-    }
-
-    private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.2"
     }
 
     @objc private func showAbout() {
@@ -271,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "DockEcho",
             .applicationIcon: Logo.image(size: 256),
-            .applicationVersion: appVersion,
+            .applicationVersion: DockEchoRelease.currentVersion,
             .credits: credits,
             NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "Free and open source"
         ])

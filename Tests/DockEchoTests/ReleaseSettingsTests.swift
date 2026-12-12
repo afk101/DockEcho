@@ -2,6 +2,11 @@ import XCTest
 @testable import DockEcho
 
 final class ReleaseSettingsTests: XCTestCase {
+    func testCommandLineHostDoesNotSupplyDockEchoVersion() {
+        XCTAssertEqual(DockEchoRelease.currentVersion, ReleaseConstants.fallbackVersion,
+                       Bundle.main.bundleURL.lastPathComponent)
+    }
+
     @MainActor func testManualChecksUseOnlyHeadersAndNeverOpenByThemselves() async throws {
         var requests: [URLRequest] = []
         var opened: [URL] = []

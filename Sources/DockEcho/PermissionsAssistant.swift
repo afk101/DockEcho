@@ -233,8 +233,7 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         }
         centered(nameLabel, y: 300, height: 48, font: .systemFont(ofSize: 40, weight: .bold), color: .labelColor)
         centered(creditsLabel, y: 358, height: 20, font: .systemFont(ofSize: 14), color: .secondaryLabelColor)
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.2"
-        versionLabel.stringValue = "Version \(version)"
+        versionLabel.stringValue = "Version \(DockEchoRelease.currentVersion)"
         centered(versionLabel, y: 386, height: 18, font: .systemFont(ofSize: 12), color: .tertiaryLabelColor)
     }
 
