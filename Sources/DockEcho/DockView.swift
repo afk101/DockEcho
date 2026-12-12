@@ -57,7 +57,7 @@ struct DockMetrics {
 /// Transparent view that shows the icons. Every icon is a Core Animation layer: moving
 /// or scaling it only updates its frame (composited on the GPU), so the magnification
 /// stays smooth. Works for the three orientations (bottom, left, right).
-final class IconsView: NSView {
+final class IconsView: NSView, NSMenuDelegate {
     private(set) var metrics = DockMetrics(settings: DockSettings())
     private(set) var items: [DockItem] = []
     let appShortcuts = AppShortcutMenu()
@@ -98,7 +98,9 @@ final class IconsView: NSView {
     private var hoverAmount: CGFloat = 0        // 0...1, eased on enter/exit
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
+    private weak var trackingMenu: NSMenu?
     private var dropIndex: Int?
+    var holdsShelfOpen: Bool { trackingMenu != nil || dropIndex != nil }
     private var dropIdentity: FileDragID?
     private var dropApplication: ApplicationTarget?
     var fileTray: FileTray { panels.fileTray }
@@ -768,6 +770,13 @@ final class IconsView: NSView {
         return true
     }
 
+    // Track this shelf's own menu only; opening a menu on another display must not pin this one.
+    func menuWillOpen(_ menu: NSMenu) { trackingMenu = menu }
+
+    func menuDidClose(_ menu: NSMenu) {
+        if trackingMenu === menu { trackingMenu = nil }
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         mouseShortcuts.interrupt()
         onPress?()
@@ -776,6 +785,7 @@ final class IconsView: NSView {
         guard item.installationCurrent else { return nil }
         if defaults.presentationProtected, item.kind != .app && item.kind != .trash { return nil }
         let menu = NSMenu()
+        menu.delegate = self
         defer { menu.retireOnPresentation(defaults) }
         @discardableResult
         func add(_ t: String, _ sel: Selector) -> NSMenuItem {
@@ -857,6 +867,7 @@ final class IconsView: NSView {
 /// Window content: blurred shelf with the icons on top.
 final class DockRootView: NSView {
     private let shelf = NSVisualEffectView()
+    var shelfFrame: NSRect { shelf.frame.intersection(bounds) }
     private let tint = NSView()
     private var style = DockStyle()
     let icons = IconsView()

@@ -30,6 +30,8 @@ final class DockWindow: NSPanel {
 
     private var reduceMotion = false
     private var isRevealed = true
+    private(set) var overlapShelf: CGRect?  // Only the drawn shelf, in WindowServer coordinates.
+    private var overlap = ShelfOverlap()
     private var edgeSince: Date?
     private var leaveSince: Date?
 
@@ -66,7 +68,7 @@ final class DockWindow: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     func update(items source: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
-                centerTiles: Bool = false, style: DockStyle = DockStyle()) {
+                centerTiles: Bool = false, style: DockStyle = DockStyle(), hideOnOverlap: Bool = false) {
         // A pinned file can disclose its contents through the icon alone. Keep the source intact.
         let newItems = root.icons.defaults.presentationProtected
             ? source.filter { $0.kind != .folder && $0.kind != .fileTray && $0.kind != .windowPins } : source
@@ -79,7 +81,7 @@ final class DockWindow: NSPanel {
         let available = vertical ? screen.frame.height : screen.frame.width
         let fitted = DockMetrics.fitted(style.applying(to: newSettings), items: newItems, available: available)
 
-        let wasAutohide = settings.autohide
+        let wasAutohide = settings.autohide && overlapShelf == nil
         settings = fitted
         metrics = DockMetrics(settings: fitted)
         let wasHovering = root.icons.hovering
@@ -102,11 +104,7 @@ final class DockWindow: NSPanel {
         }
         setFrame(shownFrame, display: true)
 
-        if fitted.autohide {
-            if !wasAutohide { setRevealed(false, animated: false) }
-        } else {
-            setRevealed(true, animated: false)
-        }
+        configureVisibility(hideOnOverlap: hideOnOverlap, wasAutohide: wasAutohide)
 
         if wasHovering && isRevealed {
             // Resizing and recentering can move a different slot under a stationary pointer.
@@ -127,7 +125,9 @@ final class DockWindow: NSPanel {
 
     /// Space the copy takes along its edge; nil while it auto-hides (like the real Dock).
     var reservation: DockReservation? {
-        guard !settings.autohide, let screen = ScreenGeometry.screen(withID: displayID) else { return nil }
+        // Never shorten a window to make an overlap disappear, even while temporarily revealed.
+        guard overlapShelf == nil, !settings.autohide,
+              let screen = ScreenGeometry.screen(withID: displayID) else { return nil }
         let margin: CGFloat = 4
         return DockReservation(screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
                                orientation: metrics.orientation, inset: margin + metrics.shelfThickness)
@@ -165,6 +165,34 @@ final class DockWindow: NSPanel {
 
     // MARK: Auto-hide
 
+    private func configureVisibility(hideOnOverlap: Bool, wasAutohide: Bool) {
+        guard hideOnOverlap else {
+            overlapShelf = nil
+            overlap = ShelfOverlap()
+            if !settings.autohide || !wasAutohide { setRevealed(!settings.autohide, animated: false) }
+            return
+        }
+        root.layoutSubtreeIfNeeded()
+        let frame = convertToScreen(root.convert(root.shelfFrame, to: nil))
+        let shelf = ScreenGeometry.quartz(fromCocoa: frame)
+        if overlapShelf != shelf {
+            overlapShelf = shelf
+            clearOverlap()
+        }
+    }
+
+    func clearOverlap() {
+        guard overlapShelf != nil else { return }
+        overlap = ShelfOverlap()
+        setRevealed(true, animated: false)
+    }
+
+    func receiveOverlap(_ hit: Bool?, for shelf: CGRect, started: Date, now: Date) {
+        guard overlapShelf == shelf else { return } // A relayout may have replaced the sampled shelf.
+        overlap.receive(hit, started: started, now: now)
+        if !overlap.confirmed && !isRevealed { setRevealed(true, animated: hit != nil) }
+    }
+
     private func zone(depth: CGFloat, extra: CGFloat) -> NSRect {
         let total = metrics.baseLayout(items).total + extra * 2
         switch metrics.orientation {
@@ -177,6 +205,10 @@ final class DockWindow: NSPanel {
         }
     }
 
+    private func atRevealEdge(_ mouse: NSPoint) -> Bool {
+        zone(depth: 3, extra: metrics.base * 2).contains(mouse)
+    }
+
     private func setRevealed(_ revealed: Bool, animated: Bool) {
         isRevealed = revealed
         edgeSince = nil
@@ -185,7 +217,8 @@ final class DockWindow: NSPanel {
         if !revealed { root.icons.resetHover() }
         if animated && !reduceMotion {
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = max(0.05, 0.25 * settings.autohideTimeModifier)
+                ctx.duration = overlapShelf == nil ? max(0.05, 0.25 * settings.autohideTimeModifier)
+                    : ShelfOverlapConstants.fadeDuration
                 self.animator().alphaValue = revealed ? 1 : 0
             }
         } else {
@@ -203,26 +236,33 @@ final class DockWindow: NSPanel {
     }
 
     /// Called about 20 times per second while auto-hide is active.
-    func autohideTick(mouse: NSPoint) {
-        guard settings.autohide else { return }
+    func autohideTick(mouse: NSPoint, now: Date = Date()) {
+        if overlapShelf != nil {
+            overlap.expire(at: now)
+            guard overlap.confirmed else {
+                if !isRevealed { setRevealed(true, animated: false) }
+                leaveSince = nil
+                return
+            }
+            if root.icons.holdsShelfOpen { leaveSince = nil; return }
+        } else if !settings.autohide { return }
         if root.icons.panels.dragWindows?.owns(self) == true { leaveSince = nil; return }
-        let now = Date()
         if isRevealed {
             let active = zone(depth: 4 + metrics.shelfThickness + metrics.overhang + 12, extra: metrics.base)
-            if active.contains(mouse) {
+            // Keep even the ends of the wider reveal zone stable under a stationary pointer.
+            if active.contains(mouse) || (overlapShelf != nil && atRevealEdge(mouse)) {
                 leaveSince = nil
             } else {
                 if leaveSince == nil { leaveSince = now }
                 if now.timeIntervalSince(leaveSince!) > 0.15 { setRevealed(false, animated: true) }
             }
-        } else {
-            let hot = zone(depth: 3, extra: metrics.base * 2)
-            if hot.contains(mouse) {
-                if edgeSince == nil { edgeSince = now }
-                if now.timeIntervalSince(edgeSince!) >= settings.autohideDelay { setRevealed(true, animated: true) }
-            } else {
-                edgeSince = nil
+        } else if atRevealEdge(mouse) {
+            if edgeSince == nil { edgeSince = now }
+            if overlapShelf != nil || now.timeIntervalSince(edgeSince!) >= settings.autohideDelay {
+                setRevealed(true, animated: true)
             }
+        } else {
+            edgeSince = nil
         }
     }
 }

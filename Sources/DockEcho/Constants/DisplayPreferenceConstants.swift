@@ -12,6 +12,7 @@ enum WindowCountConstants {
 enum ShelfOverlapConstants {
     static let minimumConfirmation: TimeInterval = 0.25
     static let sampleLifetime: TimeInterval = 2.5
+    static let fadeDuration: TimeInterval = 0.14
     static let dockBundleID = "com.apple.dock"
 }
 
