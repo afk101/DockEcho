@@ -25,7 +25,9 @@ enum DockHover {
 /// Shows the window thumbnails of the hovered app, above its Dock icon.
 final class PreviewController {
     typealias Capture = ([CGWindowID], CGFloat, @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>?
-    private let capture: Capture
+    private let capture: Capture?
+    private let work: PreviewWork
+    let privacy: PreviewPrivacy
     let preferences: PreviewPreferences
 
     var isEnabled: Bool {
@@ -41,23 +43,21 @@ final class PreviewController {
     private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
     private var placement: PreviewPlacement?
-    private var pendingShow: DispatchWorkItem?
-    private var pendingCapture: Task<Void, Never>?
-    private var pendingCloseCheck: DispatchWorkItem?
     private weak var zoomTarget: PreviewTileView?
-    private var zoomDeadline: TimeInterval?
-    private var zoomCapture: Task<Void, Never>?
     private var zoomPanel: PreviewZoomPanel?
     private var tracker: Timer?
     private var outsideSince: Date?
-    private var generation = 0
+    private var nextSourceCheck: TimeInterval = 0
     private var clickMonitor: Any?
 
-    init(defaults: UserDefaults = .standard, capture: @escaping Capture = Thumbnailer.capture,
+    init(defaults: UserDefaults = .standard, capture: Capture? = nil,
          mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
         self.capture = capture
+        privacy = PreviewPrivacy(defaults: defaults)
+        work = PreviewWork(privacy: privacy)
         preferences = PreviewPreferences(defaults: defaults)
         self.mouseLocation = mouseLocation
+        work.clearPanel = { [weak self] in self?.clearPanel() }
         preferences.onEnabledChange = { [weak self] enabled in
             if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
         }
@@ -73,8 +73,6 @@ final class PreviewController {
     deinit {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         tracker?.invalidate()
-        pendingCapture?.cancel()
-        zoomCapture?.cancel()
     }
 
     func requestPermissionsIfNeeded() {
@@ -83,8 +81,7 @@ final class PreviewController {
     }
 
     func hover(_ hover: DockHover) {
-        pendingShow?.cancel()
-        pendingShow = nil
+        work.cancelShow()
         guard isEnabled, !panel.content.isTrackingMenu else { return }
         let newTarget: HoverTarget
         switch hover {
@@ -94,6 +91,7 @@ final class PreviewController {
         case .other: hideNow(); return
         case .app(let t): newTarget = t
         }
+        guard allowsTarget(newTarget) else { hideNow(); return }
         if panel.isVisible {
             if newTarget.sameIcon(as: target) {
                 target = newTarget
@@ -106,24 +104,19 @@ final class PreviewController {
             }
             return
         }
-        let work = DispatchWorkItem { [weak self] in self?.show(newTarget) }
-        pendingShow = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + preferences.delay, execute: work)
+        let current = work.isCurrent()
+        let show = DispatchWorkItem { [weak self] in
+            guard current() else { return }
+            self?.show(newTarget)
+        }
+        work.pendingShow = show
+        DispatchQueue.main.asyncAfter(deadline: .now() + preferences.delay, execute: show)
     }
 
-    private func cancelPendingWork() {
-        cancelZoom()
-        pendingCapture?.cancel()
-        pendingCapture = nil
-        pendingCloseCheck?.cancel()
-        pendingCloseCheck = nil
-        pendingShow?.cancel()
-        pendingShow = nil
-        generation += 1                      // late thumbnails are ignored
-    }
+    func hideNow() { work.hideNow() }
 
-    func hideNow() {
-        cancelPendingWork()
+    private func clearPanel() {
+        clearZoom()
         tracker?.invalidate()
         tracker = nil
         outsideSince = nil
@@ -137,18 +130,20 @@ final class PreviewController {
     // MARK: Showing
 
     private func show(_ newTarget: HoverTarget) {
+        guard allowsTarget(newTarget) else { hideNow(); return }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: newTarget.bundleID)
         guard let app = apps.first(where: { $0.activationPolicy == .regular }) ?? apps.first else {
             hideNow()
             return
         }
-        let windows = WindowList.windows(of: app)
+        let policy = privacy.policy()
+        let windows = WindowList.windows(of: app).filter { policy.allowsSource($0.previewFrame) }
         guard preferences.shouldShow(windowCount: windows.count),
               let placement = PreviewPlacement(visible: newTarget.screen.visibleFrame, anchor: newTarget.anchor,
                                                orientation: newTarget.orientation) else { hideNow(); return }
 
-        cancelPendingWork()
-        let current = generation
+        work.cancelAll()
+        clearZoom()
         target = newTarget
         self.placement = placement
         let groups = PreviewGroup.make(windows, local: ScreenGeometry.displayID(newTarget.screen),
@@ -156,16 +151,49 @@ final class PreviewController {
         let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
         let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
                                       available: placement.region.size, mode: preferences.mode, size: preferences.size)
-        panel.setFrame(placement.frame(for: size), display: true)
+        panel.setFrame(placement.frame(for: size), display: false)
+        guard validateVisible(windows) else { return }
         panel.orderFrontRegardless()
         startTracking()
 
         guard !panel.content.isList else { return }
-        let ids = groups.flatMap(\.windows).filter { !$0.isMinimized }.map(\.windowID)
-        pendingCapture = capture(ids, CGFloat(preferences.size.rawValue)) { [weak self] id, image in
-            guard let self, self.generation == current else { return }
-            self.panel.content.setThumbnail(image, for: id)
+        let candidates = groups.flatMap(\.windows).filter { !$0.isMinimized && $0.windowID != 0 }
+        work.pendingCapture = request(candidates, size: CGFloat(preferences.size.rawValue)) { [weak self] id, image in
+            self?.panel.content.setThumbnail(image, for: id)
         }
+    }
+
+    // MARK: Privacy
+
+    private func allowsTarget(_ target: HoverTarget) -> Bool {
+        isEnabled && privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen), bundleID: target.bundleID)
+    }
+
+    private func validateVisible(_ windows: [WindowInfo]) -> Bool {
+        guard isEnabled, let target else { hideNow(); return false }
+        let policy = privacy.policy()
+        let key = ScreenGeometry.displayKey(target.screen)
+        guard policy.allowsPanel(on: key, bundleID: target.bundleID, frame: panel.frame),
+              windows.allSatisfy({ policy.allowsSource($0.previewFrame) }) else { hideNow(); return false }
+        return true
+    }
+
+    /// Check both ends before starting, immediately before each system request and on delivery.
+    private func request(_ windows: [WindowInfo], size: CGFloat, zoom: Bool = false,
+                         receive: @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>? {
+        guard !windows.isEmpty, validateVisible(windows) else { return nil }
+        let current = work.isCurrent(zoom: zoom)
+        let allowed: (CGWindowID) -> Bool = { [weak self] id in
+            guard let self, current(), let window = windows.first(where: { $0.windowID == id }) else { return false }
+            return self.validateVisible([window])
+        }
+        let deliver: (CGWindowID, CGImage) -> Void = { id, image in
+            guard allowed(id) else { return }
+            receive(id, image)
+        }
+        let ids = windows.map(\.windowID)
+        if let capture { return capture(ids, size, deliver) }
+        return Thumbnailer.capture(ids, maxPoints: size, allowed: allowed, onImage: deliver)
     }
 
     // MARK: Hiding when the pointer leaves
@@ -184,6 +212,15 @@ final class PreviewController {
     /// Keeps the panel while the pointer is on it, on the icon, or between the two.
     private func track() {
         guard panel.isVisible, let t = target else { hideNow(); return }
+        // A source window may move while a stationary panel is open. Avoid AX work
+        // on each mouse sample and do not poll at all with screen restrictions off.
+        if privacy.rules.checkSources {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now >= nextSourceCheck {
+                guard validateVisible(panel.content.windows) else { return }
+                nextSourceCheck = now + PreviewSwitchConstants.sourceCheckInterval
+            }
+        }
         // The menu can extend beyond the panel's original tracking region.
         if panel.content.isTrackingMenu {
             cancelZoom()
@@ -262,26 +299,32 @@ final class PreviewController {
         if tile !== zoomTarget {
             cancelZoom()
             zoomTarget = tile
-            zoomDeadline = now + PreviewZoomConstants.delay
+            work.zoomDeadline = now + PreviewZoomConstants.delay
             return
         }
-        guard let deadline = zoomDeadline, now >= deadline else { return }
-        zoomDeadline = nil
-        zoomCapture = capture([tile.info.windowID], PreviewZoomConstants.maxSide) {
+        guard let deadline = work.zoomDeadline, now >= deadline else { return }
+        work.zoomDeadline = nil
+        work.zoomCapture = request([tile.info], size: PreviewZoomConstants.maxSide, zoom: true) {
             [weak self, weak tile] _, image in
             guard let self, let tile, self.zoomTarget === tile, self.zoomTile(at: self.mouseLocation()) === tile,
                   let region = self.placement?.region else { return }
             let zoom = PreviewZoomPanel()
             self.zoomPanel = zoom
-            zoom.present(image, beside: tile, in: region, list: self.panel.content.isList)
+            zoom.present(image, beside: tile, in: region, list: self.panel.content.isList) { frame in
+                guard let target = self.target else { return false }
+                return self.privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen),
+                                                         bundleID: target.bundleID, frame: frame)
+            }
         }
     }
 
     private func cancelZoom() {
+        work.cancelZoom()
+        clearZoom()
+    }
+
+    private func clearZoom() {
         zoomTarget = nil
-        zoomDeadline = nil
-        zoomCapture?.cancel()
-        zoomCapture = nil
         zoomPanel?.clear()
         zoomPanel = nil
     }
@@ -327,13 +370,14 @@ final class PreviewController {
         }
         // The app may ask to save first: if the window is still there, bring it forward
         // (on the same display) so its dialog can be seen.
-        pendingCloseCheck?.cancel()
+        work.pendingCloseCheck?.cancel()
+        let current = work.isCurrent()
         let check = DispatchWorkItem { [weak self] in
-            guard let self, WindowList.contains(info) else { return }
+            guard let self, current(), WindowList.contains(info) else { return }
             self.hideNow()
             WindowActions.focus(info, onto: screen)
         }
-        pendingCloseCheck = check
+        work.pendingCloseCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + PreviewSwitchConstants.closeCheckDelay, execute: check)
     }
 }

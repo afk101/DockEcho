@@ -1,5 +1,9 @@
 import AppKit
 
+extension WindowInfo {
+    var previewFrame: NSRect? { AX.frame(element).map(ScreenGeometry.cocoa(fromQuartz:)) }
+}
+
 struct PreviewDisplay {
     let id: CGDirectDisplayID
     let name: String
@@ -43,8 +47,7 @@ struct PreviewGroup {
     }
 
     private static func displayID(of window: WindowInfo) -> CGDirectDisplayID? {
-        guard let frame = AX.frame(window.element) else { return nil }
-        let cocoa = ScreenGeometry.cocoa(fromQuartz: frame)
+        guard let cocoa = window.previewFrame else { return nil }
         // ScreenGeometry also returns the nearest screen for off-screen windows.
         // That is useful when moving one, but not proof of where it belongs.
         guard let screen = ScreenGeometry.screen(for: cocoa),

@@ -36,7 +36,7 @@ struct PreviewPrivacyPolicy {
     /// Never use the nearest display or the largest overlap as a privacy boundary.
     func allowsSource(_ frame: @autoclosure () -> NSRect?) -> Bool {
         guard !rules.paused, !rules.invalidLists else { return false }
-        guard !rules.excludedDisplays.isEmpty || rules.hideMirrors else { return true }
+        guard rules.checkSources else { return true }
         guard let frame = frame(), !frame.isEmpty else { return false }
         let touched = displays.filter { $0.frame.intersects(frame) }
         return !touched.isEmpty && !touched.contains(where: protected)
@@ -50,6 +50,7 @@ struct PreviewPrivacyRules: Equatable {
     let excludedApps: [String]
     let excludedDisplays: [String]
     let invalidLists: Bool
+    var checkSources: Bool { !excludedDisplays.isEmpty || hideMirrors }
 
     init(_ defaults: UserDefaults) {
         paused = defaults.bool(forKey: Key.paused)

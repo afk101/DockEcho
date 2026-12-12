@@ -5,7 +5,7 @@ qa=".scratch/dockecho-suite/preview"
 out=".build/preview-check"
 fixture="$out/Sample.app/Contents"
 mkdir -p "$out/evidence" "$fixture/MacOS"
-swiftc Sources/DockEcho/{AX,Constants,Constants/WindowPreview,DockPopoverPanel,DockSettings,Geometry,Permissions,Preview*,SettingsComponents,Thumbnailer,WindowPreviewLayout,Windows}.swift \
+swiftc Sources/DockEcho/{AX,Constants,Constants/WindowPreview,Constants/DisplayPreferenceConstants,Constants/PreviewPrivacyKeys,DockPopoverPanel,DockSettings,Geometry,Permissions,Preview*,SettingsComponents,Thumbnailer,WindowPreviewLayout,Windows}.swift \
   "$qa/main.swift" -o "$out/check"
 cp "$out/check" "$fixture/MacOS/Sample"
 cat > "$fixture/Info.plist" <<PLIST

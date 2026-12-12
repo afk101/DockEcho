@@ -29,6 +29,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     private weak var activeMenu: NSMenu?
     var isTrackingMenu: Bool { activeMenu != nil }
     var isEmpty: Bool { groups.isEmpty }
+    var windows: [WindowInfo] { groups.joined().map(\.info) }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

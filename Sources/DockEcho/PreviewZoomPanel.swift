@@ -21,12 +21,13 @@ final class PreviewZoomPanel: DockPopoverPanel {
         imageView.image = nil
     }
 
-    func present(_ image: CGImage, beside tile: PreviewTileView, in region: NSRect, list: Bool) {
+    func present(_ image: CGImage, beside tile: PreviewTileView, in region: NSRect, list: Bool,
+                 allowed: (NSRect) -> Bool) {
         guard let window = tile.window else { return }
         let anchor = window.convertToScreen(tile.convert(tile.visibleRect, to: nil))
         let size = NSSize(width: image.width, height: image.height)
         guard let rect = Self.frame(image: size, anchor: anchor, panel: window.frame, region: region,
-                                    minimum: list ? C.minimumSide : tile.bounds.width) else { return }
+                                    minimum: list ? C.minimumSide : tile.bounds.width), allowed(rect) else { return }
         appearance = window.appearance
         setFrame(rect, display: false)
         imageView.frame = NSRect(origin: .zero, size: rect.size).insetBy(dx: C.margin, dy: C.margin)

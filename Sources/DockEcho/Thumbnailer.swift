@@ -10,6 +10,7 @@ enum Thumbnailer {
     /// Captures each window and reports the images on the main thread.
     /// `maxPoints` bounds the larger side; images are made at up to 2x for sharpness.
     static func capture(_ ids: [CGWindowID], maxPoints: CGFloat,
+                        allowed: @escaping (CGWindowID) -> Bool = { _ in true },
                         onImage: @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>? {
         let ids = ids.filter { $0 != 0 }
         guard !ids.isEmpty else { return nil }
@@ -33,6 +34,8 @@ enum Thumbnailer {
                     config.height = max(1, Int(size.height * scale))
                     config.showsCursor = false
                     let filter = SCContentFilter(desktopIndependentWindow: window)
+                    guard await MainActor.run(body: { !Task.isCancelled && allowed(id) }),
+                          !Task.isCancelled else { return }
                     guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter,
                                                                                   configuration: config)
                     else { continue }
@@ -47,7 +50,8 @@ enum Thumbnailer {
             guard Permissions.screenRecording else { return nil }
             return Task.detached(priority: .userInitiated) {
                 for id in ids {
-                    guard !Task.isCancelled else { return }
+                    guard await MainActor.run(body: { !Task.isCancelled && allowed(id) }),
+                          !Task.isCancelled else { return }
                     guard let image = legacyCapture(id) else { continue }
                     await MainActor.run { if !Task.isCancelled { onImage(id, image) } }
                 }
