@@ -1,7 +1,7 @@
 import AppKit
 
 /// Bind one user selection to the resolved installation, not just its bundle identifier.
-struct ApplicationTarget: Equatable {
+struct ApplicationTarget: Equatable, Codable {
     let identifier: String
     let version: String?
     private let installation: FileTrayItem
@@ -17,11 +17,18 @@ struct ApplicationTarget: Equatable {
 
     typealias Submit = ([URL], URL, NSWorkspace.OpenConfiguration, @escaping (URL?, String?, Error?) -> Void) -> Void
 
-    func open(_ urls: [URL], submit: Submit = { files, app, config, reply in
-        NSWorkspace.shared.open(files, withApplicationAt: app, configuration: config) { running, error in
+    static let workspace: Submit = { files, app, config, reply in
+        let completion: (NSRunningApplication?, Error?) -> Void = { running, error in
             reply(running?.bundleURL, running?.bundleIdentifier, error)
         }
-    }, completion: @escaping (Error?) -> Void) {
+        if files.isEmpty {
+            NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: completion)
+        } else {
+            NSWorkspace.shared.open(files, withApplicationAt: app, configuration: config, completionHandler: completion)
+        }
+    }
+
+    func open(_ urls: [URL], submit: Submit = workspace, completion: @escaping (Error?) -> Void) {
         let config = NSWorkspace.OpenConfiguration()
         // Ask Launch Services for this installation only. Never retry via another handler.
         config.allowsRunningApplicationSubstitution = false

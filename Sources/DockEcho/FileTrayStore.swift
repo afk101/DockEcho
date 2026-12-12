@@ -11,7 +11,7 @@ extension UserDefaults {
 }
 
 /// Keep only a reference. A new file at a vacated path must not silently become the drag source.
-struct FileTrayItem: Equatable {
+struct FileTrayItem: Equatable, Codable {
     let url: URL
     private let volume: UInt64
     private let file: UInt64
