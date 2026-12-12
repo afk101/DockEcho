@@ -19,7 +19,7 @@ enum WindowMover {
         var shouldRetry: Bool { self == .noWindow || self == .failed }
     }
 
-    private static let enabledKey = "openOnClickedDisplay"
+    private static let enabledKey = GeneralPreference.openOnClickedDisplay.key
     private static let queue = DispatchQueue(label: "DockEcho.WindowMover", qos: .userInitiated)
     private static let messagingTimeout: Float = 0.25     // seconds, per Accessibility call
     private static let retryInterval = 0.25               // seconds

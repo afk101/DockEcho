@@ -14,10 +14,10 @@ struct DockReservation {
 /// are snapped to the Dock's edge of a display with a copy so they stop at the shelf, like the
 /// real Dock does.
 final class WindowFitter {
-    private static let enabledKey = "keepWindowsClearOfDock"
+    private static let enabledKey = GeneralPreference.keepWindowsClearOfDock.key
 
     static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? GeneralPreference.keepWindowsClearOfDock.defaultValue }
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 

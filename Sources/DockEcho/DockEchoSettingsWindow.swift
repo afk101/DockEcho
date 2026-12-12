@@ -1,6 +1,18 @@
 import AppKit
 import SwiftUI
 
+/// References owned by the application. Switching pages must not start a second
+/// Dock, permission monitor, folder reader or shortcut registrar.
+@MainActor
+struct DockEchoSettings {
+    let controller: DockController
+    let previews: PreviewPreferences
+    let privacy: PreviewPrivacy
+    let folders: FolderPreviewPreferences
+    let system: SystemSettingsGroups
+    let setMoveEnabled: (Bool) -> Void
+}
+
 /// DockEcho's preferences, separate from the real Dock's System Settings pane.
 @MainActor
 final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSWindowDelegate {
@@ -13,10 +25,11 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private let feedback = NSTextField(labelWithString: SettingsWindowText.customHelp)
 
     private var showingError = false
-    private let defaults: UserDefaults
+    private let settings: DockEchoSettings
+    private var defaults: UserDefaults { settings.controller.defaults }
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(settings: DockEchoSettings) {
+        self.settings = settings
         super.init()
         window.title = SettingsWindowText.title
         window.titleVisibility = .hidden
@@ -53,7 +66,11 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     func show() {
-        if !window.isVisible { refreshControls() }
+        if !window.isVisible {
+            refreshControls()
+            settings.system.login.refresh()
+            settings.system.shortcuts.refreshFileTray()
+        }
         window.animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .default
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -139,6 +156,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
               SettingsCategory.allCases.indices.contains(table.selectedRow) else { return }
         if custom.currentEditor() != nil { window.makeFirstResponder(table) }
         let category = SettingsCategory.allCases[table.selectedRow]
+        settings.system.shortcuts.cancelRecording()
         // A rejected draft must still explain the retained value when the user comes back.
         if category == .projects { refreshControls(error: showingError) }
         let pageContent = page(for: category)
@@ -176,7 +194,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private func page(for category: SettingsCategory) -> some View {
         switch category {
         case .general:
-            GeneralSettingsPage()
+            GeneralSettingsPage(settings: settings)
         case .projects:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
                 SettingsGroup(SettingsWindowText.projectsGroup) {
@@ -193,7 +211,28 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                ProjectMenuSettingsPage()
+                    .padding(.top, SettingsWindowLayout.iconGap)
             }
+        case .applications:
+            AppShortcutSettingsPage()
+        case .previews:
+            PreviewSettingsPage(preferences: settings.previews)
+        case .privacy:
+            PreviewPrivacySettingsPage(privacy: settings.privacy)
+        case .displays:
+            DisplaySettingsPage(controller: settings.controller)
+        case .files:
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+                FileTraySettings()
+                FolderPreviewSettingsPage(preferences: settings.folders)
+            }
+        case .mouse:
+            MouseSettingsPage()
+        case .system:
+            settings.system
+        case .tools:
+            ToolSettingsPage()
         }
     }
 
@@ -256,6 +295,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         }
         if defaults.vsCodeRecentProjectLimit != value { defaults.vsCodeRecentProjectLimit = value }
         refreshControls()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        settings.system.shortcuts.cancelRecording()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

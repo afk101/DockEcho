@@ -87,11 +87,27 @@ struct GeneralPreference {
 enum SettingsCategory: String, CaseIterable {
     case general = "通用"
     case projects = "最近项目"
+    case applications = "应用快捷操作"
+    case previews = "窗口预览"
+    case privacy = "预览隐私"
+    case displays = "显示器与外观"
+    case files = "文件与暂存"
+    case mouse = "鼠标操作"
+    case system = "系统与快捷键"
+    case tools = "小工具"
 
     var icon: (symbol: String, tint: NSColor) {
         switch self {
         case .general: return ("gearshape.fill", .systemGray)
         case .projects: return ("clock.arrow.circlepath", .systemPurple)
+        case .applications: return ("square.grid.2x2.fill", .systemIndigo)
+        case .previews: return ("macwindow", .systemBlue)
+        case .privacy: return ("hand.raised.fill", .systemTeal)
+        case .displays: return ("display", .systemBlue)
+        case .files: return ("tray.full.fill", .systemOrange)
+        case .mouse: return ("computermouse.fill", .systemGray)
+        case .system: return ("keyboard", .systemIndigo)
+        case .tools: return ("wrench.and.screwdriver.fill", .systemGreen)
         }
     }
 }
@@ -101,9 +117,9 @@ enum SettingsWindowText {
     static let navigation = "设置分类"
     static let displaysGroup = "多屏协作"
     static let windowsGroup = "窗口"
-    static let projectsGroup = "VS Code 右键菜单"
-    static let projectsHelp = "右键点按 DockEcho 中的正式版 VS Code 图标，即可查看最近打开的本地文件夹和工作区。最新的项目排在列表底部。"
-    static let field = "最多显示的项目数"
+    static let projectsGroup = "每个应用的最近项"
+    static let projectsHelp = "右键点按副本中的应用图标，查看最近的项目或文件夹。最新的项目排在列表底部，固定项不占名额。"
+    static let field = "每个已开启的应用最多显示的最近项"
     static let hint = "设为 0 可隐藏列表并停止读取历史记录。"
     static let custom = "自定义数量"
     static let range = "\(VSCodeRecentProjectLimit.allowed.lowerBound)–\(VSCodeRecentProjectLimit.allowed.upperBound)"
@@ -124,7 +140,7 @@ enum SettingsWindowLayout {
     static let displayIdentifierSuffixLength = 6
     static let groupRadius: CGFloat = 12
     static let rowSpacing: CGFloat = 11
-    static let size = NSSize(width: 760, height: 480)
+    static let size = NSSize(width: 800, height: 560)
     static let minimumSize = NSSize(width: 680, height: 420)
     static let sidebarWidth: CGFloat = 192
     static let dividerWidth: CGFloat = 1

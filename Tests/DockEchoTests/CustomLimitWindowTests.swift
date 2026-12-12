@@ -9,7 +9,7 @@ final class CustomLimitWindowTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
 
-        let settings = DockEchoSettingsWindow(defaults: defaults)
+        let settings = DockEchoSettingsWindow(settings: .isolated(defaults))
         settings.show()
         let window = try XCTUnwrap(NSApp.windows.first { $0.title == "DockEcho 设置" })
         defer { window.close() }

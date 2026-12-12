@@ -6,7 +6,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let previews = PreviewController()
     private lazy var folderPreviews = FolderPreviewController(privacy: previews.privacy)
     private var assistant: PermissionsAssistant?
-    private lazy var settingsWindow = DockEchoSettingsWindow()
+    private let shortcuts = DockEchoShortcuts()
+    private lazy var settingsWindow = DockEchoSettingsWindow(settings: DockEchoSettings(
+        controller: controller, previews: previews.preferences, privacy: previews.privacy,
+        folders: folderPreviews.preferences,
+        system: SystemSettingsGroups(login: LoginItemSettings(service: .system),
+                                     updates: ReleaseSettings(), shortcuts: shortcuts),
+        setMoveEnabled: { WindowMover.isEnabled = $0 }
+    ))
     private let realDock = RealDockWatcher()
     private let fitter = WindowFitter()
     private var statusItem: NSStatusItem!

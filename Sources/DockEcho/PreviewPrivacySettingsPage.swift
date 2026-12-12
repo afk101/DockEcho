@@ -11,7 +11,7 @@ struct PreviewPrivacySettingsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
             SettingsGroup("隐私模式") {
-                SettingsToggle("暂停所有预览", detail: "立即收起预览，不再请求截图。恢复后仍保留下方限制。",
+                SettingsToggle("暂停所有预览", detail: "立即收起窗口和文件夹预览，停止请求截图和读取列表。恢复后仍保留下方限制。",
                                isOn: $privacy.paused)
                 Divider()
                 SettingsToggle("自动停用镜像屏预览", detail: "只识别 macOS 屏幕镜像。第三方会议软件的独立共享可能无法检测。",

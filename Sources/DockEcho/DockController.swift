@@ -220,7 +220,7 @@ extension DockCover: DockCovering {}
 
 @MainActor
 final class DockController: ObservableObject {
-    private static let includePrimaryKey = "includePrimaryScreen"
+    private static let includePrimaryKey = GeneralPreference.includePrimaryScreen.key
 
     /// One copy per display, keyed by display id (stable when displays are added, removed or reordered).
     private var windows: [CGDirectDisplayID: DockWindow] = [:]
@@ -268,7 +268,7 @@ final class DockController: ObservableObject {
         set {
             defaults.set(newValue, forKey: Self.includePrimaryKey)
             realDock.trackBounds(newValue)
-            reconcileWindows()
+            refreshDisplayPreferences()
         }
     }
 

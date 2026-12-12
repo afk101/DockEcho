@@ -2,6 +2,24 @@ import AppKit
 import XCTest
 @testable import DockEcho
 
+extension DockEchoSettings {
+    @MainActor static func isolated(_ defaults: UserDefaults) -> Self {
+        let dock = SampleDock(id: CGMainDisplayID())
+        let controller = DockController(realDock: dock, defaults: defaults, cover: dock) { _ in }
+        let login = LoginItemService(status: { .disabled }, setEnabled: { _ in XCTFail("login") },
+                                     openSettings: { XCTFail("settings"); return false })
+        let updates = ReleaseSettings(lookup: { XCTFail("unexpected update"); return .unavailable },
+                                      open: { _ in XCTFail("open"); return false })
+        let shortcuts = DockEchoShortcuts(defaults: defaults, registrar: TestShortcutRegistrar(),
+                                          notifications: NotificationCenter(), pointerDisplay: { nil })
+        return Self(controller: controller, previews: PreviewPreferences(defaults: defaults),
+                    privacy: PreviewPrivacy(defaults: defaults), folders: FolderPreviewPreferences(defaults: defaults),
+                    system: SystemSettingsGroups(login: LoginItemSettings(service: login),
+                                                 updates: updates, shortcuts: shortcuts),
+                    setMoveEnabled: { defaults.set($0, forKey: GeneralPreference.openOnClickedDisplay.key) })
+    }
+}
+
 final class SettingsNavigationTests: XCTestCase {
     @MainActor func testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated() throws {
         _ = NSApplication.shared
@@ -10,7 +28,7 @@ final class SettingsNavigationTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
 
         let existing = NSApp.windows
-        let settings = DockEchoSettingsWindow(defaults: defaults)
+        let settings = DockEchoSettingsWindow(settings: .isolated(defaults))
         defer { withExtendedLifetime(settings) {} }
         let window = try XCTUnwrap(NSApp.windows.first {
             !existing.contains($0) && $0.title == SettingsWindowText.title
@@ -36,6 +54,11 @@ final class SettingsNavigationTests: XCTestCase {
         window.setContentSize(window.minSize)
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(sidebar.selectedRow, 0)
+        let titles = (0..<sidebar.numberOfRows).map {
+            (sidebar.view(atColumn: 0, row: $0, makeIfNecessary: true) as? NSTableCellView)?.textField?.stringValue
+        }
+        XCTAssertEqual(titles, ["通用", "最近项目", "应用快捷操作", "窗口预览", "预览隐私",
+                                "显示器与外观", "文件与暂存", "鼠标操作", "系统与快捷键", "小工具"])
         let toggles = descendants(content).compactMap { $0 as? NSSwitch }
         XCTAssertEqual(toggles.map(\.state), [.off, .off, .on, .on])
         XCTAssertTrue(defaults.persistentDomain(forName: name)?.isEmpty ?? true)

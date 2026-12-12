@@ -12,7 +12,7 @@ struct ToolSettingsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
             SettingsGroup {
-                SettingsToggle("启用小工具", detail: "右键点按程序坞副本中的访达，选择“小工具…”。", isOn: $enabled)
+                SettingsToggle("启用小工具", detail: "从菜单栏或副本中访达的右键菜单选择“小工具…”。", isOn: $enabled)
             }
             SettingsGroup("时钟") {
                 SettingsToggle("显示本地时间", detail: "跟随系统日期、时区和时间格式。", isOn: $clock)

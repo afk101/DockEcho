@@ -3,7 +3,7 @@ import XCTest
 @testable import DockEcho
 
 /// Only the native bounds and arrival/loss of the first frame are simulated.
-private final class SampleDock: DockMonitoring, DockCovering {
+final class SampleDock: DockMonitoring, DockCovering {
     let visibleDock: VisibleDock?
     var dockDisplay: CGDirectDisplayID? { visibleDock?.displayID }
     var onVisibilityChange: (() -> Void)?
