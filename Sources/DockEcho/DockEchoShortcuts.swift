@@ -1,0 +1,163 @@
+import AppKit
+import Combine
+
+struct ShortcutPreference: Codable, Equatable {
+    let key: ShortcutKey
+    let enabled: Bool
+}
+
+@MainActor
+final class DockEchoShortcuts: ObservableObject {
+    @Published private(set) var choices: [ShortcutAction: ShortcutPreference] = [:]
+    @Published private(set) var feedback: [ShortcutAction: String] = [:]
+    @Published private(set) var recording: ShortcutAction?
+    @Published private(set) var trayEnabled = false
+
+    private let defaults: UserDefaults
+    private let registrar: ShortcutRegistrar
+    private let notifications: NotificationCenter
+    private let pointerDisplay: () -> CGDirectDisplayID?
+    private var registrations: [ShortcutAction: AnyCancellable] = [:]
+    private var observer: AnyCancellable?
+
+    convenience init(defaults: UserDefaults = .standard) {
+        self.init(defaults: defaults, registrar: CarbonShortcutRegistrar.shared, notifications: .default) {
+            let point = NSEvent.mouseLocation
+            return NSScreen.screens.first { $0.frame.contains(point) }.map(ScreenGeometry.displayID)
+        }
+    }
+
+    init(defaults: UserDefaults, registrar: ShortcutRegistrar, notifications: NotificationCenter,
+         pointerDisplay: @escaping () -> CGDirectDisplayID?) {
+        self.defaults = defaults
+        self.registrar = registrar
+        self.notifications = notifications
+        self.pointerDisplay = pointerDisplay
+    }
+
+    func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshFileTray() }
+        trayEnabled = defaults.fileTrayEnabled
+        for action in ShortcutAction.allCases {
+            guard let data = defaults.data(forKey: action.rawValue),
+                  let choice = try? JSONDecoder().decode(ShortcutPreference.self, from: data),
+                  choice.key.isValid else { continue }
+            choices[action] = choice
+            restore(action)
+        }
+    }
+
+    func stop() {
+        observer = nil
+        cancelRecording()
+        registrations.removeAll()
+        choices.removeAll()
+        feedback.removeAll()
+    }
+
+    func refreshFileTray() {
+        let enabled = defaults.fileTrayEnabled
+        guard observer != nil, trayEnabled != enabled else { return }
+        trayEnabled = enabled
+        if !enabled && recording == .openFileTray { cancelRecording() }
+        restore(.openFileTray)
+    }
+
+    func canRecord(_ action: ShortcutAction) -> Bool {
+        observer != nil && (action != .openFileTray || trayEnabled)
+    }
+
+    func beginRecording(_ action: ShortcutAction) {
+        guard canRecord(action) else { return }
+        recording = action
+    }
+
+    func cancelRecording() {
+        recording = nil
+    }
+
+    func finishRecording(_ key: ShortcutKey?) {
+        guard let action = recording else { return }
+        cancelRecording()
+        guard let key, key.isValid else {
+            feedback[action] = "未保存。" + ShortcutConstants.recordingHint
+            return
+        }
+        save(ShortcutPreference(key: key, enabled: true), for: action)
+    }
+
+    func setEnabled(_ enabled: Bool, for action: ShortcutAction) {
+        guard let key = choices[action]?.key else { return }
+        cancelRecording()
+        save(ShortcutPreference(key: key, enabled: enabled), for: action)
+    }
+
+    func delete(_ action: ShortcutAction) {
+        cancelRecording()
+        registrations[action] = nil
+        choices[action] = nil
+        feedback[action] = nil
+        defaults.removeObject(forKey: action.rawValue)
+    }
+
+    private func save(_ choice: ShortcutPreference, for action: ShortcutAction) {
+        guard let data = try? JSONEncoder().encode(choice) else { return }
+        if choice.enabled {
+            guard canRecord(action), activate(choice.key, for: action) else { return }
+        } else {
+            registrations[action] = nil
+        }
+        feedback[action] = nil
+        choices[action] = choice
+        defaults.set(data, forKey: action.rawValue)
+    }
+
+    private func restore(_ action: ShortcutAction) {
+        feedback[action] = nil
+        guard canRecord(action), let choice = choices[action], choice.enabled else {
+            registrations[action] = nil
+            return
+        }
+        _ = activate(choice.key, for: action)
+    }
+
+    /// Acquire before replacing the old token: a conflict changes neither the working key nor its saved value.
+    private func activate(_ key: ShortcutKey, for action: ShortcutAction) -> Bool {
+        if registrations[action] != nil && choices[action]?.key == key { return true }
+        do {
+            if registrations.keys.contains(where: { $0 != action && choices[$0]?.key == key }) {
+                throw ShortcutRegistrationError.conflict
+            }
+            let token = try registrar.register(key) { [weak self] in
+                self?.pressed(key, for: action)
+            }
+            registrations[action] = token
+            return true
+        } catch {
+            let reason = error as? ShortcutRegistrationError == .conflict ? "快捷键已被占用。" : "无法注册快捷键。"
+            feedback[action] = reason + (registrations[action] == nil ? "未生效，请重新录制。" : "仍使用原快捷键。")
+            return false
+        }
+    }
+
+    private func pressed(_ key: ShortcutKey, for action: ShortcutAction) {
+        refreshFileTray()
+        guard registrations[action] != nil, choices[action]?.key == key else { return }
+        // A chord already owned by DockEcho arrives here instead of the local recorder.
+        if recording != nil {
+            finishRecording(key)
+            return
+        }
+        switch action {
+        case .toggleCopies:
+            notifications.post(name: .dockEchoToggleCopiesRequested, object: nil)
+        case .openFileTray:
+            guard trayEnabled, let id = pointerDisplay(), id != 0 else { return }
+            notifications.post(name: .dockEchoOpenFileTrayRequested, object: nil,
+                               userInfo: [ShortcutConstants.displayIDKey: id])
+        }
+    }
+}

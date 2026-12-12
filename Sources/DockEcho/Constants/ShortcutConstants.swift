@@ -1,0 +1,44 @@
+import AppKit
+import Carbon.HIToolbox
+
+enum ShortcutConstants {
+    static let signature: UInt32 = 0x44456368 // DEch
+    static let minimumModifiers = 2
+    static let modifiers: [(flag: NSEvent.ModifierFlags, mask: UInt32, symbol: String)] = [
+        (.control, UInt32(controlKey), "⌃"), (.option, UInt32(optionKey), "⌥"),
+        (.shift, UInt32(shiftKey), "⇧"), (.command, UInt32(cmdKey), "⌘")
+    ]
+    // Physical keys, named consistently even if the input method changes while recording.
+    static let keyNames: [Int: String] = [
+        kVK_ANSI_A: "A", kVK_ANSI_B: "B", kVK_ANSI_C: "C", kVK_ANSI_D: "D", kVK_ANSI_E: "E",
+        kVK_ANSI_F: "F", kVK_ANSI_G: "G", kVK_ANSI_H: "H", kVK_ANSI_I: "I", kVK_ANSI_J: "J",
+        kVK_ANSI_K: "K", kVK_ANSI_L: "L", kVK_ANSI_M: "M", kVK_ANSI_N: "N", kVK_ANSI_O: "O",
+        kVK_ANSI_P: "P", kVK_ANSI_Q: "Q", kVK_ANSI_R: "R", kVK_ANSI_S: "S", kVK_ANSI_T: "T",
+        kVK_ANSI_U: "U", kVK_ANSI_V: "V", kVK_ANSI_W: "W", kVK_ANSI_X: "X", kVK_ANSI_Y: "Y",
+        kVK_ANSI_Z: "Z", kVK_ANSI_0: "0", kVK_ANSI_1: "1", kVK_ANSI_2: "2", kVK_ANSI_3: "3",
+        kVK_ANSI_4: "4", kVK_ANSI_5: "5", kVK_ANSI_6: "6", kVK_ANSI_7: "7", kVK_ANSI_8: "8",
+        kVK_ANSI_9: "9", kVK_Space: "空格"
+    ]
+}
+
+enum ShortcutAction: String, CaseIterable {
+    case toggleCopies = "shortcutToggleCopies"
+    case openFileTray = "shortcutOpenFileTray"
+
+    var title: String {
+        switch self {
+        case .toggleCopies: return "显示或隐藏副本"
+        case .openFileTray: return "打开鼠标所在屏的文件暂存"
+        }
+    }
+}
+
+extension ShortcutConstants {
+    static let displayIDKey = "displayID"
+    static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
+}
+
+extension Notification.Name {
+    static let dockEchoToggleCopiesRequested = Notification.Name("DockEcho.toggleCopiesRequested")
+    static let dockEchoOpenFileTrayRequested = Notification.Name("DockEcho.openFileTrayRequested")
+}
