@@ -16,11 +16,28 @@ final class CustomLimitWindowTests: XCTestCase {
         func descendants(_ view: NSView) -> [NSView] {
             [view] + view.subviews.flatMap(descendants)
         }
-        let views = descendants(try XCTUnwrap(window.contentView))
+        let content = try XCTUnwrap(window.contentView)
+        let navigation = try XCTUnwrap(descendants(content).compactMap { $0 as? NSTableView }.first)
+        let projects = try XCTUnwrap((0..<navigation.numberOfRows).first { row in
+            let cell = navigation.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView
+            return cell?.textField?.stringValue == "最近项目"
+        })
+        XCTAssertNotEqual(navigation.selectedRow, projects)
+        navigation.selectRowIndexes(IndexSet(integer: projects), byExtendingSelection: false)
+        content.layoutSubtreeIfNeeded()
+        let views = descendants(content)
         let picker = try XCTUnwrap(views.compactMap { $0 as? NSPopUpButton }.first)
         let fields = views.compactMap { $0 as? NSTextField }
         let field = try XCTUnwrap(fields.first { $0.isEditable })
         let feedback = try XCTUnwrap(fields.first { $0.stringValue == SettingsWindowText.customHelp })
+        // The content should stay aligned to the top trailing edge as the window grows.
+        let initial = field.convert(field.bounds, to: content)
+        let size = content.bounds.size
+        window.setContentSize(NSSize(width: size.width + 80, height: size.height + 60))
+        content.layoutSubtreeIfNeeded()
+        let expanded = field.convert(field.bounds, to: content)
+        XCTAssertEqual(content.bounds.maxX - expanded.maxX, size.width - initial.maxX, accuracy: 1)
+        XCTAssertEqual(content.bounds.maxY - expanded.maxY, size.height - initial.maxY, accuracy: 1)
         XCTAssertEqual(field.stringValue, "5")
         XCTAssertEqual(picker.itemArray.filter { !$0.isSeparatorItem }.map(\.tag), Array(0...7) + [10, 15, 20, -1])
 
@@ -66,5 +83,12 @@ final class CustomLimitWindowTests: XCTestCase {
         settings.show()
         XCTAssertEqual(field.stringValue, "500")
         XCTAssertEqual(picker.selectedTag(), VSCodeRecentProjectLimit.customTag)
+        _ = try replaceDraft("31")
+        navigation.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        XCTAssertEqual(defaults.vsCodeRecentProjectLimit, 31)
+        navigation.selectRowIndexes(IndexSet(integer: projects), byExtendingSelection: false)
+        content.layoutSubtreeIfNeeded()
+        let reopened = descendants(content).compactMap { $0 as? NSTextField }.first { $0.isEditable }
+        XCTAssertEqual(reopened?.stringValue, "31")
     }
 }
