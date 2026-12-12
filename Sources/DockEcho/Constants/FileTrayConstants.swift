@@ -28,3 +28,12 @@ enum FileTrayConstants {
     static let columnID = NSUserInterfaceItemIdentifier("trayFiles")
     static let exportOperation = NSDragOperation.copy
 }
+
+enum TrayCopyDefaults {
+    static let enabledKey = "fileTrayCopyEnabled"
+    static let enabled = false
+    static let foldersKey = "fileTrayCopyFolders.v1"
+    static let damaged = "无法读取常用目录，已保留原设置。"
+    static let title = "多目录复制"
+    static let visibleComponents = 3
+}

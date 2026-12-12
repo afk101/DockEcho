@@ -150,7 +150,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             detail.isHidden = false
         } else if SettingsCategory.allCases.indices.contains(categories.selectedRow),
                   SettingsCategory.allCases[categories.selectedRow].containsPrivateNames {
-            // Do not reveal a project, display or launcher merely because protection ended.
+            // Do not reveal a path, display or launcher merely because protection ended.
             select(.general)
         }
     }
@@ -276,6 +276,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         case .files:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
                 FileTraySettings()
+                TrayCopySettings(defaults: defaults)
                 FolderPreviewSettingsPage(preferences: settings.folders)
             }
         case .mouse:
@@ -362,7 +363,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 }
 
 private extension SettingsCategory {
-    var containsPrivateNames: Bool { self == .projects || self == .tools || self == .displays }
+    var containsPrivateNames: Bool { self == .projects || self == .tools || self == .displays || self == .files }
 }
 
 /// Keep the editable AppKit field and its commit-on-focus-loss behavior across page changes.
