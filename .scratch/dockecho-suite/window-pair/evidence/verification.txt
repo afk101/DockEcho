@@ -1,0 +1,136 @@
+第 9 项 / 原派单 7657607076 / 2026-12-13 北京时间 / macOS 26.5 arm64 / Swift 6.3
+基线 108fe173d0f94bc1d88db56f2de8d6f664b6fa3c
+7639bed 按本屏可用区和副本边缘计算两窗位置，确保中间帧留在原屏
+6817401 锁定原进程与两扇 AX 窗，逐步复核、回读并只恢复可确认的改动
+6153c25 在窗口预览设置里单独控制双窗并排和所选窗口的方向
+2282c4f 复用非激活面板区分并排拒绝、已回退和恢复不完整
+8b3d538 从预览菜单锁定原焦点，复核应用与屏幕隐私后串行并排
+bf1e2e5 为 AppKit 实窗的高度上限预留一点，继续严格比对每次读回
+2ddaaa6 用隔离的三扇同名 AppKit 窗验证原生预览菜单、方向切换和两类回退
+
+设置接线、修正可用高度前：以下是两个失败的预期（原始日志节选）。
+-[DockEchoTests.PreviewSettingsTests testNativeControlsChangeTheControllerAndPersistWithoutInstallingAnApp] : XCTAssertEqual failed: ("6") is not equal to ("7")
+-[DockEchoTests.PreviewSettingsTests testNativeControlsChangeTheControllerAndPersistWithoutInstallingAnApp] : XCTAssertEqual failed: ("4") is not equal to ("5")
+-[DockEchoTests.WindowPairAreaTests testAppKitHeightCeilingAppliesEquallyToBothSides] : XCTAssertEqual failed: ("(0.0, 30.0, 960.0, 976.0)") is not equal to ("(0.0, 30.0, 960.0, 975.0)")
+-[DockEchoTests.WindowPairAreaTests testAppKitHeightCeilingAppliesEquallyToBothSides] : XCTAssertEqual failed: ("(960.0, 30.0, 960.0, 976.0)") is not equal to ("(960.0, 30.0, 960.0, 975.0)")
+首次接收器读回：
+AX: [(960.0, 30.0, 960.0, 975.0), (810.0, 433.0, 480.0, 392.0), (405.0, 378.0, 480.0, 392.0)]
+Failure(reason: "AX readback for selected, current, peer")
+诊断：两窗分别请求 974、975、976、977、978 点，AX 均确认；各窗实际为 974、975、975、975、975。保留严格帧验证，统一预算系统可用高度减 1 点。
+调试：命令环境为 zsh，首次直接 source 的 BASH_SOURCE 未定义，改用 bash 脚本。几何测试将推断有歧义的 -.infinity 显式写为 -CGFloat.infinity。接收器复验按数字比对原生坐标，避免 -0 与 0 的文本差异。
+
+完成检查：
+debug: Executed 156 tests, with 0 failures (0 unexpected) in 23.352 (23.370) seconds
+release: Executed 156 tests, with 0 failures (0 unexpected) in 22.986 (23.002) seconds
+两种配置逐项相同，含以下 20 项双窗专项及 1 项错误面板新增用例：
+MoveUndoCommandsTests testPairErrorsUseNoUndoActionAndLeaveTheExistingOfferUnobscured
+WindowPairAreaTests testAmbiguousInvalidOrEmptyReservationIsRejected
+WindowPairAreaTests testAppKitHeightCeilingAppliesEquallyToBothSides
+WindowPairAreaTests testIntermediateFramesStayOnScreenForBothPlacementAndRecovery
+WindowPairAreaTests testNegativeAndOddScreenRespectsShelfOnEachEdgeWithoutDoubleSubtraction
+WindowPairControllerTests testDragChangedDisplayOrShelfStopsQueuedWrites
+WindowPairControllerTests testFastPrivacySettingsAndDesktopChangesKillRetainedAction
+WindowPairControllerTests testFocusIsCapturedBeforePanelAndNotInferredFromSelection
+WindowPairControllerTests testOptInAndPrivacyBeforeLookingUpFocusOrOpeningMenu
+WindowPairControllerTests testPairingDoesNotReplaceAnUnrelatedMoveUndoOfferOrReplay
+WindowPairTests testClampedSizeOrLateFocusChangeDoesNotForceAnotherWrite
+WindowPairTests testEachRefusalRestoresOnlyPreviouslyChangedFrames
+WindowPairTests testEitherTargetCrossingScreenOrOnNeighborIsRejected
+WindowPairTests testFocusChangeDuringLastCapabilityReadStopsFirstWrite
+WindowPairTests testInterveningEditIsNotOverwrittenAndLastReadChecksBoth
+WindowPairTests testPrivacyRevocationAfterOneWriteStopsForwardAndRecovery
+WindowPairTests testRefusalDuringRecoveryDoesNotStopIndependentRestoration
+WindowPairTests testRejectUnknownOrDifferentDesktopLevelAndOwner
+WindowPairTests testSameWindowAliasedIDUnknownIDAndMismatchedOwnerAreNeverEligible
+WindowPairTests testStaleMenuOrCapabilityLossNeverWrites
+WindowPairTests testTwoSpecificWindowsSwapSidesAndLeavePeerUnchanged
+
+Release 构建：
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (18.93s)
+.build/release/DockEcho: Mach-O 64-bit executable arm64
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+
+独立接收器：仅测试窗口为控制 AXFullScreen 使用已弃用的公开 accessibilityAttributeValue 覆写。产品构建无该警告。
+PASS: nonactivating host; AX already allowed, no prompt
+Physical screens: 1 primary: (0.0, 0.0, 1920.0, 1080.0) visible: (0.0, 30.0, 1920.0, 976.0)
+PASS: isolated receiver ready
+PASS: receiver cannot take focus
+PASS: three real AX members of this process only
+PASS: three different IDs, identical titles
+PASS: AX focus supplied by receiver = second window
+PASS: unmodified on-desktop test rejects unordered fixture
+AX: [(80.0, 518.0, 480.0, 392.0), (810.0, 433.0, 480.0, 392.0), (405.0, 378.0, 480.0, 392.0)]
+PASS: AX readback for selected, current, peer
+PASS: receiver NSWindow.frame: {{80, 170}, {480, 392}}|{{810, 255}, {480, 392}}|{{405, 310}, {480, 392}}
+PASS: opt-in; both original actions intact
+AppKit: settings-light 540 885
+PASS: same focused window disabled
+PASS: nonresizable peer disabled
+PASS: AXDialog
+PASS: receiver guard: dialog
+PASS: AXMinimized
+PASS: receiver guard: minimized
+PASS: AXFullScreen
+PASS: receiver guard: fullscreen
+PASS: original AX member absent
+PASS: receiver guard: missing
+PASS: simulated two displays: no cross-screen pairing
+PASS: focus moved after opening menu: enabled
+PASS: focus moved after opening menu: one native menu action, one dismissal
+PASS: focus drift reported
+PASS: presentation clears menu and preview
+PASS: all negative cases above made zero frame writes
+AX: [(80.0, 518.0, 480.0, 392.0), (810.0, 433.0, 480.0, 392.0), (405.0, 378.0, 480.0, 392.0)]
+PASS: AX readback for selected, current, peer
+PASS: receiver NSWindow.frame: {{80, 170}, {480, 392}}|{{810, 255}, {480, 392}}|{{405, 310}, {480, 392}}
+PASS: thumbnail default right: enabled
+PASS: thumbnail default right: one native menu action, one dismissal
+AX: [(960.0, 30.0, 960.0, 975.0), (-0.0, 30.0, 960.0, 975.0), (405.0, 378.0, 480.0, 392.0)]
+PASS: AX readback for selected, current, peer
+PASS: receiver NSWindow.frame: {{960, 75}, {960, 975}}|{{-0, 75}, {960, 975}}|{{405, 310}, {480, 392}}
+AppKit: settings-dark 380 915
+PASS: list switched left: enabled
+PASS: list switched left: one native menu action, one dismissal
+AX: [(0.0, 30.0, 960.0, 975.0), (960.0, 30.0, 960.0, 975.0), (405.0, 378.0, 480.0, 392.0)]
+PASS: AX readback for selected, current, peer
+PASS: receiver NSWindow.frame: {{0, 75}, {960, 975}}|{{960, 75}, {960, 975}}|{{405, 310}, {480, 392}}
+PASS: successful placements showed no error
+PASS: peer untouched; receiver frame setter counts 3|3|0
+PASS: receiver ignores second window write: enabled
+PASS: receiver ignores second window write: one native menu action, one dismissal
+AX: [(0.0, 30.0, 960.0, 975.0), (960.0, 30.0, 960.0, 975.0), (405.0, 378.0, 480.0, 392.0)]
+PASS: AX readback for selected, current, peer
+PASS: receiver NSWindow.frame: {{0, 75}, {960, 975}}|{{960, 75}, {960, 975}}|{{405, 310}, {480, 392}}
+PASS: failed operation reported
+AppKit: restored 188 58
+PASS: receiver also refuses rollback of first window: enabled
+PASS: receiver also refuses rollback of first window: one native menu action, one dismissal
+AX: [(960.0, 30.0, 960.0, 975.0), (960.0, 30.0, 960.0, 975.0), (405.0, 378.0, 480.0, 392.0)]
+PASS: AX readback for selected, current, peer
+PASS: receiver NSWindow.frame: {{960, 75}, {960, 975}}|{{960, 75}, {960, 975}}|{{405, 310}, {480, 392}}
+PASS: partial recovery reported
+AppKit: incomplete-dark 223 58
+PASS: accurate recovery messages
+PASS: no visible host windows or activation
+50 checks passed.
+
+SHA-256:
+6a330775f860fb247e1893e0267e4010b3f66c63b6a7e53511c3edd608a4b2ac  incomplete-dark.png
+4e46bdd9576ad0b6fa77f9481819da0efec111d6f9b2f67b717cb51283ce4bf1  restored.png
+5a84dedbd292f97ea77841c8159e9f0e5f12eeedc3c7d2fe0d353916267ed48f  settings-dark.png
+cf256268d29b0a5bcd28bc48758955246409802ec120565eeaf4fd18c13d9e65  settings-light.png

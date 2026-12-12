@@ -189,6 +189,20 @@ Limits:
 - The window ID of an Accessibility window comes from `_AXUIElementGetWindow`, a private
   function used by most window managers.
 
+## Pair two windows on the same display
+
+In **窗口预览 → 双窗并排**, turn on **启用双窗并排** (off by default). Focus your
+working window, hover the other window’s app icon on the same display, then
+right-click its preview and choose **与当前窗口并排**. The selected window takes the
+right half by default. Change **所选窗口的位置** to put it on the left instead.
+
+Both windows must be ordinary, movable, resizable windows entirely on this display
+and in the current Space. A focus change, missing window or privacy restriction can
+prevent the action. On a partial failure DockEcho tries to restore its own changes
+without overwriting later edits. **并排失败，未能完整恢复** means you should check
+both windows. Pairing does not save a layout or create a cross-display undo item.
+See [native views, readbacks and limits](.scratch/dockecho-suite/window-pair/README.md).
+
 ## Staying in sync with the main Dock
 The `com.apple.dock` preferences are watched continuously (notification + a check every second):
 any change made in System Settings > Desktop & Dock, or to the pinned apps of the real Dock,
