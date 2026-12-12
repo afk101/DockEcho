@@ -63,6 +63,21 @@ final class RunningWindowTests: XCTestCase {
         XCTAssertEqual(counts.unplaced, ["Notes", "Messages"])
     }
 
+    func testAColdOrMixedGapCannotHideAllRunningItemsOrFreezeOldCounts() {
+        let empty = Sample.read([])
+        let full = Sample.read([Sample.row(-600)])
+        var state = DockWindowSample()
+        XCTAssertFalse(state.receive(empty))
+        XCTAssertNil(state.latest)
+        XCTAssertTrue(state.receive(full))
+        XCTAssertFalse(state.receive(nil))
+        XCTAssertTrue(state.receive(empty))
+        XCTAssertNil(state.latest)
+        XCTAssertFalse(state.receive(empty))
+        XCTAssertTrue(state.receive(empty))
+        XCTAssertEqual(state.latest, empty)
+    }
+
     func testOneTransientGapKeepsLastSampleButRealMinimizationAndFailureConverge() {
         let full = Sample.read([Sample.row(-600)])
         let empty = Sample.read([Sample.row(-600, visible: false)])

@@ -69,12 +69,16 @@ struct DockWindowSample {
 
     mutating func receive(_ counts: DockWindowCounts?) -> Bool {
         guard counts != latest else { pending = nil; return false }
-        if latest != nil, counts?.all.isEmpty != false {
+        if counts?.all.isEmpty != false {
             let gap: Gap = counts == nil ? .failure : .empty
-            guard pending == gap else { pending = gap; return false }
+            guard let previous = pending else { pending = gap; return false }
+            // A failure and an empty result together cannot confirm zero. Fail open
+            // instead of keeping stale numbers forever when the two alternate.
+            latest = previous == gap ? counts : nil
+        } else {
+            latest = counts
         }
         pending = nil
-        latest = counts
         return true
     }
 }
