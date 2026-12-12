@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import XCTest
 @testable import DockEcho
 
@@ -19,11 +20,11 @@ final class ProjectMenuTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
-    private func app(_ id: String) throws -> DockItem {
+    private func app(_ id: String, name: String? = nil) throws -> DockItem {
         let url = root.appendingPathComponent(id + ".app")
         let contents = url.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        let info = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL", "CFBundleExecutable": "fixture",
+        let info = ["CFBundleName": name ?? (id == ProjectMenuPreference.cursorID ? "Cursor" : id), "CFBundleIdentifier": id, "CFBundlePackageType": "APPL", "CFBundleExecutable": "fixture",
                     "CFBundleShortVersionString": "1.121.0"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
@@ -55,7 +56,8 @@ final class ProjectMenuTests: XCTestCase {
         let icons = IconsView()
         func menu(_ item: DockItem) throws -> NSMenu {
             let menu = NSMenu()
-            icons.addRecentProjects(to: menu, for: item, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+            icons.addRecentProjects(to: menu, for: item, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)),
+                                    history: source())
             return menu
         }
         XCTAssertEqual(try menu(finder).items.compactMap(\.toolTip), [first.path, second.path])
@@ -109,5 +111,182 @@ final class ProjectMenuTests: XCTestCase {
         XCTAssertFalse(replaced.isAvailable)
         finder.unpin(replaced)
         XCTAssertTrue(finder.pinned.isEmpty)
+    }
+}
+
+extension ProjectMenuTests {
+    private func source(_ major: Int = 26) -> ProjectHistory {
+        ProjectHistory(home: root, systemMajor: major) { _, _ in
+            XCTFail("A disabled or unrelated application must not read Finder preferences")
+            return nil
+        }
+    }
+
+    private func bookmark(_ target: URL) throws -> Data {
+        try target.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    private func archive(_ file: String, _ body: Any) throws -> URL {
+        let documents = try folder("Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments")
+        let url = documents.appendingPathComponent(file)
+        try NSKeyedArchiver.archivedData(withRootObject: body, requiringSecureCoding: true).write(to: url)
+        return url
+    }
+
+    @MainActor
+    func testFinderOnlyReadsEnabledKeyAndPinsWithoutEditingHistory() throws {
+        let finder = try app("com.apple.finder")
+        let first = try folder("Left/Design Lab"), second = try folder("Right/Design Lab")
+        let other = try folder("Third")
+        let file = root.appendingPathComponent("plain.txt")
+        try Data().write(to: file)
+        let foreign = try bookmark(URL(string: "https://example.invalid/demo")!)
+        let rows: [Any] = [7, ["name": first.path], ["file-bookmark": "not data"], ["file-bookmark": foreign],
+                           ["file-bookmark": try bookmark(file)], ["file-bookmark": try bookmark(first)],
+                           ["file-bookmark": try bookmark(first)], ["file-bookmark": try bookmark(second)],
+                           ["file-bookmark": try bookmark(other)]]
+        var reads = 0
+        let history = ProjectHistory(home: root, systemMajor: 26) { key, domain in
+            XCTAssertEqual(key, "FXRecentFolders")
+            XCTAssertEqual(domain, "com.apple.finder")
+            reads += 1
+            return rows
+        }
+        let icons = IconsView()
+        func menu() throws -> NSMenu {
+            let menu = NSMenu()
+            icons.addRecentProjects(to: menu, for: finder, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)),
+                                    history: history)
+            return menu
+        }
+        defaults.set(true, forKey: ProjectMenuPreference.recentPrefix + ProjectMenuPreference.xcodeID)
+        XCTAssertTrue(try menu().items.isEmpty)
+        XCTAssertEqual(reads, 0)
+        defaults.set(true, forKey: "projectMenuRecents.com.apple.finder")
+        defaults.set(true, forKey: "projectMenuPinning")
+        defaults.vsCodeRecentProjectLimit = 2
+        let recent = try XCTUnwrap(menu().item(withTitle: "从最近使用中固定")?.submenu)
+        XCTAssertEqual(recent.items.map(\.title), ["Design Lab — Right", "Design Lab — Left"])
+        XCTAssertEqual(reads, 1)
+        recent.performActionForItem(at: 1)
+        XCTAssertEqual(try menu().items.compactMap(\.toolTip), [first.path, other.path, second.path])
+        XCTAssertEqual(reads, 2)
+        defaults.vsCodeRecentProjectLimit = 0
+        let pinned = try menu()
+        XCTAssertEqual(pinned.items.compactMap(\.toolTip), [first.path])
+        XCTAssertNil(pinned.item(withTitle: "从最近使用中固定"))
+        try XCTUnwrap(pinned.item(withTitle: "取消固定")?.submenu).performActionForItem(at: 0)
+        XCTAssertTrue(try menu().items.compactMap(\.toolTip).isEmpty)
+        XCTAssertEqual(reads, 2)
+        defaults.vsCodeRecentProjectLimit = 2
+        XCTAssertEqual(try menu().items.compactMap(\.toolTip), [second.path, first.path])
+        XCTAssertEqual(reads, 3)
+        defaults.set(false, forKey: "projectMenuRecents.com.apple.finder")
+        XCTAssertTrue(try menu().items.compactMap(\.toolTip).isEmpty)
+        XCTAssertEqual(reads, 3)
+    }
+
+    @MainActor
+    func testCursorAndXcodeReadOnlyTheirArchiveAndSkipItAtZero() throws {
+        let cursor = try app("com.todesktop.230313mzl4w4u92")
+        let xcode = try app("com.apple.dt.Xcode")
+        let dir = try folder("Local Project"), project = try folder("App.xcodeproj")
+        let workspace = root.appendingPathComponent("Saved.code-workspace")
+        try Data("{}".utf8).write(to: workspace)
+        let foreign = try bookmark(URL(string: "https://example.invalid/Remote")!)
+        let removed = try folder("Gone")
+        let removedBookmark = try bookmark(removed)
+        try FileManager.default.removeItem(at: removed)
+        let records: [Any] = [1, ["Bookmark": Data([0, 1])], ["Bookmark": foreign], ["Bookmark": removedBookmark],
+                              ["Bookmark": try bookmark(workspace)], ["Bookmark": try bookmark(dir)],
+                              ["Bookmark": try bookmark(dir)]]
+        let cursorFile = try archive("com.todesktop.230313mzl4w4u92.sfl4", ["items": records])
+        let xcodeFile = try archive("com.apple.dt.xcode.sfl4", ["items": [["Bookmark": try bookmark(project)],
+                                                                         ["Bookmark": try bookmark(dir)]]])
+        let original = try [cursorFile, xcodeFile].map { try Data(contentsOf: $0) }
+        let icons = IconsView()
+        func paths(_ item: DockItem) throws -> [String] {
+            let menu = NSMenu()
+            icons.addRecentProjects(to: menu, for: item, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)),
+                                    history: source())
+            return menu.items.compactMap(\.toolTip)
+        }
+        // A later positive read must update these timestamps, otherwise a zero-read check proves nothing.
+        var times = [timeval(tv_sec: 1_000_000, tv_usec: 0), timeval(tv_sec: time(nil), tv_usec: 0)]
+        func accessed(_ url: URL) -> Int {
+            var metadata = stat()
+            XCTAssertEqual(stat(url.path, &metadata), 0)
+            return metadata.st_atimespec.tv_sec
+        }
+        for file in [cursorFile, xcodeFile] { XCTAssertEqual(utimes(file.path, &times), 0) }
+        XCTAssertTrue(try paths(cursor).isEmpty)
+        XCTAssertTrue(try paths(xcode).isEmpty)
+        defaults.set(true, forKey: ProjectMenuPreference.pinningKey)
+        let store = try XCTUnwrap(AppProjects(app: xcode, defaults: defaults))
+        XCTAssertTrue(store.pin(project))
+        defaults.vsCodeRecentProjectLimit = 0
+        defaults.set(true, forKey: "projectMenuRecents.com.apple.dt.Xcode")
+        defaults.set(true, forKey: "projectMenuRecents.com.todesktop.230313mzl4w4u92")
+        XCTAssertEqual(try paths(xcode), [project.path])
+        XCTAssertTrue(try paths(cursor).isEmpty)
+        XCTAssertEqual(accessed(cursorFile), times[0].tv_sec)
+        XCTAssertEqual(accessed(xcodeFile), times[0].tv_sec)
+        defaults.vsCodeRecentProjectLimit = 5
+        defaults.set(false, forKey: "projectMenuRecents.com.apple.dt.Xcode")
+        XCTAssertEqual(try paths(cursor), [dir.path, workspace.path])
+        XCTAssertGreaterThan(accessed(cursorFile), times[0].tv_sec)
+        XCTAssertEqual(try paths(xcode), [project.path])
+        XCTAssertEqual(accessed(xcodeFile), times[0].tv_sec)
+        defaults.set(true, forKey: "projectMenuRecents.com.apple.dt.Xcode")
+        XCTAssertEqual(try paths(xcode), [project.path])
+        XCTAssertGreaterThan(accessed(xcodeFile), times[0].tv_sec)
+        store.unpin(try XCTUnwrap(store.pinned.first))
+        XCTAssertEqual(try paths(xcode), [project.path])
+        XCTAssertEqual(try [cursorFile, xcodeFile].map { try Data(contentsOf: $0) }, original)
+    }
+
+    func testOnlyKnownArchiveLayoutsAndNoFallbackToOlderHistory() throws {
+        let item = try app("com.apple.dt.Xcode")
+        let store = try XCTUnwrap(AppProjects(app: item, defaults: defaults))
+        defaults.set(true, forKey: "projectMenuRecents.com.apple.dt.Xcode")
+        let project = try folder("App.xcworkspace")
+        let data = try bookmark(project)
+        let list = ["items": [["Bookmark": data]]]
+        func paths(_ major: Int) -> [String] {
+            store.recent(excluding: [], history: source(major)).map(\.url.path)
+        }
+        _ = try archive("com.apple.dt.xcode.sfl2", list)
+        _ = try archive("com.apple.dt.xcode.sfl3", list)
+        XCTAssertEqual(paths(12), [project.path])
+        XCTAssertEqual(paths(14), [project.path])
+        XCTAssertTrue(paths(26).isEmpty)
+        let file = "com.apple.dt.xcode.sfl4"
+        for unknown: Any in [["entries": [["Bookmark": data]]], ["items": ["Bookmark": data]],
+                             ["items": [["URL": project.path]]], ["items": []]] as [Any] {
+            _ = try archive(file, unknown)
+            XCTAssertTrue(paths(26).isEmpty)
+        }
+        let current = try archive(file, list)
+        XCTAssertEqual(paths(26), [project.path])
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: project.path)
+        XCTAssertTrue(paths(26).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: project.path)
+        XCTAssertEqual(paths(26), [project.path])
+        XCTAssertTrue(paths(99).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: current.path)
+        XCTAssertTrue(paths(26).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: current.path)
+        try Data([0, 1, 2]).write(to: current)
+        XCTAssertTrue(paths(26).isEmpty)
+        try FileManager.default.removeItem(at: current)
+        XCTAssertTrue(paths(26).isEmpty)
+    }
+
+    func testDoesNotUseRenamedProductOrAnotherBundleForCursor() throws {
+        let renamed = try app(ProjectMenuPreference.cursorID, name: "Another Product")
+        XCTAssertNil(AppProjects(app: renamed, defaults: defaults))
+        let impostor = DockItem(id: ProjectMenuPreference.xcodeID, url: renamed.url, name: "Xcode",
+                                isRunning: false, kind: .app)
+        XCTAssertNil(AppProjects(app: impostor, defaults: defaults))
     }
 }

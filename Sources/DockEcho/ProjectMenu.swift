@@ -7,10 +7,11 @@ extension IconsView {
         let collection: AppProjects
     }
 
-    func addRecentProjects(to menu: NSMenu, for item: DockItem, defaults: UserDefaults = .standard) {
+    func addRecentProjects(to menu: NSMenu, for item: DockItem, defaults: UserDefaults = .standard,
+                           history: ProjectHistory = .current) {
         guard let collection = AppProjects(app: item, defaults: defaults) else { return }
         let pins = collection.pinned
-        let recent = collection.recent(excluding: pins)
+        let recent = collection.recent(excluding: pins, history: history)
         let all = pins + recent
 
         func row(_ project: ProjectTarget, action: Selector) -> NSMenuItem {

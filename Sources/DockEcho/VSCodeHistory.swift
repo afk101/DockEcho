@@ -36,11 +36,11 @@ struct VSCodeHistory {
         }
     }
 
-    func projects(limit: Int) -> [ProjectTarget] {
+    func projects(limit: Int, excluding pinned: Set<String> = []) -> [ProjectTarget] {
         guard limit > 0, let data = historyValue(),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let entries = root["entries"] as? [Any] else { return [] }
-        var seen = Set<String>()
+        var seen = pinned
         var selected: [ProjectTarget] = []
         for case let entry as [String: Any] in entries {
             guard let project = project(from: entry), project.isAvailable,

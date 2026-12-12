@@ -36,12 +36,21 @@ struct AppProjects {
 
     init?(app: DockItem, defaults: UserDefaults = .standard) {
         guard app.kind == .app, ProjectMenuPreference.supportedIDs.contains(app.id),
-              Bundle(url: app.url)?.bundleIdentifier == app.id else { return nil }
+              let bundle = Bundle(url: app.url), bundle.bundleIdentifier == app.id else { return nil }
+        // The same ToDesktop identifier may also be used by a renamed product.
+        if app.id == ProjectMenuPreference.cursorID,
+           bundle.infoDictionary?["CFBundleName"] as? String != ProjectMenuPreference.cursorName { return nil }
         self.app = app
         self.defaults = defaults
     }
 
-    var canPin: Bool { defaults.bool(forKey: ProjectMenuPreference.pinningKey) }
+    var canPin: Bool {
+        defaults.object(forKey: ProjectMenuPreference.pinningKey) as? Bool ?? ProjectMenuPreference.pinningDefault
+    }
+    private var showsRecent: Bool {
+        defaults.object(forKey: ProjectMenuPreference.recentPrefix + app.id) as? Bool
+            ?? ProjectMenuPreference.recentDefault(for: app.id)
+    }
     var isFinder: Bool { app.id == TrashMenuConstants.finderID }
     var isXcode: Bool { app.id == ProjectMenuPreference.xcodeID }
     private var pinsKey: String { ProjectMenuPreference.pinsPrefix + app.id }
@@ -90,15 +99,23 @@ struct AppProjects {
         return ProjectTarget(url: local, isFolder: folder)
     }
 
-    func recent(excluding pins: [ProjectTarget]) -> [ProjectTarget] {
-        guard app.id == VSCodeHistoryLayout.bundleID else { return [] }
+    func recent(excluding pins: [ProjectTarget], history: ProjectHistory = .current) -> [ProjectTarget] {
         let limit = defaults.vsCodeRecentProjectLimit
-        guard limit > 0,
-              let version = Bundle(url: app.url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              let history = VSCodeHistory(app: app.url, version: version) else { return [] }
-        let projects = history.projects(limit: limit + pins.count)
-        guard !pins.isEmpty else { return projects }
-        let paths = Set(pins.map(\.identity))
-        return Array(projects.filter { !paths.contains($0.identity) }.suffix(limit))
+        guard limit > 0, showsRecent else { return [] }
+        var seen = Set(pins.map(\.identity))
+        if app.id == VSCodeHistoryLayout.bundleID {
+            guard let version = Bundle(url: app.url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                  let code = VSCodeHistory(app: app.url, version: version, home: history.home) else { return [] }
+            return code.projects(limit: limit, excluding: seen)
+        }
+
+        var selected: [ProjectTarget] = []
+        for bookmark in history.bookmarks(for: app.id) {
+            guard let url = ProjectHistory.resolve(bookmark), let project = target(for: url),
+                  project.isAvailable, seen.insert(project.identity).inserted else { continue }
+            selected.append(project)
+            if selected.count == limit { break }
+        }
+        return selected.reversed()
     }
 }

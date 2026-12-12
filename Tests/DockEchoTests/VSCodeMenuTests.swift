@@ -87,6 +87,23 @@ final class VSCodeMenuTests: XCTestCase {
         limit(0)
         XCTAssertEqual(try titles(), base)
         XCTAssertEqual(accessed(), times[0].tv_sec)
+        func withPin(_ count: Int, enabled: Bool = true) {
+            defaults.setVolatileDomain(original.merging([
+                "projectMenuPinning": true, VSCodeRecentProjectLimit.key: count,
+                "projectMenuRecents.com.microsoft.VSCode": enabled,
+                "pinnedProjects.com.microsoft.VSCode": [root.appendingPathComponent("A/demo").path],
+            ]) { _, v in v }, forName: UserDefaults.argumentDomain)
+        }
+        withPin(0)
+        XCTAssertEqual(try titles(), ["Code", "|", "demo", "|", "固定项目…", "取消固定", "|", "Open", "Show in Finder"])
+        withPin(2, enabled: false)
+        XCTAssertEqual(try titles(), ["Code", "|", "demo", "|", "固定项目…", "取消固定", "|", "Open", "Show in Finder"])
+        XCTAssertEqual(accessed(), times[0].tv_sec)
+        withPin(2)
+        XCTAssertEqual(try titles(), ["Code", "|", "demo — A", "|", "Design Lab", "demo — B", "|",
+                                      "固定项目…", "从最近使用中固定", "取消固定", "|", "Open", "Show in Finder"])
+        XCTAssertGreaterThan(accessed(), times[0].tv_sec)
+        XCTAssertEqual(utimes(dbFile.path, &times), 0)
         limit(5)
         XCTAssertEqual(try titles(), five)
         XCTAssertGreaterThan(accessed(), times[0].tv_sec)
