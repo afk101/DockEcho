@@ -36,6 +36,12 @@ Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appea
 The update check and optional weather searches contact GitHub and Open-Meteo only on request.
 Music controls use Apple Events only when clicked and may require Automation permission.
 
+Under **通用 → 迁移通用设置**, use **导出设置…** to save a new local JSON file.
+On the other Mac, choose **导入预览…** and check only the changes you want.
+Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
+device identities, permissions or login items travel with the file.
+See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
+
 In **小工具**, enable **启用小工具** and **声音输出** (both off by default). Open **小工具…**
 from the menu bar or the Finder menu on a copy. **当前** marks the default output. Click **切换**
 next to a device, or focus its button and press Space, to change the macOS default output.

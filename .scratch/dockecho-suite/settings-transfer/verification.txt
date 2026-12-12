@@ -1,0 +1,59 @@
+7659931185 | 323526c 起，源码与测试 51fce973a96cc351faa00df7581be1b053a895e9
+各组测试互有重合，不相加。生成整轮日志的命令和落点见 README.md。
+检查和调整：
+1. macOS 临时目录为 /var 符号链接，生产读取器正确拒绝。把临时文件改放本树 .build 独立目录，不放宽路径限制。
+2. 缺少圆角值曾被当成 null，改为必须带值或明确写 null。未知、损坏、超限、重复和越界样例均拒绝。
+3. Swift 文件同名引起目标冲突，面板源改用 SettingsTransferPanel.swift；保护开关测试只允许显式的保护键变化。
+4. 显式转为 Double 格式化百分比。小窗预览/结果原高 509/554，单给列表设置最小高度无效；改为约束整块预览，均保持 420。
+5. 复核发现外部写入未知手势时被默认值掩盖；模拟拒写时实时模型显示了未保存的布局。新增两项红例后改为原值复核与写后发布。
+原始记录摘录：
+AppKit: entry-light.png 800×560
+AppKit: entry-dark.png 680×420
+AppKit: preview-light.png 800×560
+resizing: (680.0, 509.0) (680.0, 509.0) (616.0, 829.0)
+AppKit: preview-dark.png 680×509
+AppKit: results-light.png 800×560
+resizing: (680.0, 554.0) (680.0, 554.0) (583.0, 941.0)
+AppKit: results-dark.png 680×554
+-[DockEchoTests.SettingsImportTests testChangedRawValuesCannotHideBehindTheSameEffectiveDefault] : XCTAssertEqual failed: ("Optional(DockEcho.TransferResult.applied)") is not equal to ("Optional(DockEcho.TransferResult.stale)")
+-[DockEchoTests.SettingsImportTests testChangedRawValuesCannotHideBehindTheSameEffectiveDefault] : XCTAssertEqual failed: ("Optional("maximize")") is not equal to ("Optional("futureAction")")
+-[DockEchoTests.SettingsImportTests testChangedRawValuesCannotHideBehindTheSameEffectiveDefault] : XCTAssertEqual failed: ("title") is not equal to ("system")
+-[DockEchoTests.SettingsImportTests testRejectedWindowPreferenceCannotLeakIntoLiveModel] : XCTAssertEqual failed: ("list") is not equal to ("automatic")
+01-checked
+	 Executed 48 tests, with 0 failures (0 unexpected) in 9.027 (9.033) seconds
+02-shortcuts
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.171 (0.173) seconds
+03-apply
+	 Executed 15 tests, with 0 failures (0 unexpected) in 1.427 (1.430) seconds
+04-panel-guard
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.295 (2.298) seconds
+05-ui-verified
+	 Executed 18 tests, with 0 failures (0 unexpected) in 11.101 (11.104) seconds
+06-review-after
+	 Executed 48 tests, with 0 failures (0 unexpected) in 17.136 (17.142) seconds
+06-release-transfer
+	 Executed 14 tests, with 0 failures (0 unexpected) in 3.109 (3.111) seconds
+AppKit: entry-light.png 800×560
+AppKit: entry-dark.png 680×420
+AppKit: preview-light.png 800×560
+AppKit: preview-dark.png 680×420
+AppKit: results-light.png 800×560
+AppKit: results-dark.png 680×420
+AppKit: conflict-dark.png 680×420
+Test Case '-[DockEchoTests.SettingsArchiveTests testDefaultExportHasAutomaticRadiusAndNoShortcutDeletionOrOpaqueData]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.SettingsArchiveTests testIndependentWireInventoryAndPrivacyCanaries]' passed (0.005 seconds).
+Test Case '-[DockEchoTests.SettingsArchiveTests testRejectsMalformedNewAndMixedSensitiveFiles]' passed (0.007 seconds).
+Test Case '-[DockEchoTests.SettingsArchiveTests testSizeChecksBeforeAndDuringReadAndNeverOverwriteOrFollowLink]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.SettingsImportTests testChangedRawValuesCannotHideBehindTheSameEffectiveDefault]' passed (0.037 seconds).
+Test Case '-[DockEchoTests.SettingsImportTests testDuplicateRequestedKeysAndPartialRegistrationFailureAreReportedSeparately]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.SettingsImportTests testFutureLocalAppearanceFieldsAreNotDestroyed]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.SettingsImportTests testIdenticalCancelAndStaleFileConfirmationLeaveDestinationAlone]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.SettingsImportTests testRejectedWindowPreferenceCannotLeakIntoLiveModel]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.SettingsImportTests testTwoDomainsReopenAfterPartialImport]' passed (0.005 seconds).
+Test Case '-[DockEchoTests.SettingsTransferTests testNativeChoiceBoundaryCancelExportNoChangesWarningsAndLateResponses]' passed (0.176 seconds).
+Test Case '-[DockEchoTests.TransferDetailTests testGeneralPageGroupSelectionSpaceEscapeAndProtectedRetirement]' passed (2.859 seconds).
+Test Case '-[DockEchoTests.TransferShortcutTests testDisabledChoiceDoesNotRegisterAndImportWillNotStartFeatures]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.TransferShortcutTests testRegistrationFailureRevokedConfirmationAndWriteFailureKeepOldToken]' passed (0.002 seconds).
+Transfer write: 7 applied, 3 unselected, 1 conflict, 13 unchanged; refresh 1/1
+Transfer reopen: appearance, gestures, windows, files, shortcuts and private sentinels matched
+AppKit keyboard: group 3 → Space 2, Esc zero writes, protected callbacks retired
