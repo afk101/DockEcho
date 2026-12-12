@@ -13,7 +13,7 @@ private final class PreviewDocument: NSView {
     override var isFlipped: Bool { true }
 }
 
-final class PreviewContentView: NSVisualEffectView {
+final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     private typealias C = PreviewPanelConstants
     private let header = NSTextField(labelWithString: "")
     private let counter = NSTextField(labelWithString: "")
@@ -25,7 +25,9 @@ final class PreviewContentView: NSVisualEffectView {
     private(set) var isList = false
 
     var onSelect: ((WindowInfo, Bool) -> Void)?
-    var onClose: ((WindowInfo) -> Void)?
+    var onCommand: ((WindowInfo, PreviewCommand) -> Void)?
+    private weak var activeMenu: NSMenu?
+    var isTrackingMenu: Bool { activeMenu != nil }
     var isEmpty: Bool { groups.isEmpty }
 
     override init(frame frameRect: NSRect) {
@@ -60,7 +62,12 @@ final class PreviewContentView: NSVisualEffectView {
         }
     }
 
+    func menuWillOpen(_ menu: NSMenu) { activeMenu = menu }
+    func menuDidClose(_ menu: NSMenu) { activeMenu = nil }
+
     func clear() {
+        activeMenu?.cancelTrackingWithoutAnimation()
+        activeMenu = nil
         header.stringValue = ""
         header.toolTip = nil
         counter.stringValue = ""
@@ -83,7 +90,8 @@ final class PreviewContentView: NSVisualEffectView {
             group.windows.map { info in
                 let tile = PreviewTileView(info: info, display: group.label, placeholder: placeholder, isList: isList)
                 tile.onSelect = { [weak self] option in self?.onSelect?(info, option) }
-                tile.onClose = { [weak self] in self?.onClose?(info) }
+                tile.menuDelegate = self
+                tile.onCommand = { [weak self] command in self?.onCommand?(info, command) }
                 document.addSubview(tile)
                 return tile
             }
@@ -133,7 +141,7 @@ final class PreviewContentView: NSVisualEffectView {
         for y in layout.separators {
             let line = NSBox()
             line.boxType = .custom
-            line.borderType = .noBorder
+            line.borderWidth = 0
             line.fillColor = .separatorColor
             line.frame = NSRect(x: 0, y: y, width: layout.documentSize.width, height: 1)
             document.addSubview(line)

@@ -5,13 +5,15 @@ final class PreviewTileView: NSView {
     private typealias C = PreviewPanelConstants
     let info: WindowInfo
     var onSelect: ((Bool) -> Void)?
-    var onClose: (() -> Void)?
+    var onCommand: ((PreviewCommand) -> Void)?
+    weak var menuDelegate: NSMenuDelegate?
 
     private let isList: Bool
     private let thumb = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let caption = NSTextField(labelWithString: "")
     private let closeButton = FirstMouseButton()
+    private let menuButton = FirstMouseButton()
     private var hasThumbnail = false
     private var hovering = false { didSet { updateHover() } }
 
@@ -45,15 +47,22 @@ final class PreviewTileView: NSView {
         setAccessibilityRole(.button)
         setAccessibilityElement(true)
 
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "关闭窗口")
-        closeButton.isBordered = false
-        closeButton.imagePosition = .imageOnly
-        closeButton.contentTintColor = .labelColor
-        closeButton.toolTip = "关闭窗口"
-        closeButton.target = self
-        closeButton.action = #selector(closeClicked)
-        addSubview(closeButton)
+        configure(closeButton, symbol: "xmark.circle.fill", label: "关闭窗口", action: #selector(closeClicked))
+        configure(menuButton, symbol: "ellipsis.circle", label: "窗口操作", action: #selector(showMenu))
         updateHover()
+    }
+
+    private func configure(_ button: NSButton, symbol: String, label: String, action: Selector) {
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.contentTintColor = .labelColor
+        button.toolTip = label
+        button.target = self
+        button.action = action
+        button.wantsLayer = true
+        button.layer?.cornerRadius = C.buttonSide / 2
+        addSubview(button)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -70,7 +79,7 @@ final class PreviewTileView: NSView {
         let inset = C.tileInset
         let x = isList ? 2 * inset + C.iconSide : inset
         let y = isList ? (bounds.height - C.titleHeight - C.captionHeight) / 2 : inset
-        let textWidth = bounds.width - x - inset
+        let textWidth = bounds.width - x - inset - (isList ? C.buttonSide : 0)
         title.frame = NSRect(x: x, y: y + C.captionHeight, width: textWidth, height: C.titleHeight)
         caption.frame = NSRect(x: x, y: y, width: textWidth, height: C.captionHeight)
         let area = NSRect(x: inset, y: C.tileFooter, width: bounds.width - 2 * inset,
@@ -83,9 +92,10 @@ final class PreviewTileView: NSView {
             let side = min(C.fallbackSide, area.height)
             thumb.frame = NSRect(x: area.midX - side / 2, y: area.midY - side / 2, width: side, height: side)
         }
-        closeButton.frame = NSRect(x: isList ? thumb.frame.midX - C.buttonSide / 2 : 0,
-                                   y: isList ? bounds.midY - C.buttonSide / 2 : bounds.height - C.buttonSide,
-                                   width: C.buttonSide, height: C.buttonSide)
+        menuButton.frame = NSRect(x: bounds.maxX - C.buttonSide,
+                                  y: isList ? bounds.midY - C.buttonSide / 2 : bounds.height - C.buttonSide,
+                                  width: C.buttonSide, height: C.buttonSide)
+        closeButton.frame = NSRect(x: 0, y: bounds.height - C.buttonSide, width: C.buttonSide, height: C.buttonSide)
     }
 
     override func updateTrackingAreas() {
@@ -117,15 +127,24 @@ final class PreviewTileView: NSView {
         return true
     }
 
-    @objc private func closeClicked() { onClose?() }
+    override func menu(for event: NSEvent) -> NSMenu? { windowMenu() }
+
+    @objc private func showMenu() {
+        windowMenu().popUp(positioning: nil, at: NSPoint(x: menuButton.frame.minX, y: menuButton.frame.minY), in: self)
+    }
+
+    @objc private func closeClicked() { onCommand?(.close) }
 
     private func updateHover(pressed: Bool = false) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let color = NSColor.controlAccentColor.withAlphaComponent(pressed ? 0.24 : 0.13)
             layer?.backgroundColor = hovering || pressed ? color.cgColor : nil
+            for button in [closeButton, menuButton] {
+                button.layer?.backgroundColor = isList ? nil : NSColor.controlBackgroundColor.cgColor
+            }
         }
-        closeButton.isHidden = !hovering
-        thumb.isHidden = isList && hovering
+        closeButton.isHidden = !hovering || isList
+        menuButton.isHidden = !hovering && !isList
     }
 }
 

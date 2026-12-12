@@ -54,7 +54,7 @@ final class PreviewController {
             if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
         }
         panel.content.onSelect = { [weak self] info, option in self?.select(info, option: option) }
-        panel.content.onClose = { [weak self] info in self?.close(info) }
+        panel.content.onCommand = { [weak self] info, command in self?.perform(command, for: info) }
         // A click anywhere else (on the real Dock too) dismisses the previews. Clicks in
         // DockEcho's own windows are not seen here; the copies report them separately.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -76,7 +76,7 @@ final class PreviewController {
     func hover(_ hover: DockHover) {
         pendingShow?.cancel()
         pendingShow = nil
-        guard isEnabled else { return }
+        guard isEnabled, !panel.content.isTrackingMenu else { return }
         let newTarget: HoverTarget
         switch hover {
         case .away:
@@ -174,6 +174,8 @@ final class PreviewController {
     /// Keeps the panel while the pointer is on it, on the icon, or between the two.
     private func track() {
         guard panel.isVisible, let t = target else { hideNow(); return }
+        // The menu can extend beyond the panel's original tracking region.
+        if panel.content.isTrackingMenu { outsideSince = nil; switchCandidate = nil; return }
         let point = mouseLocation()
         if acceptSwitch(at: point, from: t) { return }
         let zone = panel.frame.union(t.anchor).insetBy(dx: -6, dy: -6)
@@ -235,6 +237,26 @@ final class PreviewController {
         guard let screen = target?.screen else { return }
         hideNow()
         WindowActions.focus(info, onto: preferences.useOriginalDisplay(option: option) ? nil : screen)
+    }
+
+    private func perform(_ command: PreviewCommand, for info: WindowInfo) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let screen = target?.screen else { return }
+        switch command {
+        case .close: close(info); return
+        case .minimize: WindowActions.minimize(info)
+        case .restore: WindowActions.focus(info)
+        case .arrange(let layout): WindowActions.arrange(info, to: layout, on: screen)
+        case .move(let id):
+            guard let destination = ScreenGeometry.screen(withID: id) else { return }
+            WindowActions.focus(info, onto: destination)
+        case .minimizeAll:
+            guard let app = NSRunningApplication(processIdentifier: info.pid) else { return }
+            let windows = WindowList.windows(of: app)
+            guard windows.contains(where: { $0.isSame(as: info) }) else { return }
+            WindowActions.minimizeAll(windows)
+        }
+        hideNow()
     }
 
     private func close(_ info: WindowInfo) {
