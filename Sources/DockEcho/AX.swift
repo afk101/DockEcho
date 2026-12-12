@@ -40,17 +40,22 @@ enum AX {
         return AXValueGetValue(v as! AXValue, .cgSize, &s) ? s : nil
     }
 
-    static func set(_ el: AXUIElement, position: CGPoint) {
-        var p = position
-        if let v = AXValueCreate(.cgPoint, &p) {
-            AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, v)
-        }
+    static func isSettable(_ e: AXUIElement, _ attr: String) -> Bool {
+        var settable: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(e, attr as CFString, &settable) == .success && settable.boolValue
     }
 
-    static func set(_ el: AXUIElement, size: CGSize) {
+    @discardableResult
+    static func set(_ el: AXUIElement, position: CGPoint) -> Bool {
+        var p = position
+        guard let v = AXValueCreate(.cgPoint, &p) else { return false }
+        return AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, v) == .success
+    }
+
+    @discardableResult
+    static func set(_ el: AXUIElement, size: CGSize) -> Bool {
         var s = size
-        if let v = AXValueCreate(.cgSize, &s) {
-            AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, v)
-        }
+        guard let v = AXValueCreate(.cgSize, &s) else { return false }
+        return AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, v) == .success
     }
 }

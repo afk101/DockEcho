@@ -140,13 +140,13 @@ enum WindowMover {
             return .placed
         }
 
-        guard isSettable(main, kAXPositionAttribute) else { return .unmovable }
+        guard AX.isSettable(main, kAXPositionAttribute) else { return .unmovable }
         guard let start = frame(of: main) else { return .failed }
 
         // Shrink to the visible area if needed, then use the size the app actually accepted
         // (minimum sizes, fixed-size windows).
         if start.width > visible.width || start.height > visible.height,
-           isSettable(main, kAXSizeAttribute) {
+           AX.isSettable(main, kAXSizeAttribute) {
             set(main, kAXSizeAttribute,
                 CGSize(width: min(start.width, visible.width), height: min(start.height, visible.height)))
         }
@@ -193,11 +193,6 @@ enum WindowMover {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(e, attr as CFString, &value) == .success else { return false }
         return (value as? Bool) ?? false
-    }
-
-    private static func isSettable(_ e: AXUIElement, _ attr: String) -> Bool {
-        var settable: DarwinBoolean = false
-        return AXUIElementIsAttributeSettable(e, attr as CFString, &settable) == .success && settable.boolValue
     }
 
     private static func frame(of w: AXUIElement) -> CGRect? {

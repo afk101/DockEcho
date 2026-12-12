@@ -1,0 +1,54 @@
+import AppKit
+import XCTest
+@testable import DockEcho
+
+final class PreviewPreferencesTests: XCTestCase {
+    @MainActor func testMenuAndSettingsShareOldKeyAndReloadChoices() throws {
+        _ = NSApplication.shared
+        let name = "DockEcho.PreviewTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let controller = PreviewController(defaults: defaults)
+        let preferences = controller.preferences
+        XCTAssertTrue(controller.isEnabled)
+        XCTAssertFalse(preferences.shouldShow(windowCount: 0))
+        XCTAssertTrue(preferences.shouldShow(windowCount: 1))
+        XCTAssertEqual(preferences.delay, 0.3)
+        XCTAssertEqual(preferences.mode, .automatic)
+        XCTAssertEqual(preferences.size.rawValue, 220)
+        XCTAssertEqual(preferences.sort, .system)
+        XCTAssertFalse(preferences.magnify)
+        XCTAssertFalse(preferences.useOriginalDisplay(option: false))
+        XCTAssertTrue(preferences.useOriginalDisplay(option: true))
+
+        preferences.delay = 0
+        preferences.mode = .list
+        preferences.size = .large
+        preferences.sort = .title
+        preferences.skipSingle = true
+        preferences.magnify = true
+        preferences.originalFirst = true
+        let reopened = PreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+        XCTAssertEqual(reopened.delay, 0)
+        XCTAssertEqual(reopened.mode, .list)
+        XCTAssertEqual(reopened.size, .large)
+        XCTAssertEqual(reopened.sort, .title)
+        XCTAssertTrue(reopened.magnify)
+        XCTAssertTrue(reopened.useOriginalDisplay(option: false))
+        XCTAssertFalse(reopened.useOriginalDisplay(option: true))
+        XCTAssertFalse(reopened.shouldShow(windowCount: 1))
+        XCTAssertTrue(reopened.shouldShow(windowCount: 2))
+
+        preferences.enabled = false
+        XCTAssertFalse(controller.isEnabled)
+        XCTAssertEqual(defaults.object(forKey: "showWindowPreviews") as? Bool, false)
+        XCTAssertFalse(PreviewPreferences(defaults: defaults).shouldShow(windowCount: 2))
+        defaults.set(-2, forKey: PreviewDefaults.delay)
+        defaults.set("unknown", forKey: PreviewDefaults.mode)
+        defaults.set(99999, forKey: PreviewDefaults.size)
+        let repaired = PreviewPreferences(defaults: defaults)
+        XCTAssertEqual(repaired.delay, 0.3)
+        XCTAssertEqual(repaired.mode, .automatic)
+        XCTAssertEqual(repaired.size, .medium)
+    }
+}

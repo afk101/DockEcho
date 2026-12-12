@@ -10,19 +10,21 @@ enum Thumbnailer {
     /// Captures each window and reports the images on the main thread.
     /// `maxPoints` bounds the larger side; images are made at up to 2x for sharpness.
     static func capture(_ ids: [CGWindowID], maxPoints: CGFloat,
-                        onImage: @escaping (CGWindowID, CGImage) -> Void) {
+                        onImage: @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>? {
         let ids = ids.filter { $0 != 0 }
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else { return nil }
 
         if #available(macOS 14.0, *) {
             if !Permissions.screenRecording {
-                guard !triedWithoutPermission else { return }
+                guard !triedWithoutPermission else { return nil }
                 triedWithoutPermission = true
             }
-            Task {
-                guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            return Task {
+                guard !Task.isCancelled,
+                      let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
                 else { return }
                 for id in ids {
+                    guard !Task.isCancelled else { return }
                     guard let window = content.windows.first(where: { $0.windowID == id }) else { continue }
                     let size = window.frame.size
                     let scale = min(2, 2 * maxPoints / max(size.width, size.height, 1))
@@ -35,17 +37,19 @@ enum Thumbnailer {
                                                                                   configuration: config)
                     else { continue }
                     await MainActor.run {
+                        guard !Task.isCancelled else { return }
                         Permissions.screenCaptureWorked = true
                         onImage(id, image)
                     }
                 }
             }
         } else {
-            guard Permissions.screenRecording else { return }
-            DispatchQueue.global(qos: .userInitiated).async {
+            guard Permissions.screenRecording else { return nil }
+            return Task.detached(priority: .userInitiated) {
                 for id in ids {
+                    guard !Task.isCancelled else { return }
                     guard let image = legacyCapture(id) else { continue }
-                    DispatchQueue.main.async { onImage(id, image) }
+                    await MainActor.run { if !Task.isCancelled { onImage(id, image) } }
                 }
             }
         }

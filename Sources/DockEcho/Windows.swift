@@ -34,8 +34,9 @@ extension AX {
         return CGRect(origin: p, size: s)
     }
 
-    static func setBool(_ el: AXUIElement, _ attr: String, _ value: Bool) {
-        AXUIElementSetAttributeValue(el, attr as CFString, NSNumber(value: value))
+    @discardableResult
+    static func setBool(_ el: AXUIElement, _ attr: String, _ value: Bool) -> Bool {
+        AXUIElementSetAttributeValue(el, attr as CFString, NSNumber(value: value)) == .success
     }
 
     @discardableResult
@@ -57,6 +58,13 @@ struct WindowInfo {
     let pid: pid_t
     let title: String
     let isMinimized: Bool
+
+    var screen: NSScreen? {
+        guard let frame = AX.frame(element) else { return nil }
+        return ScreenGeometry.screen(for: ScreenGeometry.cocoa(fromQuartz: frame))
+    }
+
+    var isFullScreen: Bool { AX.bool(element, "AXFullScreen") == true }
 
     func isSame(as other: WindowInfo) -> Bool { CFEqual(element, other.element) }
 }
@@ -120,7 +128,35 @@ enum WindowList {
     }
 }
 
+enum WindowLayout {
+    case left, right, maximize
+
+    /// Split at a whole point so an odd width has no gaps or overlap.
+    func frame(in visible: NSRect) -> NSRect {
+        let halves = visible.divided(atDistance: floor(visible.width / 2), from: .minXEdge)
+        switch self {
+        case .left: return halves.slice
+        case .right: return halves.remainder
+        case .maximize: return visible
+        }
+    }
+
+    /// Transfer the relative center between visible frames, then clamp to the destination.
+    static func movedFrame(_ current: NSRect, from: NSRect, to: NSRect) -> NSRect {
+        let w = min(current.width, to.width)
+        let h = min(current.height, to.height)
+        let rx = from.width > 0 ? (current.midX - from.minX) / from.width : 0.5
+        let ry = from.height > 0 ? (current.midY - from.minY) / from.height : 0.5
+        let x = min(max(to.minX + rx * to.width - w / 2, to.minX), to.maxX - w)
+        let y = min(max(to.minY + ry * to.height - h / 2, to.minY), to.maxY - h)
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
+}
+
 enum WindowActions {
+    // Only the latest selection may repeat its raise, even within the same app.
+    private static var focusGeneration: UInt = 0
+
     /// Presses the window's close button. Returns false if it has none.
     @discardableResult
     static func close(_ window: WindowInfo) -> Bool {
@@ -128,21 +164,59 @@ enum WindowActions {
         return AX.perform(button, kAXPressAction)
     }
 
+    @discardableResult
+    static func minimize(_ window: WindowInfo) -> Bool {
+        guard !window.isFullScreen, AX.bool(window.element, kAXMinimizedAttribute) == false else { return false }
+        return AX.setBool(window.element, kAXMinimizedAttribute, true)
+    }
+
+    /// Returns the number of newly minimized windows.
+    @discardableResult
+    static func minimizeAll(_ windows: [WindowInfo]) -> Int {
+        windows.filter(minimize).count
+    }
+
+    @discardableResult
+    static func restore(_ window: WindowInfo) -> Bool {
+        guard AX.bool(window.element, kAXMinimizedAttribute) == true else { return false }
+        return AX.setBool(window.element, kAXMinimizedAttribute, false)
+    }
+
     /// Brings the window to the front on `screen`: un-minimizes it, moves it there if it is on
     /// another display, activates its app and raises it above the app's other windows.
-    static func focus(_ window: WindowInfo, onto screen: NSScreen) {
-        let app = NSRunningApplication(processIdentifier: window.pid)
-        if app?.isHidden == true { app?.unhide() }
-        if AX.bool(window.element, kAXMinimizedAttribute) == true {
-            AX.setBool(window.element, kAXMinimizedAttribute, false)
-        }
-        if AX.bool(window.element, "AXFullScreen") != true {
+    /// Omit the destination to activate the window on its original display.
+    static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
+              let app = NSRunningApplication(processIdentifier: window.pid) else { return }
+        focusGeneration &+= 1
+        let generation = focusGeneration
+        if app.isHidden { app.unhide() }
+        restore(window)
+        if let screen, !window.isFullScreen {
             move(window.element, onto: screen)
         }
         AX.setBool(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute, true)
         raise(window.element)
         // Some apps reorder their windows while they activate: raise once more when that has settled.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { raise(window.element) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard generation == focusGeneration, app.isActive,
+                  AX.bool(window.element, kAXMinimizedAttribute) == false else { return }
+            raise(window.element)
+        }
+    }
+
+    /// Place a resizable window in the target's usable area, without entering full screen.
+    @discardableResult
+    static func arrange(_ window: WindowInfo, to layout: WindowLayout, on screen: NSScreen) -> Bool {
+        let el = window.element
+        guard !window.isFullScreen, AX.isSettable(el, kAXPositionAttribute),
+              AX.isSettable(el, kAXSizeAttribute),
+              let display = ScreenGeometry.screen(withID: ScreenGeometry.displayID(screen)) else { return false }
+        restore(window)
+        guard apply(layout.frame(in: display.visibleFrame), to: el) else { return false }
+        focus(window)
+        return true
     }
 
     private static func raise(_ el: AXUIElement) {
@@ -153,22 +227,22 @@ enum WindowActions {
 
     /// Moves a window to `screen`, keeping its size (shrunk if needed) and its relative place.
     private static func move(_ el: AXUIElement, onto screen: NSScreen) {
-        guard let q = AX.frame(el) else { return }
+        let id = ScreenGeometry.displayID(screen)
+        guard let display = ScreenGeometry.screen(withID: id), let q = AX.frame(el) else { return }
         let current = ScreenGeometry.cocoa(fromQuartz: q)
         let source = ScreenGeometry.screen(for: current)
-        if let source, ScreenGeometry.displayID(source) == ScreenGeometry.displayID(screen) { return }
+        if let source, ScreenGeometry.displayID(source) == id { return }
+        guard AX.isSettable(el, kAXPositionAttribute) else { return }
 
-        let from = source?.visibleFrame ?? screen.visibleFrame
-        let to = screen.visibleFrame
-        let w = min(current.width, to.width)
-        let h = min(current.height, to.height)
-        let rx = from.width > 0 ? (current.midX - from.minX) / from.width : 0.5
-        let ry = from.height > 0 ? (current.midY - from.minY) / from.height : 0.5
-        let x = min(max(to.minX + rx * to.width - w / 2, to.minX), to.maxX - w)
-        let y = min(max(to.minY + ry * to.height - h / 2, to.minY), to.maxY - h)
-        let target = ScreenGeometry.quartz(fromCocoa: NSRect(x: x, y: y, width: w, height: h))
-        AX.set(el, position: target.origin)
-        AX.set(el, size: target.size)
-        AX.set(el, position: target.origin)   // the size may have been clamped on the old display
+        let to = display.visibleFrame
+        apply(WindowLayout.movedFrame(current, from: source?.visibleFrame ?? to, to: to), to: el)
+    }
+
+    @discardableResult
+    private static func apply(_ frame: NSRect, to el: AXUIElement) -> Bool {
+        let target = ScreenGeometry.quartz(fromCocoa: frame)
+        guard AX.set(el, position: target.origin) else { return false }
+        let resized = AX.set(el, size: target.size)
+        return AX.set(el, position: target.origin) && resized   // the size may have been clamped on the old display
     }
 }
