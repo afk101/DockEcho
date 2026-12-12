@@ -63,7 +63,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         pane.blendingMode = .behindWindow
 
         let logo = NSImageView(image: Logo.image(size: SettingsWindowLayout.logoSize))
-        let brand = NSTextField(labelWithString: "DockEcho")
+        let brand = NSTextField(labelWithString: SettingsWindowText.title)
         brand.font = SettingsWindowFont.title
         let heading = NSStackView(views: [logo, brand])
         heading.spacing = SettingsWindowLayout.iconGap
@@ -76,7 +76,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         table.rowHeight = SettingsWindowLayout.categoryHeight
         table.backgroundColor = .clear
         table.allowsEmptySelection = false
-        table.setAccessibilityLabel("设置分类")
+        table.setAccessibilityLabel(SettingsWindowText.navigation)
         table.addTableColumn(NSTableColumn(identifier: .init("category")))
         table.dataSource = self
         table.delegate = self
@@ -108,25 +108,23 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let category = SettingsCategory.allCases[row]
         let cell = NSTableCellView()
-        let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: category.icon.symbol, accessibilityDescription: nil)
-        icon.symbolConfiguration = .init(pointSize: SettingsWindowLayout.symbolSize, weight: .medium)
-        icon.contentTintColor = .white
-        icon.wantsLayer = true
-        icon.layer?.backgroundColor = category.icon.tint.cgColor
-        icon.layer?.cornerRadius = SettingsWindowLayout.iconRadius
-        icon.layer?.cornerCurve = .continuous
+        let icon = NSHostingView(rootView:
+            Image(systemName: category.icon.symbol)
+                .font(.system(size: SettingsWindowLayout.symbolSize, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: SettingsWindowLayout.iconSize, height: SettingsWindowLayout.iconSize)
+                .background(Color(nsColor: category.icon.tint),
+                            in: RoundedRectangle(cornerRadius: SettingsWindowLayout.iconRadius, style: .continuous))
+                .accessibilityHidden(true)
+        )
         let title = NSTextField(labelWithString: category.rawValue)
         title.font = SettingsWindowFont.supporting
         let row = NSStackView(views: [icon, title])
         row.spacing = SettingsWindowLayout.iconGap
         row.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(row)
-        cell.imageView = icon
         cell.textField = title
         NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.iconSize),
-            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
             row.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
             row.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
             row.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
@@ -155,6 +153,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                         .padding(.bottom, SettingsWindowLayout.margin)
                 }
             }
+            .background(Color(nsColor: .windowBackgroundColor)
+                .overlay(Color(nsColor: .separatorColor).opacity(SettingsWindowLayout.paneTintOpacity)))
             .ignoresSafeArea(.container, edges: .top)
             .defaultAppStorage(defaults)
         )
@@ -175,15 +175,21 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         case .general:
             GeneralSettingsPage()
         case .projects:
-            SettingsGroup("Visual Studio Code") {
-                SettingsRow(SettingsWindowText.field, detail: SettingsWindowText.hint) {
-                    ProjectControl(view: limit).frame(width: SettingsWindowLayout.minimumPickerWidth)
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
+                SettingsGroup(SettingsWindowText.projectsGroup) {
+                    SettingsRow(SettingsWindowText.field, detail: SettingsWindowText.hint) {
+                        ProjectControl(view: limit).frame(width: SettingsWindowLayout.minimumPickerWidth)
+                    }
+                    Divider()
+                    SettingsRow(SettingsWindowText.custom) {
+                        ProjectControl(view: custom).frame(width: SettingsWindowLayout.minimumPickerWidth)
+                    }
+                    ProjectControl(view: feedback).padding(.bottom, SettingsWindowLayout.rowSpacing)
                 }
-                Divider()
-                SettingsRow(SettingsWindowText.custom) {
-                    ProjectControl(view: custom).frame(width: SettingsWindowLayout.minimumPickerWidth)
-                }
-                ProjectControl(view: feedback).padding(.bottom, SettingsWindowLayout.rowSpacing)
+                Text(SettingsWindowText.projectsHelp)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

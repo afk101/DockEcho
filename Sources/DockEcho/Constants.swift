@@ -82,8 +82,11 @@ enum SettingsCategory: String, CaseIterable {
 
 enum SettingsWindowText {
     static let title = "DockEcho 设置"
+    static let navigation = "设置分类"
+    static let projectsGroup = "VS Code 右键菜单"
+    static let projectsHelp = "右键点按 DockEcho 中的正式版 VS Code 图标，即可查看最近打开的本地文件夹和工作区。最新的项目排在列表底部。"
     static let field = "最多显示的项目数"
-    static let hint = "选择 0 项即可关闭项目列表。"
+    static let hint = "设为 0 可隐藏列表并停止读取历史记录。"
     static let custom = "自定义数量"
     static let range = "\(VSCodeRecentProjectLimit.allowed.lowerBound)–\(VSCodeRecentProjectLimit.allowed.upperBound)"
     static let customHelp = "输入 \(range) 的整数，按回车或移开焦点后自动保存。"
@@ -98,15 +101,16 @@ enum SettingsWindowFont {
 }
 
 enum SettingsWindowLayout {
+    static let paneTintOpacity = 0.32
     static let groupRadius: CGFloat = 12
     static let rowSpacing: CGFloat = 11
-    static let size = NSSize(width: 820, height: 588)
+    static let size = NSSize(width: 760, height: 480)
     static let minimumSize = NSSize(width: 680, height: 420)
     static let sidebarWidth: CGFloat = 192
     static let dividerWidth: CGFloat = 1
     static let sidebarTopInset: CGFloat = 44
     static let logoSize: CGFloat = 34
-    static let pageTopInset: CGFloat = 40
+    static let pageTopInset: CGFloat = 48
     static let categoryHeight: CGFloat = 34
     static let iconSize: CGFloat = 22
     static let iconRadius: CGFloat = 6
