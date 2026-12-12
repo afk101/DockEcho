@@ -36,6 +36,12 @@ Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appea
 The update check and optional weather searches contact GitHub and Open-Meteo only on request.
 Music controls use Apple Events only when clicked and may require Automation permission.
 
+Enable **系统与快捷键 → 窗口搜索** to search open windows in the current Space. Use **搜索窗口…**
+in the menu or record a shortcut. Type an app name or window title, use the arrow keys and
+press Return to restore and focus the selected window on its original display. Escape cancels.
+Search uses Accessibility, respects preview privacy rules and saves no title history.
+See [local verification and screenshots](.scratch/dockecho-suite/window-search/README.md).
+
 **最近项目** sets a per-app limit. Stable Visual Studio Code is enabled by default;
 Cursor, Xcode, Finder and pinned items are opt-in. Choose a preset (0–7, 10, 15, or 20), or type a whole number from 0 to
 500. The default is 5; 0 hides the list and skips reading history. Presets save immediately.

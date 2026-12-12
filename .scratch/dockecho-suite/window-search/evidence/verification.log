@@ -1,0 +1,65 @@
+2026-12-12 · Asia/Shanghai (UTC+8) · Mac arm64 · macOS 26.5 · Swift 6.3
+checkout: local/dcb9-suite-7648628352 · base 2357d31225a974154f0df3a50c70b053a8915dca
+product: 3ec081f1a046dbea2dd36048ba10a414a5d1d05d · receiver: ff84fa7f8447d8a770564f41501bfa4dd197a0df
+# Targeted regression
+swift test -j 4 --filter 'WindowSearch|WindowActionTests|PreviewGroupTests|PreviewPrivacy|AppCommandsTests|SettingsSuiteTests|SettingsNavigationTests|DockEchoShortcutsTests|ShortcutRecorderTests|ShortcutKeyTests|PreviewWorkTests|PreviewSwitchTests'
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testCancelledDuringGeometryWillNotReadTitleOrAnotherWindow]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testPrivacyFiltersBeforeEnumerationAndBeforeTitles]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testTitleDoesNotEscapeAfterWindowCrossesOntoMirroredScreen]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testTwoIdenticalTitlesUseTheSelectedElementAndSourceNotIndexOrText]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testAccessAndDestinationDeniedWithoutEnumeration]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testClosedSelectedElementDoesNotRedirectToSameNameAndPrivacyCancelsValidation]' passed (0.167 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testMenuAndHotkeyReachTheSamePanelAndRetainAXSelection]' passed (0.057 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testMenuIsAvailableWithoutAChordOnlyWhenEnabled]' passed (0.012 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen]' passed (0.283 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testSourceMoveAndSpaceSwitchClearTitles]' passed (0.243 seconds).
+Test Case '-[DockEchoTests.WindowSearchPanelTests testTwoSizesTypingCommandsSelectionAndClear]' passed (0.253 seconds).
+Test Case '-[DockEchoTests.WindowSearchShortcutTests testOptInAndConflictKeepExistingKeysIntact]' passed (0.003 seconds).
+Test Suite 'Selected tests' passed at 2026-12-12 23:46:10.426.
+Executed 44 tests, with 0 failures (0 unexpected) in 5.666 (5.671) seconds
+# Isolated two-process AppKit / AX receiver
+bash .scratch/dockecho-suite/window-search/check.sh
+receiver-light 572 434
+Menu: 2 isolated processes, 4 same-title NSWindows; Escape cleared panel; original offscreen editor retained.
+Shortcut: selected 甲/2 closed before Return.
+receiver-dark 572 434
+甲: "" 乙: "minimized[2]=false\nfront=true\nraise[2]\nmain[2]=true\nfocus[2]=true\n" restored: true unchanged: true
+settings-light 524 636
+settings-dark 400 666
+PASS: native AX delivery to 乙/2 only, no frame change. Receiver intercepts desktop effects.
+# Debug / Release (no foreground test)
+DOCKECHO_CAPTURE_SEARCH=1 swift test -j 4 --skip CustomLimitWindowTests
+Test Suite 'Selected tests' passed at 2026-12-12 23:49:55.671.
+Executed 184 tests, with 0 failures (0 unexpected) in 25.901 (25.924) seconds
+swift build -c release -j 4
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--58304C5D6DBC2206.txt
+[3/5] Compiling DockEcho AX.swift
+[3/5] Write Objects.LinkFileList
+[4/5] Linking DockEcho
+Build complete! (14.30s)
+.build/release/DockEcho: Mach-O 64-bit executable arm64
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+swift test -c release -j 4 --skip CustomLimitWindowTests
+Test Suite 'Selected tests' passed at 2026-12-12 23:51:14.544.
+Executed 184 tests, with 0 failures (0 unexpected) in 28.234 (28.257) seconds
+# Coverage and Mach-O checks
+[0/1] Planning build
+registered 185 excluded ['DockEchoTests.CustomLimitWindowTests/testCommitOnEndEditingAndInvalidDraftsKeepTheLastLimit']
+04-target 44 unique; search: 12 failures: 0 skips: 0
+06-debug-offscreen 184 unique; search: 12 failures: 0 skips: 0
+06-release-offscreen 184 unique; search: 12 failures: 0 skips: 0
+Search sources: no preview/private-ID path, capture, child/document reads, title persistence or destination moves.
+    minos 12.3
+      sdk 26.4
+0b032501d8f7a971881d0b5f7c29fae7da807526660b6d07c560d65d1dc11b26  .build/release/DockEcho
