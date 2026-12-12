@@ -40,6 +40,7 @@ enum PreviewDefaults {
     static let pairSide = "windowPreviewSelectedSide"
     static let defaultPairSide = PairSide.right
     static let pairMenuTitle = "与当前窗口并排"
+    static let pairBottomClearance: CGFloat = 1
 
     static let enabledByDefault = GeneralPreference.showWindowPreviews.defaultValue
     static let delaySeconds: TimeInterval = 0.3

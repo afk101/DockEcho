@@ -30,7 +30,11 @@ struct WindowPairArea: Equatable {
             }
             area = area.intersection(screen.divided(atDistance: ceil(copy.inset), from: edge).remainder)
         }
-        guard !WindowLayout.left.frame(in: area).isEmpty, !WindowLayout.right.frame(in: area).isEmpty
+        // AppKit can acknowledge full visible height yet cap a titled window
+        // one point short. Budget that point once, not again above a lower shelf.
+        guard !area.isEmpty, area.size.height > 0 else { return nil }
+        area.size.height = min(area.height, display.visible.height - PreviewDefaults.pairBottomClearance)
+        guard area.size.height > 0, !WindowLayout.left.frame(in: area).isEmpty, !WindowLayout.right.frame(in: area).isEmpty
         else { return nil }
         self.display = display
         usable = area

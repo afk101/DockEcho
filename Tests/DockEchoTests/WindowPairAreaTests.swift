@@ -19,11 +19,11 @@ final class WindowPairAreaTests: XCTestCase {
 
     func testNegativeAndOddScreenRespectsShelfOnEachEdgeWithoutDoubleSubtraction() throws {
         let plain = try XCTUnwrap(area([]))
-        XCTAssertEqual(plain.half(.left), CGRect(x: -1501, y: -275, width: 750, height: 930))
-        XCTAssertEqual(plain.half(.right), CGRect(x: -751, y: -275, width: 751, height: 930))
+        XCTAssertEqual(plain.half(.left), CGRect(x: -1501, y: -275, width: 750, height: 929))
+        XCTAssertEqual(plain.half(.right), CGRect(x: -751, y: -275, width: 751, height: 929))
         XCTAssertEqual(area([copy(.bottom, inset: 30)]), plain)
-        XCTAssertEqual(area([copy(.left)])?.usable, CGRect(x: -1423, y: -275, width: 1423, height: 930))
-        XCTAssertEqual(area([copy(.right)])?.usable, CGRect(x: -1501, y: -275, width: 1423, height: 930))
+        XCTAssertEqual(area([copy(.left)])?.usable, CGRect(x: -1423, y: -275, width: 1423, height: 929))
+        XCTAssertEqual(area([copy(.right)])?.usable, CGRect(x: -1501, y: -275, width: 1423, height: 929))
         XCTAssertEqual(area([copy(.bottom)])?.usable, CGRect(x: -1501, y: -275, width: 1501, height: 897))
         let other = DockReservation(screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 1080),
             visibleFrame: .zero, orientation: .left, inset: 200)
@@ -34,6 +34,14 @@ final class WindowPairAreaTests: XCTestCase {
             XCTAssertEqual(area.half(.left).maxX, area.half(.right).minX)
             XCTAssertFalse(area.half(.left).intersects(area.half(.right)))
         }
+    }
+
+    func testAppKitHeightCeilingAppliesEquallyToBothSides() throws {
+        let sample = MoveDisplay(id: 1, key: "single", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+                                 visible: CGRect(x: 0, y: 30, width: 1920, height: 976))
+        let area = try XCTUnwrap(WindowPairArea(display: sample, reservations: [], primaryHeight: 1080))
+        XCTAssertEqual(area.half(.left), CGRect(x: 0, y: 30, width: 960, height: 975))
+        XCTAssertEqual(area.half(.right), CGRect(x: 960, y: 30, width: 960, height: 975))
     }
 
     func testAmbiguousInvalidOrEmptyReservationIsRejected() {
