@@ -45,3 +45,26 @@ enum PreviewDefaults {
     static let defaultSort = PreviewSort.system
     // Opt-in flags default to false, as returned by UserDefaults.bool(forKey:).
 }
+
+extension PreviewPanelConstants {
+    static let edge: CGFloat = 8
+    static let padding: CGFloat = 10
+    static let header: CGFloat = 32
+    static let rowGap: CGFloat = 6
+    static let groupGap: CGFloat = 16
+    static let tileGap: CGFloat = 10
+    static let scrollGutter: CGFloat = 16
+    static let minimumWidth: CGFloat = 188
+    static let listWidth: CGFloat = 360
+    static let listHeight: CGFloat = 50
+    static let maxAutomaticTiles = 8
+    static let tileFooter: CGFloat = 42
+    static let tileInset: CGFloat = 8
+    static let tileRadius: CGFloat = 10
+    static let imageRatio: CGFloat = 0.62
+    static let iconSide: CGFloat = 30
+    static let fallbackSide: CGFloat = 60
+    static let buttonSide: CGFloat = 24
+    static let titleHeight: CGFloat = 18
+    static let captionHeight: CGFloat = 16
+}
