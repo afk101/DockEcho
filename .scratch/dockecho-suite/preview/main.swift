@@ -140,7 +140,8 @@ func renderSamples() throws {
         panel.setFrame(NSRect(origin: .zero, size: size), display: false)
         try snapshot(panel.content, "sample-\(style)")
         let scroll = panel.content.subviews.compactMap { $0 as? NSScrollView }.first!
-        let last = scroll.documentView!.subviews.compactMap { $0 as? PreviewTileView }.last!
+        try check(panel.diagnosticTiles.count == rows.count, "find all tiles in the scroll document")
+        let last = panel.diagnosticTiles.last!
         try check(last.scrollToVisible(last.bounds) && scroll.documentVisibleRect.contains(last.frame)
                   && last.info.title.hasSuffix("30"), "scroll to last item")
         try snapshot(panel.content, "sample-last-\(style)")
@@ -178,8 +179,7 @@ func live() throws {
     let prefs = controller.preferences
     let panel = app.windows.compactMap { $0 as? PreviewPanel }.first!
     func tiles(_ p: PreviewPanel) -> [PreviewTileView] {
-        p.content.subviews.compactMap { $0 as? NSScrollView }.first?.documentView?.subviews
-            .compactMap { $0 as? PreviewTileView } ?? []
+        p.diagnosticTiles
     }
     func show(_ index: Int) throws -> PreviewTileView {
         point = center

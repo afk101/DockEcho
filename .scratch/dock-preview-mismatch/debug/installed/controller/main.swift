@@ -39,7 +39,7 @@ guard let panel=app.windows.compactMap({$0 as? PreviewPanel}).first else{exit(2)
 panel.ignoresMouseEvents=true;panel.alphaValue=0 // Scope is the controller + backing views, not installed pixels.
 func elapsed()->Int {Int((ProcessInfo.processInfo.systemUptime-t0)*1000)}
 func record(_ source:String,_ h:DockHover){
- let e:String;switch h {case .away:e="away";case .other:e="other";case .app(let t):if let i=apps.firstIndex(where:{$0.bundleIdentifier==t.bundleID}) {e=letters[i];latest[e]=t} else {e="?"}}
+ let e:String;switch h {case .away:e="away";case .other, .folder:e="other";case .app(let t):if let i=apps.firstIndex(where:{$0.bundleIdentifier==t.bundleID}) {e=letters[i];latest[e]=t} else {e="?"}}
  evs.append("\(elapsed())/\(source):"+e);pc.hover(h)
 }
 copy.onHover = {record("copy",$0)}
@@ -67,7 +67,7 @@ struct Snap {var label:String,header:String,tiles:String,owner:String
 func read()->Snap {
  let label=tip(v.layer);guard panel.isVisible else{return Snap(label:label,header:"-",tiles:"-",owner:"-")}
  let header=short(panel.content.subviews.compactMap{$0 as? NSTextField}.first?.stringValue)
- let tiles=panel.content.subviews.compactMap{$0 as? PreviewTileView}
+ let tiles=panel.diagnosticTiles
  var win=Set<String>(),own=Set<String>()
  for tile in tiles {
   win.insert(short(tile.subviews.compactMap{$0 as? NSTextField}.first?.stringValue))

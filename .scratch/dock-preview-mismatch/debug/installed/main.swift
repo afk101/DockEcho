@@ -112,6 +112,7 @@ func onlyFixtureText(_ image:CGImage)->String {
  let found=Set((r.results ?? []).compactMap { o -> String? in for s in o.topCandidates(2) {let v=alias(s.string);if ["A","B","Z"].contains(v) {return v}};return nil})
  return found.count==1 ? found.first! : found.isEmpty ? "-" : "?"
 }
+@available(macOS 14.0, *)
 func label(_ p:CGPoint,_ g:SCShareableContent) async->String {
  guard let shelf=windows().first(where:{$0.l==21 && abs($0.f.height-met.thickness)<2}) else{return "?"}
  let current:SCShareableContent
@@ -130,6 +131,8 @@ func label(_ p:CGPoint,_ g:SCShareableContent) async->String {
 func pause(_ s:Double) async {try? await Task.sleep(nanoseconds:UInt64(s*1e9));guard untouched() else{owned=nil;stop("physical input; stop without restoring")}}
 func tm()->Double {ProcessInfo.processInfo.systemUptime}
 @MainActor func mainLoop() async {
+ // This diagnostic requires SCScreenshotManager. Never fall back to a wider capture.
+ guard #available(macOS 14.0, *) else {stop("installed probe requires macOS 14 or later")}
  guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess() else{stop("preexisting AX/event/capture access missing")}
  fixtureState()
  print("installedPID=\(pid) screen=\(which) scale=\(screen.backingScaleFactor) shelf=\(shelf.id) covers=\(covers) counts=2,1,0")
@@ -146,7 +149,7 @@ func tm()->Double {ProcessInfo.processInfo.systemUptime}
  var log=[String](),origin=tm()
  watcher.onHover={ h in
   let v:String
-  switch h{case .away:v="away";case .other:v="other";case .app(let a):v="app:"+((zip(tags,["A","B","Z"]).first(where:{a.bundleID=="org.local.dockecho.installed-check."+$0.0})?.1) ?? "unrelated")}
+  switch h{case .away:v="away";case .other, .folder:v="other";case .app(let a):v="app:"+((zip(tags,["A","B","Z"]).first(where:{a.bundleID=="org.local.dockecho.installed-check."+$0.0})?.1) ?? "unrelated")}
   log.append("\(Int((tm()-origin)*1000)):"+v)
  }
  watcher.start(trackingBounds:false)

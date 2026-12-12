@@ -7,7 +7,8 @@ if [[ ${1:-baseline} == paced ]]; then
     sed 's/^enum Thumbnailer {/enum BaselineThumbnailer {/' "$root/Sources/DockEcho/Thumbnailer.swift" >"$d/.runtime/capture.swift"
     sources+=("$d/.runtime/capture.swift" "$d/debug/delivery.swift")
 fi
-for f in "$root"/Sources/DockEcho/*.swift; do
-    [[ ${f##*/} == main.swift || ( $binary == check-paced && ${f##*/} == Thumbnailer.swift ) ]] || sources+=("$f")
+source "$root/.scratch/swift-sources.sh"
+for f in "${dockecho_sources[@]}"; do
+    [[ $binary == check-paced && ${f##*/} == Thumbnailer.swift ]] || sources+=("$f")
 done
 swiftc -swift-version 5 "${sources[@]}" "$d/debug/main.swift" -o "$d/.runtime/$binary"

@@ -36,7 +36,7 @@ if mode=="capture" {
             let sameScreen=ScreenGeometry.screen(for:ScreenGeometry.cocoa(fromQuartz:q)) == h.screen
             print("\(t) \(name) \(idx) \(q.minX) \(q.minY) \(q.width) \(q.height) \(p.x) \(p.y) \(q.contains(p)) \(sameScreen)")
         case .away: print("\(t) away")
-        case .other: print("\(t) other")
+        case .other, .folder: print("\(t) other")
         }
         fflush(stdout)
     }
@@ -104,7 +104,7 @@ if mode=="copy", args.count>=3, let si=Int(args[1]), NSScreen.screens.indices.co
     var transitions=[String](); let zero=ProcessInfo.processInfo.systemUptime
     window.onHover={h in
         let value:String
-        switch h {case .app(let t):value=alias(t.bundleID);case .away:value="away";case .other:value="other"}
+        switch h {case .app(let t):value=alias(t.bundleID);case .away:value="away";case .other, .folder:value="other"}
         controller.hover(h)
         if transitions.last != value {transitions.append(value); print(String(format:"t=%.1f input=%@",(ProcessInfo.processInfo.systemUptime-zero)*1000,value))}
     }
@@ -154,7 +154,7 @@ if mode=="copy", args.count>=3, let si=Int(args[1]), NSScreen.screens.indices.co
         // Deliver the click to this test tile, not to whatever might cover it on the user's desktop.
         let location=panel.convertPoint(fromScreen:end)
         let ownA=URL(fileURLWithPath:CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("DEProbeA.app")
-        guard let target=panel.content.subviews.compactMap({$0 as? PreviewTileView}).first(where:{
+        guard let target=panel.diagnosticTiles.first(where:{
             $0.bounds.contains($0.convert(location,from:nil))
         }), let fixture=NSRunningApplication(processIdentifier:target.info.pid),
               fixture.bundleURL?.standardizedFileURL.path==ownA.standardizedFileURL.path,

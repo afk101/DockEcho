@@ -53,13 +53,20 @@ if !full, let size=ProcessInfo.processInfo.environment["DE_TEST_LARGE"].flatMap(
 if !full, ProcessInfo.processInfo.environment["DE_TEST_MAG"]=="off" { cfg.magnification=false }
 var virtual=NSPoint.zero,expectedPhysical:CGPoint?
 let saved=CGEvent(source:nil)?.location ?? .zero
-let ctrl:PreviewController = mainDelegate.flatMap{ d in Mirror(reflecting:d).children.first(where:{$0.label=="previews"})?.value as? PreviewController } ?? PreviewController(mouseLocation:{ physical ? NSEvent.mouseLocation : virtual })
+let ctrl: PreviewController
 if let d=mainDelegate {
     // Command-line AppKit hosts are not necessarily sent didFinish by finishLaunching().
     // Start the unmodified production delegate once if its controller has not been installed.
-    let initialized=Mirror(reflecting:d).children.contains { pair in pair.label=="controller" && Mirror(reflecting:pair.value).children.count>0 }
+    guard let initialized = Mirror(reflecting:d).children.first(where:{$0.label=="commandsStarted"})?.value as? Bool
+    else { block("unknown delegate lifecycle") }
     if !initialized { MainActor.assumeIsolated {d.applicationDidFinishLaunching(Notification(name:NSApplication.didFinishLaunchingNotification))} }
     RunLoop.main.run(until:Date(timeIntervalSinceNow:0.25))
+    // Lazy storage need not be named "previews". Never create a second foreground controller.
+    guard let live = Mirror(reflecting:d).children.compactMap({ $0.value as? PreviewController }).first
+    else { block("production preview controller unavailable") }
+    ctrl = live
+} else {
+    ctrl = PreviewController(mouseLocation:{ physical ? NSEvent.mouseLocation : virtual })
 }
 let actualCopy=app.windows.compactMap{$0 as? DockWindow}.first{ $0.displayID==ScreenGeometry.displayID(screen) && $0.isVisible }
 if mode=="full", actualCopy==nil { block("no production copy on chosen screen; copyCount="+String(app.windows.filter{$0 is DockWindow}.count)+" panelCount="+String(app.windows.filter{$0 is PreviewPanel}.count)) }
@@ -71,7 +78,7 @@ func hook(_ prefix:String,_ original:((DockHover)->Void)?)->(DockHover)->Void { 
     switch h {
     case .app(let t): let selected=tag(t.bundleID); if selected != "?" {anchors[selected]=t.anchor};event(prefix+selected);if selected=="?" {original?(.other);return}
     case .away:event(prefix+"away")
-    case .other:event(prefix+"other")
+    case .other, .folder:event(prefix+"other")
     }
     original?(h)
 } }
@@ -219,8 +226,9 @@ func owner(_ w:WindowInfo)->String {
     return tag(f.bundleIdentifier)
 }
 func color(_ tile:PreviewTileView)->String {
-    guard let im=tile.layer?.sublayers?.compactMap({$0.contents}).first(where:{CFGetTypeID($0 as CFTypeRef)==CGImage.typeID}) else {return "-"}
-    let cg=im as! CGImage
+    guard let thumb = tile.subviews.compactMap({ $0 as? NSImageView }).first,
+          thumb.bounds.height > PreviewPanelConstants.fallbackSide,
+          let cg = thumb.image?.cgImage(forProposedRect:nil, context:nil, hints:nil) else {return "-"}
     var bytes=[UInt8](repeating:0,count:4)
     guard let ctx=CGContext(data:&bytes,width:1,height:1,bitsPerComponent:8,bytesPerRow:4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue),
           let crop=cg.cropping(to:CGRect(x:cg.width/2,y:cg.height/2,width:1,height:1)) else {return "?"}
@@ -228,18 +236,18 @@ func color(_ tile:PreviewTileView)->String {
     let a=Array(bytes[0..<3]); guard let v=a.max(), let i=a.firstIndex(of:v), v>120, Int(a.sorted()[1])+15 < Int(v) else {return "?"}
     return names[i]
 }
-struct State {
+struct PanelState {
     let label:String, header:String, title:String, owner:String, image:String
     var desc:String {"tip="+label+" header="+header+" title="+title+" owner="+owner+" image="+image}
 }
-func readPanel()->State{
+func readPanel()->PanelState{
     let t=mode=="native" ? nativeSelection() : tip(root.icons.layer)
-    guard panel.isVisible else {return State(label:t,header:"-",title:"-",owner:"-",image:"-")}
-    let tiles=panel.content.subviews.compactMap{$0 as? PreviewTileView}
+    guard panel.isVisible else {return PanelState(label:t,header:"-",title:"-",owner:"-",image:"-")}
+    let tiles=panel.diagnosticTiles
     guard tiles.count==1 else {block("unexpected count")}
     let header=alias(panel.content.subviews.compactMap{$0 as? NSTextField}.first?.stringValue)
     let title=alias(tiles[0].subviews.compactMap{$0 as? NSTextField}.first?.stringValue)
-    return State(label:t,header:header,title:title,owner:owner(tiles[0].info),image:color(tiles[0]))
+    return PanelState(label:t,header:header,title:title,owner:owner(tiles[0].info),image:color(tiles[0]))
 }
 var mismatch=0,missing=0,badInput=0,matched=0,missingImage=0
 func check(_ t:String,_ when:String){
