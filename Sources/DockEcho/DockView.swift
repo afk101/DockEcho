@@ -592,6 +592,7 @@ final class IconsView: NSView {
         menu.addItem(title)
         menu.addItem(.separator())
         addRecentProjects(to: menu, for: item)
+        addAppShortcuts(to: menu, for: item)
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))
