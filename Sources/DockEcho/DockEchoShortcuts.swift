@@ -83,7 +83,7 @@ final class DockEchoShortcuts: ObservableObject {
         guard let action = recording else { return }
         cancelRecording()
         guard let key, key.isValid else {
-            feedback[action] = ShortcutConstants.recordingHint
+            feedback[action] = "未保存。" + ShortcutConstants.recordingHint
             return
         }
         save(ShortcutPreference(key: key, enabled: true), for: action)
