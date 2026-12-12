@@ -135,9 +135,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard let table = notification.object as? NSTableView,
               SettingsCategory.allCases.indices.contains(table.selectedRow) else { return }
-        if custom.currentEditor() != nil { window.makeFirstResponder(nil) }
+        if custom.currentEditor() != nil { window.makeFirstResponder(table) }
         let category = SettingsCategory.allCases[table.selectedRow]
-        if category == .projects { refreshControls() }
+        // A rejected draft must still explain the retained value when the user comes back.
+        if category == .projects { refreshControls(error: showingError) }
         let pageContent = page(for: category)
         let host = NSHostingView(rootView:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
