@@ -63,7 +63,8 @@ final class SettingsSuiteTests: XCTestCase {
             }
             switch category {
             case .general:
-                XCTAssertEqual(toggles.count, 5)
+                XCTAssertEqual(toggles.count, 7)
+                XCTAssertFalse(reader.offscreenEnabled || reader.offscreenKeepSize)
                 try edit(1)
                 XCTAssertEqual(menu.item(withTitle: GeneralPreference.openOnClickedDisplay.title)?.state, .on)
                 if !reopening {

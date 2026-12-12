@@ -58,7 +58,7 @@ final class MoveUndoPanel: DockPopoverPanel {
         switch recovery {
         case .moved: self.init(text: ("checkmark.circle", "窗口已移回本屏", "已居中，大小不变"))
         case .resized: self.init(text: ("checkmark.circle", "窗口已移回本屏", "已缩小到本屏可用区域"))
-        case .unavailable: self.init(text: ("macwindow", "未移动窗口", "窗口或屏幕已变化，请重新查找"))
+        case .unavailable: self.init(text: ("macwindow", "未移动窗口", "窗口、屏幕或权限有变，请重新查找"))
         case .rejected: self.init(text: ("exclamationmark.triangle", "未能确认找回", "请检查窗口的位置和大小"))
         }
     }

@@ -73,7 +73,7 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertEqual(titles, ["通用", "最近项目", "应用快捷操作", "窗口预览", "预览隐私",
                                 "显示器与外观", "文件与暂存", "鼠标操作", "系统与快捷键", "小工具"])
         let toggles = descendants(content).compactMap { $0 as? NSSwitch }
-        XCTAssertEqual(toggles.map(\.state), [.off, .off, .on, .on, .on])
+        XCTAssertEqual(toggles.map(\.state), [.off, .off, .on, .on, .on, .off, .off])
         XCTAssertTrue(defaults.persistentDomain(forName: name)?.isEmpty ?? true)
         let keys = ["includePrimaryScreen", "openOnClickedDisplay", "keepWindowsClearOfDock", "showWindowPreviews",
                     MoveUndoDefaults.enabled]
@@ -98,7 +98,7 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === editor)
         editor.insertText("501", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         try arrow(NSUpArrowFunctionKey, keyCode: 126)
-        XCTAssertEqual(descendants(content).compactMap { ($0 as? NSSwitch)?.state }, [.on, .on, .off, .off, .off])
+        XCTAssertEqual(descendants(content).compactMap { ($0 as? NSSwitch)?.state }, [.on, .on, .off, .off, .off, .off, .off])
         try arrow(NSDownArrowFunctionKey, keyCode: 125)
         XCTAssertEqual(defaults.vsCodeRecentProjectLimit, 0)
         XCTAssertEqual(field.stringValue, "0")

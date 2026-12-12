@@ -6,6 +6,9 @@ struct GeneralSettingsPage: View {
     @AppStorage(MoveUndoDefaults.enabled) private var undoEnabled = MoveUndoDefaults.enabledByDefault
     @AppStorage(MoveUndoDefaults.duration) private var undoSeconds = MoveUndoDefaults.defaultSeconds
 
+    @AppStorage(OffscreenDefaults.enabled) private var recoveryEnabled = OffscreenDefaults.enabledByDefault
+    @AppStorage(OffscreenDefaults.keepSize) private var keepSize = OffscreenDefaults.keepSizeByDefault
+
     var body: some View {
         VStack(spacing: SettingsWindowLayout.sectionGap) {
             SettingsGroup(SettingsWindowText.displaysGroup) {
@@ -33,6 +36,14 @@ struct GeneralSettingsPage: View {
                     .labelsHidden()
                     .disabled(!undoEnabled)
                 }
+            }
+            SettingsGroup("屏外窗口") {
+                SettingsToggle("启用找回屏外窗口", detail: "从菜单栏选择一扇完全在屏外的窗口，移到指针所在屏幕。需要辅助功能权限，遵守预览隐私设置。",
+                               isOn: $recoveryEnabled)
+                Divider()
+                SettingsToggle("只找回能保留原大小的窗口", detail: "默认保留大小，放不下时才尝试缩小。开启后跳过需要缩小的窗口。",
+                               isOn: $keepSize)
+                    .disabled(!recoveryEnabled)
             }
         }
     }
