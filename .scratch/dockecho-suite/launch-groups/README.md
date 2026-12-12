@@ -33,7 +33,7 @@
 - 默认 `launchGroupsEnabled=false`。`DockPanels` 共用一份 `LaunchGroupStore`。`launchGroups.v1` 在本机偏好保存组和条目 ID、名称、当前组、勾选、资源路径和接收应用身份。不会保存执行状态。切组、重启或开关不会触发打开，不调整固定图标或已有窗口。
 - `LaunchTarget` 复用 `ProjectTarget`、`FileTrayItem`、`PinnedApplication` 和 `ApplicationTarget`。核对本地路径、卷与文件号、安装包及主程序身份。项目和文件用选定应用；目录固定系统访达；应用项只启动该安装。通过 `NSWorkspace.open(_:withApplicationAt:configuration:)` 或 `openApplication(at:configuration:)` 投递，不设置参数或自定义 Apple 事件，禁止运行中应用替代和自动弹窗，不按名称或标识另找应用。
 - 投递前和回调后再核对。回调应用不符、资源被替换或系统报错均单列失败；无法撤回系统已收到的请求。30 秒未确认不自动重试。按条目和批次隔离迟到回调；相同组的同一动作在系统双击间隔内去重。对已打开的内容或第三方应用自身行为不作保证。
-- **尚未接入演示保护。** `LaunchGroupSettings`、`LaunchGroupPicker`、`LaunchGroupEntries` 和删除确认框可能显示组名、资源名、父目录及应用名；悬停提示或辅助功能标签还可带路径。后续应在 `AppDelegate.refreshCommands`、`IconsView.menu(for:)` 和 `LaunchGroupPanel.show` 统一判断，保护生效时调用 `LaunchGroupPanel.close` 并遮蔽设置、弹窗和辅助信息。现在暂停预览不会隐藏这些内容。
+- **已接入[演示保护](../presentation/README.md)。** 开启后收起面板、资源选择器、菜单和含名称与路径的设置页。组、选择和勾选不变，结果与重试状态清空。已经交给系统的启动请求无法撤回。单独暂停预览仍不会隐藏启动组。
 
 ## 取舍与复验
 

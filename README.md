@@ -36,6 +36,19 @@ Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appea
 The update check and optional weather searches contact GitHub and Open-Meteo only on request.
 Music controls use Apple Events only when clicked and may require Automation permission.
 
+Before sharing your screen, open the DockEcho status menu, select **演示保护** with
+the arrow keys and press Return. Look for the shield and checkmark. The same switch is
+in **预览隐私**. It starts off and remembers your choice across restarts. On all displays
+it dismisses previews, search, pinned windows, drag-to-focus, the tray, launch groups
+and tools. It hides recent and pinned projects, browser profiles, file icons, badges and
+window counts on copies. App icons and basic actions remain available.
+
+**Check the native Dock before sharing.** Stopping the backdrop exposes it. DockEcho
+does not hide other apps or system notifications, stop a meeting or recall requests
+already sent to macOS. Turn protection off after sharing. Your previous switches and
+exclusions still apply. Open panels again or hover afresh to see their contents.
+See the [coverage matrix and native screenshots](.scratch/dockecho-suite/presentation/README.md).
+
 Enable **系统与快捷键 → 窗口搜索** to search open windows in the current Space. Use **搜索窗口…**
 in the menu or record a shortcut. Type an app name or window title, use the arrow keys and
 press Return to restore and focus the selected window on its original display. Escape cancels.
@@ -130,7 +143,7 @@ windows or little space. You can adjust the delay, sort order, size and layout.
   Pausing previews, excluding the Dock display or protecting a mirrored display also stops
   the local backdrop on that display. The native Dock stays visible until a fresh frame is ready.
   Excluding an app also suppresses its undo notices. Mirror detection does not cover every third-party
-  sharing tool; pause all previews before sharing if in doubt.
+  sharing tool. Pausing previews alone does not hide project names, tray contents or badges.
 
 Permissions:
 - **Accessibility** (called **Device Control and Data Access** since macOS 27) (required): lists, raises, moves and closes windows, and watches the

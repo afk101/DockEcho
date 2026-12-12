@@ -6,12 +6,13 @@
 
 `PreviewController` 已接入隐私规则。系统程序坞和副本的悬停先检查应用和目标屏，再在排队结束时复查。来源受限的窗口在统计和分组前移除，标题列表同样适用。显示前检查面板位置。缩略图和放大图在请求前、每个系统抓图调用前、结果交付时都复查；放大图还检查自身位置。已交给系统的单次抓图不能保证物理中止。更改任一隐私规则或显示器配置会立即清空整组预览、取消等待和在途任务，使旧结果失效。解除限制后重新悬停才会预览。
 
-**文件夹预览待接入**：共享同一个 `privacy`。排队、读取、呈现和异步写回前重新调用 `privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(screen), frame: rect)`，尚未布局时可省略 `frame`。不传应用 ID。订阅 `privacy.invalidated` 并保留订阅，收到后应取消排队与读取、废弃旧回调、关闭并清空内容。不能缓存上一轮的策略快照。
+**文件夹预览已接入**：共享同一个 `privacy`。排队、读取、呈现和异步写回前重新调用 `privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(screen), frame: rect)`，尚未布局时可省略 `frame`。不传应用 ID。订阅 `privacy.invalidated` 并保留订阅，收到后应取消排队与读取、废弃旧回调、关闭并清空内容。不能缓存上一轮的策略快照。
 
 ## 本机偏好
 
 | UserDefaults 键 | 类型 / 默认 | 作用 |
 | --- | --- | --- |
+| `presentationProtection` | Bool / false | 手动演示保护，跨重启保留，不改写下列开关和名单 |
 | `pausePreviewsForPrivacy` | Bool / false | 临时暂停全部预览，保留其他选择 |
 | `hideMirroredPreviews` | Bool / false | 仅开启后查询 Core Graphics 的镜像组及硬件镜像组状态 |
 | `excludedPreviewBundleIDs` | [String] / [] | 与应用快捷菜单 ec63209 共用的 Bundle ID 数组，修改前重读列表，不保存路径 |
@@ -20,7 +21,7 @@
 
 同名屏按稳定身份区分。断开后保留已停用的屏幕，可手动移除。手动停用和自动镜像限制取并集。启用屏幕限制时，窗口只要与受限屏有面积相交就不预览，无法确认来源的窗口也不预览。已有面板使用跟踪计时器每约 0.2 秒复核来源位置；无屏幕限制时不做这项轮询。规则变更不等轮询。列表类型异常时不覆盖原值，暂停显示。
 
-**此功能只影响 DockEcho 预览。** 第三方会议软件的独立共享不一定能被检测，演示前可主动暂停预览。它不控制系统或其他软件的共享内容。
+**暂停预览不等于[演示保护](../presentation/README.md)。** 共享前可在菜单栏开启演示保护，一并收起暂存、项目、资料入口和副本角标。这两个开关都不控制系统或其他软件的共享内容。
 
 ## 验证及边界
 
