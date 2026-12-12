@@ -1,14 +1,14 @@
 import AppKit
 
 struct DockItem {
-    enum Kind { case app, folder, trash, separator, spacer }
+    enum Kind { case app, folder, fileTray, trash, separator, spacer }
     let id: String
     let url: URL
     let name: String
     let isRunning: Bool
     let kind: Kind
 
-    var isTile: Bool { kind == .app || kind == .folder || kind == .trash }
+    var isTile: Bool { kind == .app || kind == .folder || kind == .fileTray || kind == .trash }
 }
 
 extension Notification.Name {
@@ -57,6 +57,12 @@ enum DockModel {
 
     static func regularApplications() -> [NSRunningApplication] {
         NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+    }
+
+    static func fileTrayItem(defaults: UserDefaults = .standard) -> DockItem? {
+        guard defaults.fileTrayEnabled else { return nil }
+        return DockItem(id: FileTrayConstants.itemID, url: Bundle.main.bundleURL,
+                        name: FileTrayConstants.title, isRunning: false, kind: .fileTray)
     }
 
     static func items(settings: DockSettings, applications: [NSRunningApplication] = regularApplications()) -> [DockItem] {
@@ -122,6 +128,7 @@ enum DockModel {
                                    name: t.label ?? FileManager.default.displayName(atPath: t.url.path),
                                    isRunning: false, kind: .folder))
         }
+        if let tray = fileTrayItem() { result.append(tray) }
         result.append(DockItem(id: "trash", url: URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"),
                                name: "Trash", isRunning: false, kind: .trash))
         return result
@@ -134,7 +141,8 @@ enum IconCache {
     private static var rasters: [String: (badge: String?, image: CGImage)] = [:]
 
     private static func key(_ item: DockItem) -> String {
-        item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
+        if item.kind == .fileTray { return item.id }
+        return item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
     }
 
     static func image(for item: DockItem) -> NSImage {
@@ -146,6 +154,7 @@ enum IconCache {
     }
 
     private static func load(_ item: DockItem) -> NSImage {
+        if item.kind == .fileTray { return trayImage() }
         guard item.kind == .trash else { return NSWorkspace.shared.icon(forFile: item.url.path) }
         // The real Trash icons shipped with macOS; fall back to the named system images.
         let name = TrashState.isFull ? "FullTrashIcon" : "TrashIcon"
@@ -153,6 +162,20 @@ enum IconCache {
         if let img = NSImage(contentsOfFile: path) { return img }
         if let img = NSImage(named: TrashState.isFull ? NSImage.trashFullName : NSImage.trashEmptyName) { return img }
         return NSWorkspace.shared.icon(forFile: item.url.path)
+    }
+
+    private static func trayImage() -> NSImage {
+        let side = FileTrayConstants.iconCanvas
+        let symbol = NSImage(systemSymbolName: FileTrayConstants.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [.white]))
+        return NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let radius = rect.width * FileTrayConstants.dropRadiusFraction
+            NSColor.systemBlue.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            let inset = rect.width * FileTrayConstants.symbolInset
+            symbol?.draw(in: rect.insetBy(dx: inset, dy: inset))
+            return true
+        }
     }
 
     /// A bitmap rendered once at the largest size the icon can reach; the GPU scales it
@@ -241,7 +264,8 @@ enum DockActions {
                 NotificationCenter.default.post(name: .dockBounce, object: item.id)
                 open(thenBringWindow: target != nil)
             }
-        case .separator, .spacer:
+        case .fileTray, .separator, .spacer:
+            // The tray belongs to the copy, not LaunchServices.
             break
         }
     }

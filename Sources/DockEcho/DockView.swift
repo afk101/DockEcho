@@ -82,6 +82,7 @@ final class IconsView: NSView {
     private var anchor: Int?
     private var pressed: Int?
     private var dropIndex: Int?
+    lazy var fileTray = FileTray.shared
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
     private let driver = FrameDriver()
@@ -95,6 +96,8 @@ final class IconsView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         registerForDraggedTypes([.fileURL])
+        NotificationCenter.default.addObserver(self, selector: #selector(trayChanged(_:)),
+                                               name: FileTrayConstants.itemsChanged, object: nil)
         wantsLayer = true
         layer?.masksToBounds = false
 
@@ -172,9 +175,23 @@ final class IconsView: NSView {
         CATransaction.commit()
     }
 
+    @objc private func trayChanged(_ note: Notification) {
+        guard let index = items.firstIndex(where: { $0.kind == .fileTray }),
+              note.object as? FileTrayStore === fileTray.tray.store,
+              let icon = tileLayers[index] else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        setImage(of: icon, for: items[index])
+        CATransaction.commit()
+    }
+
     private func setImage(of layer: CALayer, for item: DockItem) {
+        var badge = item.kind == .app ? badges[item.id] : nil
+        if item.kind == .fileTray, !fileTray.tray.store.items.isEmpty {
+            badge = String(fileTray.tray.store.items.count)
+        }
         layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,
-                                          scale: layer.contentsScale, badge: item.kind == .app ? badges[item.id] : nil)
+                                          scale: layer.contentsScale, badge: badge)
     }
 
     private func rebuildLayers() {
@@ -196,7 +213,7 @@ final class IconsView: NSView {
             case .spacer:
                 tileLayers.append(nil)
                 dotLayers.append(nil)
-            case .app, .folder, .trash:
+            case .app, .folder, .fileTray, .trash:
                 let icon = CALayer()
                 icon.contentsGravity = .resize
                 icon.minificationFilter = .trilinear
@@ -532,7 +549,12 @@ final class IconsView: NSView {
         let i = index(at: convert(event.locationInWindow, from: nil))
         defer { pressed = nil }
         guard let i, i == pressed else { return }
-        DockActions.activate(items[i], on: window?.screen)
+        activate(items[i])
+    }
+
+    private func activate(_ item: DockItem) {
+        if item.kind == .fileTray { fileTray.show(on: window?.screen) }
+        else { DockActions.activate(item, on: window?.screen) }
     }
 
     // MARK: Drag and drop
@@ -565,6 +587,9 @@ final class IconsView: NSView {
         let mask = sender.draggingSourceOperationMask
         let board = sender.draggingPasteboard
         switch item.kind {
+        case .fileTray:
+            guard fileTray.tray.defaults.fileTrayEnabled else { return [] }
+            return FileDrop.operation(for: mask, pasteboard: board)
         case .trash:
             guard mask.contains(.move),
                   board.canReadObject(forClasses: [NSURL.self], options: FileTrayConstants.fileOptions)
@@ -600,6 +625,8 @@ final class IconsView: NSView {
               let urls = FileDrop.urls(from: sender.draggingPasteboard),
               !dropOperation(sender, on: items[i], urls: urls).isEmpty else { return false }
         switch items[i].kind {
+        case .fileTray:
+            return fileTray.tray.store.add(urls)
         case .trash:
             NSWorkspace.shared.recycle(urls) { _, error in
                 if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
@@ -623,6 +650,10 @@ final class IconsView: NSView {
             m.representedObject = item
             menu.addItem(m)
             return m
+        }
+        if item.kind == .fileTray {
+            add("显示文件暂存", #selector(menuOpen(_:)))
+            return menu
         }
         if item.kind == .trash {
             menu.autoenablesItems = false
@@ -698,7 +729,7 @@ final class IconsView: NSView {
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
-        DockActions.activate(item, on: window?.screen)
+        activate(item)
     }
     @objc private func menuEmptyTrash(_ sender: NSMenuItem) {
         guard let item = sender.representedObject as? DockItem, item.kind == .trash else { return }

@@ -19,6 +19,82 @@ private func receiveCopies(_ board: NSPasteboard, in directory: URL) throws -> [
 }
 
 final class FileTrayPanelTests: XCTestCase {
+    @MainActor func testDropOnOneCopyAndCollectFromAnother() throws {
+        _ = NSApplication.shared
+        let suite = "DockEcho.TrayCopies." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertNil(DockModel.fileTrayItem(defaults: defaults))
+        defaults.set(true, forKey: "fileTrayEnabled")
+        let item = try XCTUnwrap(DockModel.fileTrayItem(defaults: defaults))
+        XCTAssertEqual(item.kind, .fileTray)
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let store = FileTrayStore()
+        let a = OffscreenTray(store: store, defaults: defaults)
+        let b = OffscreenTray(store: store, defaults: defaults)
+        let fm = FileManager.default
+        let directory = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(".build")
+            .appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("设计 说明.txt")
+        try "副本收取".write(to: file, atomically: true, encoding: .utf8)
+        let trash = DockItem(id: "trash", url: directory, name: "Trash", isRunning: false, kind: .trash)
+        let first = DockWindow(), other = DockWindow()
+        func configure(_ window: DockWindow, _ panel: FileTray, _ orientation: DockOrientation) throws -> IconsView {
+            let root = try XCTUnwrap(window.contentView as? DockRootView)
+            root.icons.fileTray = panel
+            var settings = DockSettings()
+            settings.orientation = orientation
+            window.update(items: [item, trash], settings: settings, on: screen)
+            root.layoutSubtreeIfNeeded()
+            return root.icons
+        }
+        let source = try configure(first, a, .bottom)
+        let destination = try configure(other, b, .left)
+        let icon = try XCTUnwrap(destination.layer?.sublayers?.first { $0.contents != nil })
+        let before = try XCTUnwrap(icon.contents as AnyObject?)
+        let drag = FileDrag()
+        defer { drag.draggingPasteboard.releaseGlobally() }
+        XCTAssertTrue(drag.draggingPasteboard.writeObjects([file as NSURL]))
+        let layout = source.metrics.baseLayout(source.items)
+        let offset = (source.bounds.width - layout.total) / 2
+        drag.draggingLocation = NSPoint(x: offset + layout.centers[0], y: source.metrics.base / 2)
+        drag.draggingSourceOperationMask = .move
+        XCTAssertEqual(source.draggingEntered(drag), [])
+        drag.draggingSourceOperationMask = .copy
+        XCTAssertEqual(source.draggingUpdated(drag), .copy)
+        XCTAssertTrue(source.performDragOperation(drag))
+        XCTAssertFalse(icon.contents as AnyObject? === before)
+        XCTAssertEqual(a.presentations, 0)
+        let point = NSPoint(x: destination.metrics.base / 2,
+                            y: (destination.bounds.height + layout.total) / 2 - layout.centers[0])
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: other.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        destination.mouseDown(with: try event(.leftMouseDown))
+        destination.mouseUp(with: try event(.leftMouseUp))
+        XCTAssertEqual(b.presentations, 1)
+        XCTAssertEqual(destination.menu(for: try event(.rightMouseDown))?.items.map(\.title), ["显示文件暂存"])
+        b.tray.table.selectRowIndexes([0], byExtendingSelection: false)
+        try verifyCopies(from: b.tray.table, expected: [file], in: directory)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "副本收取")
+
+        XCTAssertEqual(source.draggingEntered(drag), .copy)
+        defaults.set(false, forKey: "fileTrayEnabled")
+        XCTAssertFalse(source.performDragOperation(drag))
+        XCTAssertNil(DockModel.fileTrayItem(defaults: defaults))
+        // Only negotiate the trash protocol; never recycle anything in a test.
+        drag.draggingLocation.x = offset + layout.centers[1]
+        drag.draggingSourceOperationMask = FileTrayConstants.exportOperation
+        XCTAssertEqual(source.draggingUpdated(drag), [])
+        drag.draggingSourceOperationMask = .move
+        XCTAssertEqual(source.draggingUpdated(drag), .move)
+        source.draggingExited(drag)
+        XCTAssertFalse(first.isVisible || other.isVisible || a.isVisible || b.isVisible)
+    }
+
     @MainActor func testSharedPanelsCopySelectionAndNeverTouchOriginals() throws {
         _ = NSApplication.shared
         let suite = "DockEcho.TrayPanel." + UUID().uuidString

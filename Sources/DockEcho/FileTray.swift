@@ -20,6 +20,12 @@ class FileTray: NSPanel {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         initialFirstResponder = tray.table
+        NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
+                                               name: UserDefaults.didChangeNotification, object: defaults)
+    }
+
+    @objc private func checkEnabled() {
+        if isVisible && !tray.defaults.fileTrayEnabled { hide() }
     }
 
     func show(on target: NSScreen?) {
@@ -135,7 +141,7 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         empty.orientation = .vertical
         empty.spacing = C.gap
         let symbol = NSImageView()
-        symbol.image = NSImage(systemSymbolName: "tray.and.arrow.down", accessibilityDescription: nil)
+        symbol.image = NSImage(systemSymbolName: C.symbol, accessibilityDescription: nil)
         symbol.symbolConfiguration = .init(pointSize: C.iconSize, weight: .regular)
         symbol.contentTintColor = .secondaryLabelColor
         empty.addArrangedSubview(symbol)
