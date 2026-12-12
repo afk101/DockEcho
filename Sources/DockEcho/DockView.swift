@@ -93,6 +93,7 @@ final class IconsView: NSView {
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
     private var dropIndex: Int?
+    private var dropApplication: ApplicationTarget?
     lazy var fileTray = FileTray.shared
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
@@ -656,6 +657,7 @@ final class IconsView: NSView {
             icon.cornerRadius = 0
         }
         dropIndex = index
+        if index == nil { dropApplication = nil }
         if let index, let icon = tileLayers[index] {
             icon.borderColor = NSColor.controlAccentColor.cgColor
             icon.borderWidth = FileTrayConstants.dropBorderWidth
@@ -678,7 +680,6 @@ final class IconsView: NSView {
             return .move
         case .app:
             guard defaults.openFilesOnDrop,
-                  Bundle(url: item.url)?.bundleIdentifier == item.id,
                   !FileDrop.requiresRunConfirmation(appID: item.id, urls: urls ?? FileDrop.urls(from: board))
             else { return [] }
             return FileDrop.operation(for: mask, pasteboard: board)
@@ -693,6 +694,10 @@ final class IconsView: NSView {
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         let i = index(at: convert(sender.draggingLocation, from: nil))
         let operation = i.map { dropOperation(sender, on: items[$0]) } ?? []
+        if !operation.isEmpty, let i, items[i].kind == .app {
+            if i != dropIndex { dropApplication = ApplicationTarget(items[i]) }
+            guard dropApplication != nil else { highlightDrop(nil); return [] }
+        }
         highlightDrop(operation.isEmpty ? nil : i)
         return operation
     }
@@ -713,7 +718,9 @@ final class IconsView: NSView {
                 if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
             }
         case .app:
-            openDroppedFiles(urls, items[i].url)
+            // Bundle(url:) may cache a previous installation even after an update.
+            guard let selected = dropApplication, selected == ApplicationTarget(items[i]) else { return false }
+            openDroppedFiles(urls, selected.url)
         default: return false
         }
         return true

@@ -3,6 +3,42 @@ import XCTest
 @testable import DockEcho
 
 final class FileDropSafetyTests: XCTestCase {
+    @MainActor func testDropRejectsReplacedManifestAndInstallationBeforeAnyDelivery() throws {
+        _ = NSApplication.shared
+        let fixtures = ToolApplications()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { fixtures.clean(); defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: FileTrayConstants.openWithDropKey)
+        let url = try fixtures.make("样本")
+        let item = DockItem(id: "example.synthetic", url: url, name: "样本", isRunning: false, kind: .app)
+        let file = fixtures.root.appendingPathComponent("测试.txt")
+        try Data([1, 2]).write(to: file)
+        let view = IconsView(frame: NSRect(x: 0, y: 0, width: 300, height: 90))
+        view.defaults = defaults
+        view.configure(items: [item], settings: DockSettings())
+        var deliveries = 0
+        view.openDroppedFiles = { _, _ in deliveries += 1 }
+        let drag = FileDrag()
+        defer { drag.draggingPasteboard.releaseGlobally() }
+        drag.draggingLocation = NSPoint(x: view.bounds.midX, y: view.metrics.base / 2)
+        XCTAssertTrue(drag.draggingPasteboard.writeObjects([file as NSURL, fixtures.root as NSURL]))
+
+        XCTAssertEqual(view.draggingEntered(drag), .copy)
+        _ = try fixtures.make("样本", identifier: "example.changed")
+        XCTAssertFalse(AppLaunch.matches(item))
+        XCTAssertFalse(view.performDragOperation(drag))
+        XCTAssertEqual(deliveries, 0)
+
+        _ = try fixtures.make("样本")
+        XCTAssertEqual(view.draggingEntered(drag), .copy)
+        try FileManager.default.moveItem(at: url, to: fixtures.root.appendingPathComponent("原版.app"))
+        _ = try fixtures.make("样本")
+        XCTAssertFalse(view.performDragOperation(drag))
+        XCTAssertEqual(deliveries, 0)
+        XCTAssertEqual(try Data(contentsOf: file), Data([1, 2]))
+    }
+
     func testTerminalPolicyOnlyAllowsVerifiedDirectories() throws {
         let folder = FileManager.default.temporaryDirectory
         let missing = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)

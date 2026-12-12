@@ -36,7 +36,7 @@ enum TrashState {
 }
 
 enum DockModel {
-    private static let finderURL = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+    private static let finderURL = TrashMenuConstants.finderURL
 
     private static func entries(_ key: String) -> [[String: Any]] {
         DockSettings.value(key) as? [[String: Any]] ?? []

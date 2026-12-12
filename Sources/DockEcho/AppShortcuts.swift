@@ -27,8 +27,14 @@ enum AppLaunch: Equatable {
         guard item.kind == .app, item.url.isFileURL, item.url.host?.isEmpty != false,
               item.url.pathExtension.lowercased() == "app",
               let info = CFBundleCopyInfoDictionaryForURL(item.url as CFURL) as? [String: Any],
-              info["CFBundlePackageType"] as? String == "APPL",
-              info["CFBundleIdentifier"] as? String == item.id else { return false }
+              info["CFBundleIdentifier"] as? String == item.id,
+              let kind = info["CFBundlePackageType"] as? String else { return false }
+        // The system Finder is a FNDR package, not a regular APPL bundle.
+        if kind == TrashMenuConstants.finderPackage {
+            return item.id == TrashMenuConstants.finderID
+                && item.url.resolvingSymlinksInPath().path == TrashMenuConstants.finderURL.path
+        }
+        guard kind == "APPL" else { return false }
         return item.id != AppShortcutConstants.cursor || info["CFBundleName"] as? String == AppShortcutConstants.cursorName
     }
 

@@ -1,5 +1,19 @@
 import AppKit
 
+/// Bind one user selection to the resolved installation, not just its bundle identifier.
+struct ApplicationTarget: Equatable {
+    let identifier: String
+    private let installation: FileTrayItem
+    var url: URL { installation.url }
+
+    init?(_ item: DockItem) {
+        guard AppLaunch.matches(item),
+              let installation = FileTrayItem(item.url.resolvingSymlinksInPath()) else { return nil }
+        self.installation = installation
+        identifier = item.id
+    }
+}
+
 enum FileDrop {
     static func localAttributes(of url: URL) -> [FileAttributeKey: Any]? {
         guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost" else { return nil }

@@ -40,6 +40,8 @@ enum DockCoverConstants {
 
 enum TrashMenuConstants {
     static let finderID = "com.apple.finder"
+    static let finderURL = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+    static let finderPackage = "FNDR"
 
     // 直接使用系统程序坞的菜单译名；未找到资源时仍可显示英文菜单。
     private static let strings: Bundle? = {
