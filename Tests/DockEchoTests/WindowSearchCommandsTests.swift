@@ -1,0 +1,263 @@
+import AppKit
+import Carbon.HIToolbox
+import XCTest
+@testable import DockEcho
+
+@MainActor
+final class WindowSearchCommandsTests: XCTestCase {
+    func testMenuIsAvailableWithoutAChordOnlyWhenEnabled() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let settings = DockEchoSettings.isolated(f.defaults)
+        let host = settings.isolatedHost().app
+        defer { host.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let menu = host.startCommands()
+        let item = try XCTUnwrap(menu.item(withTitle: WindowSearchDefaults.menuTitle))
+        XCTAssertTrue(item.isHidden)
+        f.defaults.set(true, forKey: WindowSearchDefaults.enabled)
+        XCTAssertFalse(item.isHidden)
+        XCTAssertTrue(settings.system.shortcuts.choices.isEmpty)
+        f.defaults.set(false, forKey: WindowSearchDefaults.enabled)
+        XCTAssertTrue(item.isHidden)
+    }
+
+    func testMenuAndHotkeyReachTheSamePanelAndRetainAXSelection() throws {
+        let host = try SearchHost()
+        defer { host.stop() }
+        let first = AXUIElementCreateApplication(310)
+        let other = AXUIElementCreateApplication(311)
+        let second = AXUIElementCreateApplication(312)
+        let local = host.local.frame, remote = host.remote.frame
+        host.start(WindowSearchCatalog(windows: { pid in
+            XCTAssertFalse(Thread.isMainThread)
+            return pid == 31 ? [first, other] : [second]
+        }, frame: { window, _, _ in CFEqual(window, other) ? remote : local },
+        minimized: { CFEqual($0, other) }, title: { _ in "同名项目" }))
+        try host.click()
+        let panel = try host.loaded()
+        XCTAssertEqual(panel.table.numberOfRows, 3)
+        try panel.typeSearch("同名")
+        XCTAssertEqual(panel.table.numberOfRows, 3)
+        try panel.typeSearch("编辑器 同名")
+        XCTAssertEqual(panel.table.numberOfRows, 2)
+        try panel.pressSearchKey(kVK_DownArrow)
+        try panel.pressSearchKey(kVK_Return)
+        try host.wait { host.search.panel == nil }
+        XCTAssertEqual(host.focused.count, 1)
+        let chosen = try XCTUnwrap(host.focused.first)
+        XCTAssertTrue(CFEqual(chosen.element, other))
+        XCTAssertTrue(chosen.isMinimized)
+        XCTAssertEqual(chosen.windowID, 0)
+        XCTAssertEqual(panel.table.numberOfRows, 0)
+        XCTAssertTrue(panel.query.stringValue.isEmpty)
+        host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+        let key = try host.record()
+        key()
+        let front = try host.loaded()
+        XCTAssertTrue(front !== panel)
+        XCTAssertEqual(front.table.numberOfRows, 1)
+        XCTAssertTrue(try XCTUnwrap(front.all.first).window.pid == 32)
+        XCTAssertEqual(host.scopes, [false, true])
+        try front.pressSearchKey(kVK_Escape)
+        XCTAssertNil(host.search.panel)
+        XCTAssertEqual(host.focused.count, 1)
+    }
+
+    func testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen() throws {
+        for cause in ["pause", "exclude", "disable"] {
+            let host = try SearchHost()
+            defer { host.stop() }
+            let blocked = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+            let returned = DispatchSemaphore(value: 0)
+            let fast = AXUIElementCreateApplication(32)
+            let local = host.local.frame
+            host.start(WindowSearchCatalog(windows: { [AXUIElementCreateApplication($0)] },
+                frame: { _, _, _ in local }, minimized: { _ in false }, title: { element in
+                    if CFEqual(element, fast) { return "日程" }
+                    blocked.signal()
+                    XCTAssertEqual(resume.wait(timeout: .now() + 2), .success)
+                    returned.signal()
+                    return "迟到的标题"
+                }))
+            let key = try host.record()
+            key()
+            let first = try XCTUnwrap(host.search.panel)
+            try host.wait { first.table.numberOfRows == 1 }
+            XCTAssertEqual(blocked.wait(timeout: .now() + 1), .success)
+            XCTAssertTrue(first.loading)
+            try first.typeSearch("日程")
+            XCTAssertEqual(first.table.numberOfRows, 1)
+            switch cause {
+            case "pause": host.privacy.paused = true
+            case "exclude": host.privacy.excludeApp("org.sample.editor", true)
+            default:
+                host.f.defaults.set(false, forKey: WindowSearchDefaults.enabled)
+                XCTAssertNil(host.f.registrar.callbacks[host.f.first])
+                XCTAssertTrue(host.item.isHidden)
+                key()
+            }
+            XCTAssertNil(host.search.panel)
+            XCTAssertTrue(first.query.stringValue.isEmpty)
+            XCTAssertEqual(first.table.numberOfRows, 0)
+            host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+            host.privacy.paused = false
+            host.privacy.excludeApp("org.sample.editor", false)
+            host.f.defaults.set(true, forKey: WindowSearchDefaults.enabled)
+            try host.click()
+            let next = try host.loaded()
+            resume.signal()
+            XCTAssertEqual(returned.wait(timeout: .now() + 1), .success)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertTrue(next === host.search.panel)
+            XCTAssertEqual(next.all.map(\.window.title), ["日程"])
+            XCTAssertTrue(first.all.isEmpty)
+            XCTAssertTrue(host.focused.isEmpty)
+        }
+    }
+
+    func testAccessAndDestinationDeniedWithoutEnumeration() throws {
+        let host = try SearchHost()
+        defer { host.stop() }
+        host.start(WindowSearchCatalog(windows: { _ in XCTFail("no enumeration"); return [] }))
+        host.authorized = false
+        try host.click()
+        XCTAssertEqual(host.explanations, 1)
+        XCTAssertNil(host.search.panel)
+        host.authorized = true
+        host.privacy.excludeDisplay(host.local.id, true)
+        try host.click()
+        host.privacy.excludeDisplay(host.local.id, false)
+        host.privacy.paused = true
+        try host.click()
+        host.privacy.paused = false
+        let key = try host.record()
+        host.f.display = .max
+        key()
+        XCTAssertTrue(host.scopes.isEmpty)
+        XCTAssertNil(host.search.panel)
+        XCTAssertEqual(host.explanations, 1)
+    }
+
+    func testClosedSelectedElementDoesNotRedirectToSameNameAndPrivacyCancelsValidation() throws {
+        for closed in [true, false] {
+            let host = try SearchHost()
+            defer { host.stop() }
+            let a = AXUIElementCreateApplication(102), b = AXUIElementCreateApplication(103)
+            let local = host.local.frame
+            let validating = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+            var listed = false
+            host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+            host.start(WindowSearchCatalog(windows: { _ in
+                if !listed { listed = true; return [a, b] }
+                validating.signal()
+                XCTAssertEqual(resume.wait(timeout: .now() + 2), .success)
+                return closed ? [a] : [a, b]
+            }, frame: { _, _, _ in local }, minimized: { _ in false }, title: { _ in "完全同名" }))
+            try host.click()
+            let panel = try host.loaded()
+            try panel.pressSearchKey(kVK_DownArrow)
+            try panel.pressSearchKey(kVK_Return)
+            XCTAssertEqual(validating.wait(timeout: .now() + 1), .success)
+            if !closed { host.privacy.paused = true }
+            resume.signal()
+            try host.wait { host.search.panel == nil }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertTrue(host.focused.isEmpty)
+        }
+    }
+
+    func testSourceMoveAndSpaceSwitchClearTitles() throws {
+        let host = try SearchHost()
+        defer { host.stop() }
+        let local = host.local.frame, remote = host.remote.frame
+        let lock = NSLock()
+        var bounds = local
+        host.privacy.hideMirrors = true
+        host.start(WindowSearchCatalog(windows: { [AXUIElementCreateApplication($0)] },
+            frame: { _, _, _ in lock.withLock { bounds } }, minimized: { _ in false }, title: { _ in "已打开" }))
+        try host.click()
+        let first = try host.loaded()
+        XCTAssertEqual(first.table.numberOfRows, 2)
+        lock.withLock { bounds = remote }
+        try host.wait { host.search.panel == nil }
+        XCTAssertTrue(first.all.isEmpty)
+        try host.click()
+        let mirrored = try host.loaded()
+        XCTAssertTrue(mirrored.all.isEmpty)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        XCTAssertNil(host.search.panel)
+    }
+}
+
+/// Real application commands, isolated preferences and event delivery. No system hotkey, input, or app activation.
+@MainActor
+private final class SearchHost {
+    let f = ShortcutFixture()
+    let local: PreviewPrivacyDisplay
+    let remote: PreviewPrivacyDisplay
+    lazy var privacy = PreviewPrivacy(defaults: f.defaults) { [local, remote] _ in [local, remote] }
+    lazy var keys = DockEchoShortcuts(defaults: f.defaults, registrar: f.registrar, notifications: f.center) { [weak self] in
+        self?.f.display
+    }
+    var host: AppDelegate!
+    var search: WindowSearchController!
+    var item: NSMenuItem!
+    var scopes = [Bool]()
+    var focused = [WindowInfo]()
+    var explanations = 0
+    var authorized = true
+
+    init() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
+        local = PreviewPrivacyDisplay(id: ScreenGeometry.displayKey(screen), name: "示例", frame: screen.frame)
+        remote = PreviewPrivacyDisplay(id: "remote", name: "示例",
+            frame: screen.frame.offsetBy(dx: screen.frame.width, dy: 0), mirrored: true)
+        f.display = ScreenGeometry.displayID(screen)
+        f.defaults.set(true, forKey: WindowSearchDefaults.enabled)
+    }
+
+    func start(_ catalog: WindowSearchCatalog) {
+        search = WindowSearchController(defaults: f.defaults, privacy: privacy, catalog: catalog,
+            applications: { [unowned self] frontOnly in
+                scopes.append(frontOnly)
+                let first = WindowSearchApp(pid: 31, bundleID: "org.sample.editor", name: "编辑器")
+                let second = WindowSearchApp(pid: 32, bundleID: "org.sample.calendar", name: "日历")
+                return frontOnly ? [second] : [first, second]
+            }, hasAccess: { [unowned self] in authorized },
+            present: { panel in panel.contentView?.layoutSubtreeIfNeeded(); XCTAssertFalse(panel.isVisible) },
+            focus: { [unowned self] in XCTAssertTrue(Thread.isMainThread); focused.append($0) },
+            explainAccess: { [unowned self] in explanations += 1 })
+        host = AppDelegate(settings: .isolated(f.defaults, shortcuts: keys, privacy: privacy), notifications: f.center,
+                           windowSearch: search, permissionState: { (false, false) })
+        item = host.startCommands().item(withTitle: WindowSearchDefaults.menuTitle)
+    }
+
+    func click() throws {
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+    }
+
+    func record() throws -> () -> Void {
+        keys.beginRecording(.openWindowSearch)
+        keys.finishRecording(f.first)
+        return try XCTUnwrap(f.registrar.callbacks[f.first])
+    }
+
+    func wait(_ condition: () -> Bool) throws {
+        let end = Date().addingTimeInterval(1.5)
+        while !condition() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(condition())
+    }
+
+    func loaded() throws -> WindowSearchPanel {
+        let panel = try XCTUnwrap(search.panel)
+        try wait { !panel.loading }
+        return panel
+    }
+
+    func stop() {
+        host?.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        f.cleanUp()
+    }
+}

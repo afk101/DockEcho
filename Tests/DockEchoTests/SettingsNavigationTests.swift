@@ -11,7 +11,7 @@ extension DockEchoSettings {
         return (host, tools)
     }
 
-    @MainActor static func isolated(_ defaults: UserDefaults, shortcuts: DockEchoShortcuts? = nil,
+    @MainActor static func isolated(_ defaults: UserDefaults, shortcuts: DockEchoShortcuts? = nil, privacy: PreviewPrivacy? = nil,
                                     controller: DockController? = nil) -> Self {
         let dock = SampleDock(id: CGMainDisplayID())
         let controller = controller ?? DockController(realDock: dock, defaults: defaults, cover: dock) { _ in }
@@ -22,7 +22,7 @@ extension DockEchoSettings {
         let manager = shortcuts ?? DockEchoShortcuts(defaults: defaults, registrar: TestShortcutRegistrar(),
                                           notifications: NotificationCenter(), pointerDisplay: { nil })
         // Keep a real display's UUID and localized name out of exported samples.
-        let privacy = PreviewPrivacy(defaults: defaults) { _ in
+        let privacy = privacy ?? PreviewPrivacy(defaults: defaults) { _ in
             [PreviewPrivacyDisplay(id: "SAMPLE", name: "示例屏幕", frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))]
         }
         return Self(controller: controller, previews: PreviewPreferences(defaults: defaults),

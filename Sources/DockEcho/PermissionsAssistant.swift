@@ -132,10 +132,12 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     private let nextButton = NSButton(title: "Next", target: nil, action: nil)
 
     /// Missing permissions only; all of them when opened from the menu with nothing missing.
-    override init() {
-        let missing = Self.missingPermissions
+    init(requesting permission: AssistantPermission? = nil) {
+        // A window search only needs Accessibility. Do not probe screen recording for it.
+        let missing = permission.map { [$0] } ?? Self.missingPermissions
         permissions = missing.isEmpty ? AssistantPermission.allCases : missing
         pages = [.welcome] + permissions.map { .permission($0) }
+        if permission != nil { index = 1 }
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()

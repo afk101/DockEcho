@@ -15,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     )
     private var controller: DockController { settings.controller }
     private lazy var settingsWindow = DockEchoSettingsWindow(settings: settings)
+    private lazy var windowSearch = WindowSearchController(defaults: controller.defaults, privacy: settings.privacy) {
+        [weak self] in self?.showAssistant(requesting: .accessibility)
+    }
     private let permissionState: () -> (accessibility: Bool, recording: Bool)
     private let notifications: NotificationCenter
     private var commandsStarted = false
@@ -33,14 +36,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let screenRecordingItem = NSMenuItem(title: "Screen Recording…", action: nil, keyEquivalent: "")
 
     private let trayItem = NSMenuItem(title: FileTrayConstants.menuTitle, action: nil, keyEquivalent: "")
+    private let searchItem = NSMenuItem(title: WindowSearchDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let toolsItem = NSMenuItem(title: ToolLayout.menuTitle, action: nil, keyEquivalent: "")
 
     init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
+         windowSearch: WindowSearchController? = nil,
          permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
         self.notifications = notifications
         self.permissionState = permissionState
         super.init()
         if let settings { self.settings = settings }
+        if let windowSearch { self.windowSearch = windowSearch }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -84,6 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.addObserver(self, selector: #selector(openTrayOnPointerDisplay(_:)),
                                   name: .dockEchoOpenFileTrayRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(searchOnPointerDisplay(_:)),
+                                  name: .dockEchoOpenWindowSearchRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
                                                name: UserDefaults.didChangeNotification, object: controller.defaults)
         settings.system.shortcuts.start()
@@ -92,6 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(mainMenu, "About DockEcho…", #selector(showAbout))
         mainMenu.addItem(.separator())
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
+        configure(searchItem, #selector(searchWindows))
+        mainMenu.addItem(searchItem)
         configure(trayItem, #selector(openTray))
         mainMenu.addItem(trayItem)
         configure(toolsItem, #selector(openTools))
@@ -141,8 +151,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard commandsStarted else { return }
         settings.system.shortcuts.stop()
+        windowSearch.dismiss()
         notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         mainMenu.removeAllItems()
         commandsStarted = false
@@ -167,6 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displayItem.state = GeneralPreference.openOnClickedDisplay.value(in: defaults) ? .on : .off
         fitItem.state = GeneralPreference.keepWindowsClearOfDock.value(in: defaults) ? .on : .off
         controller.refreshFileTray()
+        settings.system.shortcuts.refreshAvailability()
+        windowSearch.settingsChanged()
+        searchItem.isHidden = !defaults.windowSearchEnabled || settings.privacy.rules.paused || settings.privacy.rules.invalidLists
         trayItem.isHidden = !defaults.fileTrayEnabled
         toolsItem.isHidden = !controller.panels.tools.isEnabled
     }
@@ -199,6 +214,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleCopies() { controller.copiesHidden.toggle() }
 
+    @objc private func searchWindows() {
+        guard commandsStarted, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+        else { return }
+        windowSearch.show(on: screen)
+    }
+
+    @objc private func searchOnPointerDisplay(_ note: Notification) {
+        guard commandsStarted, let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
+              let screen = ScreenGeometry.screen(withID: id) else { return }
+        windowSearch.show(on: screen)
+    }
+
     @objc private func openTrayOnPointerDisplay(_ note: Notification) {
         guard controller.defaults.fileTrayEnabled,
               let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
@@ -213,12 +240,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openTools() { controller.panels.tools.show() }
 
-    @objc private func showPermissionsAssistant() {
+    @objc private func showPermissionsAssistant() { showAssistant(requesting: nil) }
+
+    private func showAssistant(requesting permission: AssistantPermission?) {
         if let assistant {
             assistant.show()
             return
         }
-        let newAssistant = PermissionsAssistant()
+        let newAssistant = PermissionsAssistant(requesting: permission)
         newAssistant.onClose = { [weak self] in self?.assistant = nil }
         assistant = newAssistant
         newAssistant.show()

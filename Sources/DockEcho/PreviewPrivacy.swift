@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-struct PreviewPrivacyDisplay: Identifiable {
+struct PreviewPrivacyDisplay: Identifiable, Equatable {
     let id: String
     let name: String
     let frame: NSRect

@@ -8,7 +8,7 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
     let table = NSTableView()
     private let status = NSTextField(labelWithString: "")
     private let empty = NSTextField(labelWithString: "")
-    private var all: [WindowSearchResult] = []
+    private(set) var all: [WindowSearchResult] = []
     private var filtered: [WindowSearchResult] = []
     private(set) var loading = true
     private(set) var revision = 0

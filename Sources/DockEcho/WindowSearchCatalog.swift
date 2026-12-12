@@ -95,8 +95,13 @@ struct WindowSearchCatalog {
     func stillPresent(_ result: WindowSearchResult, in context: WindowSearchContext) -> Bool {
         let window = result.window
         guard context.allows(result.app), window.pid == result.app.pid,
-              let height = context.policy.displays.first?.frame.height,
-              windows(window.pid).contains(where: { CFEqual($0, window.element) }),
+              windows(window.pid).contains(where: { CFEqual($0, window.element) }) else { return false }
+        return sameSource(result, in: context)
+    }
+
+    func sameSource(_ result: WindowSearchResult, in context: WindowSearchContext) -> Bool {
+        let window = result.window
+        guard let height = context.policy.displays.first?.frame.height,
               let bounds = frame(window.element, window.pid, height) else { return false }
         return context.source(at: bounds)?.id == result.source
     }
