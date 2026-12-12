@@ -10,11 +10,13 @@ final class FolderPreviewPreferences: ObservableObject {
     @Published var delay: TimeInterval { didSet { save(delay, for: Key.delay) } }
     @Published var sort: FolderSort { didSet { save(sort.rawValue, for: Key.sort) } }
     @Published var showHidden: Bool { didSet { save(showHidden, for: Key.showHidden) } }
+    @Published var previewFiles: Bool { didSet { save(previewFiles, for: Key.previewFiles) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         enabled = defaults.object(forKey: Key.enabled) as? Bool ?? Key.enabledByDefault
         showHidden = defaults.object(forKey: Key.showHidden) as? Bool ?? Key.hiddenByDefault
+        previewFiles = defaults.object(forKey: Key.previewFiles) as? Bool ?? Key.previewFilesByDefault
         let seconds = defaults.object(forKey: Key.delay) as? TimeInterval
         delay = Key.delays.first { $0 == seconds } ?? Key.delaySeconds
         sort = defaults.string(forKey: Key.sort).flatMap(FolderSort.init) ?? Key.defaultSort
@@ -52,6 +54,9 @@ struct FolderPreviewSettingsPage: View {
                 }
                 Divider()
                 SettingsToggle("显示隐藏文件", isOn: $preferences.showHidden)
+                Divider()
+                SettingsToggle("按空格预览文件", detail: "点列表右上角的键盘按钮，用 ↑ ↓ 选中本地图片或 PDF。按空格预览，再按一次返回列表。",
+                               isOn: $preferences.previewFiles)
             }
             .disabled(!preferences.enabled)
         }
