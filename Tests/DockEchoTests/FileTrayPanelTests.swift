@@ -228,11 +228,14 @@ final class FileTrayPanelTests: XCTestCase {
         }
         XCTAssertTrue(view.bounds.contains(view.removeButton.convert(view.removeButton.bounds, to: view)))
         XCTAssertTrue(view.bounds.contains(view.clearButton.convert(view.clearButton.bounds, to: view)))
+        try Self.capture(try XCTUnwrap(view.superview), name: name)
+    }
+
+    @MainActor static func capture(_ frame: NSView, name: String) throws {
         guard ProcessInfo.processInfo.environment["DOCKECHO_TRAY_PREVIEWS"] == "1" else { return }
         let destination = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent(".build/tray-previews", isDirectory: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        let frame = try XCTUnwrap(view.superview)
         frame.layoutSubtreeIfNeeded()
         frame.displayIfNeeded()
         let rep = try XCTUnwrap(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
