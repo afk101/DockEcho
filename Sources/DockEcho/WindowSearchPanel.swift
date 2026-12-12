@@ -218,22 +218,29 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
 
     func numberOfRows(in tableView: NSTableView) -> Int { filtered.count }
 
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { SearchHighlight() }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { WindowResultHighlight() }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let result = filtered[row]
+        filtered[row].cell()
+    }
+}
+
+extension WindowSearchResult {
+    /// Search and pins show the same origin and restoration state.
+    @MainActor func cell() -> NSTableCellView {
+        typealias C = WindowSearchLayout
         let cell = NSTableCellView()
-        let name = result.window.title.isEmpty ? "无标题窗口" : result.window.title
+        let name = window.title.isEmpty ? "无标题窗口" : window.title
         let title = NSTextField(labelWithString: name)
         title.font = SettingsWindowFont.label
-        let detail = NSTextField(labelWithString: "\(result.app.name)  ·  \(result.screenLabel)")
+        let detail = NSTextField(labelWithString: "\(app.name)  ·  \(screenLabel)")
         detail.font = .preferredFont(forTextStyle: .callout)
         detail.textColor = .labelColor
         for label in [title, detail] {
             label.lineBreakMode = .byTruncatingMiddle
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
-        let image = result.app.process?.icon ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)!
+        let image = app.process?.icon ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)!
         let icon = NSImageView(image: image)
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.contentTintColor = .controlAccentColor
@@ -243,7 +250,7 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         labels.spacing = C.labelGap
         let content = NSStackView(views: [icon, labels])
         content.spacing = C.inset
-        if result.window.isMinimized {
+        if window.isMinimized {
             let minimized = NSTextField(labelWithString: "已最小化")
             minimized.font = .preferredFont(forTextStyle: .callout)
             minimized.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -264,7 +271,7 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
     }
 }
 
-private final class SearchHighlight: NSTableRowView {
+final class WindowResultHighlight: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 
     override func drawSelection(in dirtyRect: NSRect) {

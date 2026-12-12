@@ -22,3 +22,13 @@ extension UserDefaults {
         object(forKey: WindowPinDefaults.onCopies) as? Bool ?? WindowPinDefaults.copiesByDefault
     }
 }
+
+enum WindowPinLayout {
+    static let width: CGFloat = 420
+    static let minimumWidth: CGFloat = 306
+    static let header: CGFloat = 46
+    static let footer: CGFloat = 46
+    static let minimumRows = 2
+    static let visibleRows = 4
+    static let editorHeight: CGFloat = 190
+}
