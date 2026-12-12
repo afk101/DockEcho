@@ -22,6 +22,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                                   backing: .buffered, defer: true)
     private let detail = NSView()
     private let categories = NSTableView()
+    private let chooseSettingsFile: SettingsTransfer.Choose?
+    private var transfer: SettingsTransfer?
     private var presentationObservation: AnyCancellable?
     private let limit = NSPopUpButton(frame: .zero, pullsDown: false)
     private let custom = NSTextField(string: "")
@@ -31,7 +33,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private let settings: DockEchoSettings
     private var defaults: UserDefaults { settings.controller.defaults }
 
-    init(settings: DockEchoSettings) {
+    init(settings: DockEchoSettings, chooseSettingsFile: SettingsTransfer.Choose? = nil) {
+        self.chooseSettingsFile = chooseSettingsFile
         self.settings = settings
         super.init()
         window.title = SettingsWindowText.title
@@ -142,16 +145,18 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         if protected {
             // Detach even a scrolled or miniaturized page. No overlay above a live field editor.
             detail.isHidden = true
+            transfer?.reset()
             window.dismissPrivateSheets()
             custom.abortEditing()
             window.makeFirstResponder(categories)
             window.undoManager?.removeAllActions()
             select(.privacy)
             detail.isHidden = false
-        } else if SettingsCategory.allCases.indices.contains(categories.selectedRow),
-                  SettingsCategory.allCases[categories.selectedRow].containsPrivateNames {
+        } else if SettingsCategory.allCases.indices.contains(categories.selectedRow) {
+            let current = SettingsCategory.allCases[categories.selectedRow]
             // Do not reveal a path, display or launcher merely because protection ended.
-            select(.general)
+            // Rebuild General with fresh transfer controls, never its previous preview.
+            if current.containsPrivateNames || current == .general { select(.general) }
         }
     }
 
@@ -195,7 +200,16 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         settings.system.shortcuts.cancelRecording()
         // A rejected draft must still explain the retained value when the user comes back.
         if category == .projects && !settings.privacy.presentationProtected { refreshControls(error: showingError) }
+        transfer?.reset()
+        transfer = category == .general && !settings.privacy.presentationProtected
+            ? SettingsTransfer(settings: settings, window: window, choose: chooseSettingsFile) : nil
         let pageContent = page(for: category)
+        let scroll = ScrollView {
+            pageContent
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SettingsWindowLayout.margin)
+                .padding(.bottom, SettingsWindowLayout.margin)
+        }
         let host = NSHostingView(rootView:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
                 Text(category.rawValue)
@@ -203,11 +217,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, SettingsWindowLayout.margin)
                     .padding(.top, SettingsWindowLayout.pageTopInset)
-                ScrollView {
-                    pageContent
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, SettingsWindowLayout.margin)
-                        .padding(.bottom, SettingsWindowLayout.margin)
+                if let transfer {
+                    TransferDetail(transfer: transfer, general: scroll)
+                } else {
+                    scroll
                 }
             }
             .background(Color(nsColor: .windowBackgroundColor)
@@ -243,7 +256,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private func settingsPage(for category: SettingsCategory) -> some View {
         switch category {
         case .general:
-            GeneralSettingsPage(settings: settings)
+            VStack(spacing: SettingsWindowLayout.sectionGap) {
+                GeneralSettingsPage(settings: settings)
+                if let transfer { TransferActions(transfer: transfer) }
+            }
         case .projects:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
                 SettingsGroup(SettingsWindowText.projectsGroup) {
@@ -354,6 +370,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     func windowWillClose(_ notification: Notification) {
+        transfer?.reset()
         settings.system.shortcuts.cancelRecording()
     }
 

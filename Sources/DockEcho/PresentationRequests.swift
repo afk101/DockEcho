@@ -59,7 +59,7 @@ extension NSWindow {
     func dismissPrivateSheets() {
         for sheet in sheets {
             sheet.orderOut(nil)
-            if let picker = sheet as? NSOpenPanel { picker.cancel(nil) }
+            if let picker = sheet as? NSSavePanel { picker.cancel(nil) }
             else { endSheet(sheet, returnCode: .cancel) }
         }
     }

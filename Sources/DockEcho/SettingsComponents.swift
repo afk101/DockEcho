@@ -80,6 +80,8 @@ struct SettingsButton: NSViewRepresentable {
     let title: String
     var label: String?
     var prominent = false
+    var checked: Bool?
+    var isCancel = false
     let action: () -> Void
 
     final class Coordinator: NSObject {
@@ -90,11 +92,19 @@ struct SettingsButton: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSButton {
-        NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press))
+        if checked != nil {
+            return NSButton(checkboxWithTitle: title, target: context.coordinator, action: #selector(Coordinator.press))
+        }
+        return NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press))
     }
 
     func updateNSView(_ button: NSButton, context: Context) {
         button.title = title
+        if let checked { button.state = checked ? .on : .off }
+        if isCancel {
+            button.keyEquivalentModifierMask = []
+            button.keyEquivalent = "\u{1b}"
+        }
         button.bezelColor = prominent ? .controlAccentColor : nil
         button.isEnabled = context.environment.isEnabled
         button.setAccessibilityLabel(label ?? title)
