@@ -90,6 +90,10 @@ final class FileDropSafetyTests: XCTestCase {
             return DockItem(id: id, url: url, name: id, isRunning: false, kind: .app)
         }
         let view = IconsView(frame: NSRect(x: 0, y: 0, width: 320, height: 110))
+        let suite = UUID().uuidString
+        view.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { view.defaults.removePersistentDomain(forName: suite) }
+        view.defaults.set(true, forKey: FileTrayConstants.openWithDropKey)
         view.configure(items: applications, settings: DockSettings())
         var deliveries: [([URL], URL)] = []
         view.openDroppedFiles = { deliveries.append(($0, $1.url)) }

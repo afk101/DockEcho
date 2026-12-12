@@ -23,18 +23,23 @@ final class DockFileDropTests: XCTestCase {
         view.configure(items: [item], settings: DockSettings())
         let drag = FileDrag()
         defer { drag.draggingPasteboard.releaseGlobally() }
-        let defaults = UserDefaults.standard
-        let original = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-        defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        view.defaults = defaults
+        view.openDroppedFiles = { _, _ in XCTFail("Unexpected delivery") }
         drag.draggingLocation = NSPoint(x: view.bounds.midX, y: view.metrics.base / 2)
         XCTAssertTrue(drag.draggingPasteboard.writeObjects([FileManager.default.temporaryDirectory as NSURL]))
+        XCTAssertNil(defaults.object(forKey: FileTrayConstants.openWithDropKey))
+        XCTAssertEqual(view.draggingEntered(drag), [])
+        XCTAssertFalse(view.performDragOperation(drag))
+        defaults.set(true, forKey: FileTrayConstants.openWithDropKey)
         XCTAssertEqual(view.draggingEntered(drag), .copy)
         drag.draggingSourceOperationMask = .move
         XCTAssertEqual(view.draggingUpdated(drag), [])
         drag.draggingSourceOperationMask = .copy
         XCTAssertEqual(view.draggingUpdated(drag), .copy)
-        defaults.setVolatileDomain(original.merging(["openFilesOnDrop": false]) { _, v in v },
-                                   forName: UserDefaults.argumentDomain)
+        defaults.set(false, forKey: FileTrayConstants.openWithDropKey)
         XCTAssertEqual(view.draggingUpdated(drag), [])
         XCTAssertFalse(view.performDragOperation(drag))
     }

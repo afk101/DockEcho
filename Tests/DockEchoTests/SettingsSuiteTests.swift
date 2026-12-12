@@ -100,6 +100,8 @@ final class SettingsSuiteTests: XCTestCase {
                 let key = try XCTUnwrap(DisplayChoice.connected().first?.id)
                 XCTAssertFalse(DisplayPreferences.load(for: key, defaults: reader).isEnabled)
             case .files:
+                try edit(0)
+                XCTAssertTrue(reader.openFilesOnDrop)
                 try edit(1)
                 try edit(2)
                 XCTAssertTrue(settings.folders.enabled)

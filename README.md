@@ -155,6 +155,7 @@ Supported settings:
 Not supported (no public API or too complex): minimized windows in the Dock, minimize effect,
 stacks (fan/grid) or custom Dock tile artwork. On copies you can optionally hover a pinned
 folder to browse one level, drop files onto apps, or share a temporary file tray across displays.
+Dropping onto apps is off until you enable **文件与暂存 → 拖到应用图标打开**. Saved choices are preserved.
 The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
 
 ## Notes

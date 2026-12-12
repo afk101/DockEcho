@@ -26,18 +26,20 @@ final class FileTraySettingsTests: XCTestCase {
         let view = try XCTUnwrap(panel.contentView)
         XCTAssertEqual(view.bounds.width, SettingsWindowLayout.minimumGroupWidth)
         try FileTrayPanelTests.capture(view, name: "settings-light")
-        let controls = switches(view)
-        XCTAssertEqual(controls.count, 2)
-        let open = try XCTUnwrap(controls.first { $0.state == .on })
-        let enabled = try XCTUnwrap(controls.first { $0.state == .off })
+        let controls = switches(view).sorted {
+            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+        }
+        XCTAssertEqual(controls.map(\.state), [.off, .off])
+        let open = try XCTUnwrap(controls.first)
+        let enabled = try XCTUnwrap(controls.last)
         enabled.state = .on
         XCTAssertTrue(enabled.sendAction(enabled.action, to: enabled.target))
         XCTAssertTrue(defaults.fileTrayEnabled)
-        XCTAssertTrue(defaults.openFilesOnDrop)
-        open.state = .off
+        XCTAssertFalse(defaults.openFilesOnDrop)
+        open.state = .on
         XCTAssertTrue(open.sendAction(open.action, to: open.target))
         XCTAssertTrue(defaults.fileTrayEnabled)
-        XCTAssertFalse(defaults.openFilesOnDrop)
+        XCTAssertTrue(defaults.openFilesOnDrop)
         let reopened = makePanel(.darkAqua)
         let nextView = try XCTUnwrap(reopened.contentView)
         let next = switches(nextView)
