@@ -107,7 +107,7 @@ final class DockWindow: NSPanel {
 
     private func reportHover(_ item: DockItem?, _ rectInView: NSRect, _ hit: NSRect) {
         guard let item else { onHover?(.away); return }
-        guard item.kind == .app, item.isRunning,
+        guard item.kind == .folder || (item.kind == .app && item.isRunning),
               let screen = ScreenGeometry.screen(withID: displayID) else {
             onHover?(.other)
             return
@@ -123,8 +123,9 @@ final class DockWindow: NSPanel {
         case .right:  anchor = NSRect(x: f.maxX - reach, y: icon.minY, width: reach, height: icon.height)
         }
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
-        onHover?(.app(HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
-                                  orientation: metrics.orientation, hitArea: hitArea)))
+        let target = HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
+                                 orientation: metrics.orientation, hitArea: hitArea)
+        onHover?(item.kind == .folder ? .folder(item.url, target) : .app(target))
     }
 
     // MARK: Auto-hide
