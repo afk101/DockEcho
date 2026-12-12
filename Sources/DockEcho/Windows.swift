@@ -191,14 +191,22 @@ enum WindowActions {
     /// Brings the window to the front on `screen`: un-minimizes it, moves it there if it is on
     /// another display, activates its app and raises it above the app's other windows.
     /// Omit the destination to activate the window on its original display.
-    static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil, request: MoveUndo.Request? = nil) {
+    /// A pinned selection can be invalidated between activation and the delayed raise.
+    static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil, request: MoveUndo.Request? = nil,
+                      allowed: (() -> Bool)? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
-              let app = NSRunningApplication(processIdentifier: window.pid) else { return }
+              let app = NSRunningApplication(processIdentifier: window.pid), allowed?() != false else { return }
         focusGeneration &+= 1
         let generation = focusGeneration
-        if app.isHidden { app.unhide() }
-        restore(window)
+        let hidden = app.isHidden
+        if hidden { app.unhide() }
+        let restored = restore(window)
+        if let allowed {
+            guard !window.isMinimized || restored else { return }
+            // Restoring can take time or put a window back on a different display.
+            if (hidden || restored) && !allowed() { return }
+        }
         if let screen {
             move(window, onto: screen, request: request)
         }
@@ -207,7 +215,7 @@ enum WindowActions {
         // Some apps reorder their windows while they activate: raise once more when that has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             guard generation == focusGeneration, app.isActive,
-                  AX.bool(window.element, kAXMinimizedAttribute) == false else { return }
+                  AX.bool(window.element, kAXMinimizedAttribute) == false, allowed?() != false else { return }
             raise(window.element)
         }
     }

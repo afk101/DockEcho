@@ -6,6 +6,7 @@ enum WindowPinDefaults {
     static let enabledByDefault = false
     static let copiesByDefault = true
     static let capacity = 6
+    static let checkInterval: TimeInterval = 1
     static let aliasLimit = 40
     static let title = "固定窗口"
     static let menuTitle = title + "…"

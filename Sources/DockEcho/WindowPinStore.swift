@@ -62,6 +62,12 @@ struct WindowPinAccess {
     var title: (AXUIElement) -> String = { AX.string($0, kAXTitleAttribute) ?? "" }
     var minimized: (AXUIElement) -> Bool? = { AX.bool($0, kAXMinimizedAttribute) }
 
+    func sameSource(_ row: WindowPinRow, in context: WindowSearchContext) -> Bool {
+        guard let height = context.policy.displays.first?.frame.height,
+              let bounds = frame(row.pin.element, row.pin.app.pid, height) else { return false }
+        return context.source(at: bounds)?.id == row.result.source
+    }
+
     /// Match the exact AX member *before* asking for any label. The shared frame reader
     /// also verifies the element PID, window role and size. Check all intersected displays.
     func inspect(_ pin: WindowPin, in context: WindowSearchContext, label: Bool = false,
