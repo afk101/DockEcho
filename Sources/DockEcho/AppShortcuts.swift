@@ -10,12 +10,16 @@ enum AppLaunch: Equatable {
         case VSCodeHistoryLayout.bundleID, AppShortcutConstants.cursor:
             return .arguments([AppShortcutConstants.newWindow])
         case AppShortcutConstants.chrome, AppShortcutConstants.edge:
-            return .arguments([AppShortcutConstants.newWindow, AppShortcutConstants.blankPage])
+            return .browserWindow()
         case AppShortcutConstants.terminal, AppShortcutConstants.iTerm:
             return .open(FileManager.default.homeDirectoryForCurrentUser)
         default:
             return nil
         }
+    }
+
+    static func browserWindow(options: [String] = []) -> AppLaunch {
+        .arguments([AppShortcutConstants.newWindow] + options + [AppShortcutConstants.blankPage])
     }
 
     func perform(in application: URL) {
@@ -49,17 +53,32 @@ extension DockActions {
 }
 
 extension IconsView {
+    private struct LaunchRequest {
+        let app: URL
+        let command: AppLaunch
+    }
+
     func addAppShortcuts(to menu: NSMenu, for item: DockItem) {
         guard item.kind == .app, UserDefaults.standard.bool(forKey: AppShortcutConstants.enabledKey),
-              AppLaunch.newWindow(for: item.id) != nil else { return }
-        let row = menu.addItem(withTitle: "新建窗口", action: #selector(openNewWindow(_:)), keyEquivalent: "")
-        row.representedObject = item
-        row.target = self
+              let newWindow = AppLaunch.newWindow(for: item.id) else { return }
+        addLaunch("新建窗口", command: newWindow, application: item.url, to: menu)
+        if item.id == AppShortcutConstants.chrome || item.id == AppShortcutConstants.edge {
+            let chrome = item.id == AppShortcutConstants.chrome
+            let option = chrome ? AppShortcutConstants.incognito : AppShortcutConstants.inPrivate
+            let title = chrome ? "新建无痕窗口" : "新建 InPrivate 窗口"
+            addLaunch(title, command: .browserWindow(options: [option]), application: item.url, to: menu)
+        }
         menu.addItem(.separator())
     }
 
-    @objc private func openNewWindow(_ sender: NSMenuItem) {
-        guard let item = sender.representedObject as? DockItem else { return }
-        DockActions.openNewWindow(item)
+    private func addLaunch(_ title: String, command: AppLaunch, application: URL, to menu: NSMenu) {
+        let row = menu.addItem(withTitle: title, action: #selector(performLaunch(_:)), keyEquivalent: "")
+        row.representedObject = LaunchRequest(app: application, command: command)
+        row.target = self
+    }
+
+    @objc private func performLaunch(_ sender: NSMenuItem) {
+        guard let request = sender.representedObject as? LaunchRequest else { return }
+        request.command.perform(in: request.app)
     }
 }

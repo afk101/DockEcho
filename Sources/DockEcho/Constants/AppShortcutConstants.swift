@@ -10,4 +10,6 @@ enum AppShortcutConstants {
 
     static let newWindow = "--new-window"
     static let blankPage = "about:blank"
+    static let incognito = "--incognito"
+    static let inPrivate = "--inprivate"
 }

@@ -28,4 +28,14 @@ final class AppShortcutMenuTests: XCTestCase {
         XCTAssertNil(try menu("org.example.Editor", enabled: true).item(withTitle: "新建窗口"))
         XCTAssertNil(try menu("com.microsoft.VSCode", enabled: true, kind: .folder).item(withTitle: "新建窗口"))
     }
+
+    func testPrivateWindowMatchesBrowserAndOthersDoNotOfferIt() throws {
+        for (id, title) in [("com.google.Chrome", "新建无痕窗口"), ("com.microsoft.edgemac", "新建 InPrivate 窗口")] {
+            let enabled = try menu(id, enabled: true)
+            XCTAssertNotNil(enabled.item(withTitle: title)?.action)
+            XCTAssertNil(enabled.item(withTitle: "使用个人资料"))
+            XCTAssertNil(try menu(id, enabled: false).item(withTitle: title))
+            XCTAssertNil(try menu("com.microsoft.VSCode", enabled: true).item(withTitle: title))
+        }
+    }
 }
