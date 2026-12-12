@@ -13,6 +13,7 @@ final class AppShortcutMenuTests: XCTestCase {
         _ = NSApplication.shared
         view = IconsView(frame: NSRect(x: 0, y: 0, width: 180, height: 90))
         view.appShortcuts.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        view.appShortcuts.profiles = BrowserProfiles(support: root, managedDirectory: { _ in false })
         view.appShortcuts.open = { [weak self] in self?.received.append(($0, $1)) }
         view.appShortcuts.unavailable = { [weak self] in self?.failures += 1 }
         view.appShortcuts.chooseDirectory = { _ in XCTFail("Unexpected picker") }
@@ -108,6 +109,101 @@ final class AppShortcutMenuTests: XCTestCase {
                      try menu("com.apple.Terminal", enabled: true, actualID: "org.example.Other")] {
             XCTAssertEqual(menu.items.map { $0.isSeparatorItem ? "|" : $0.title }, base)
         }
+    }
+
+    private func makeProfiles(_ folder: String) throws -> URL {
+        let data = root.appendingPathComponent(folder, isDirectory: true)
+        for key in ["Default", "Profile 2", "Profile 10", "Guest Profile", "Other", "Profile 3", "Profile 4"] {
+            try FileManager.default.createDirectory(at: data.appendingPathComponent(key), withIntermediateDirectories: true)
+        }
+        let cache: [String: Any] = [
+            "Default": ["name": "日常"], "Profile 2": ["name": "工作"], "Profile 10": ["name": "工作"],
+            "Guest Profile": ["name": "访客"], "Other": ["name": "未知"], "Profile 6": ["name": "已移除"],
+            "file://remote/share": ["name": "远端"], "Profile 7": ["name": 7],
+            "Profile 3": ["name": "远端", "remoteAuthority": "remote"],
+            "Profile 4": ["name": "未知路径", "path": "/elsewhere"]
+        ]
+        let state = data.appendingPathComponent("Local State")
+        try JSONSerialization.data(withJSONObject: ["profile": ["info_cache": cache]]).write(to: state)
+        return state
+    }
+
+    func testProfileSelectionIsSeparateAndSendsTheDirectoryNotDisplayName() throws {
+        for (id, path) in [("com.google.Chrome", "Google/Chrome"), ("com.microsoft.edgemac", "Microsoft Edge")] {
+            _ = try makeProfiles(path)
+            let prefs = view.appShortcuts.defaults
+            prefs.set(false, forKey: "appShortcutBrowserProfilesEnabled")
+            XCTAssertNil(try menu(id, enabled: true).item(withTitle: "使用个人资料"))
+            prefs.set(true, forKey: "appShortcutBrowserProfilesEnabled")
+            XCTAssertNil(try menu(id, enabled: false).item(withTitle: "使用个人资料"))
+            let sub = try XCTUnwrap(menu(id, enabled: true).item(withTitle: "使用个人资料")?.submenu)
+            XCTAssertEqual(sub.items.map(\.title), ["日常", "工作（Profile 2）", "工作（Profile 10）"])
+            try click("工作（Profile 2）", in: sub)
+            XCTAssertEqual(received.map(\.0), [.arguments(["--new-window", "--profile-directory=Profile 2", "about:blank"])])
+            XCTAssertEqual(received.map(\.1), [view.items[0].url])
+            received.removeAll()
+            prefs.set(false, forKey: "appShortcutBrowserProfilesEnabled")
+            try click("日常", in: sub)
+            XCTAssertTrue(received.isEmpty)
+        }
+    }
+
+    func testNoProfileLookupWhenDisabledAndNoFallbackOnUnknownOrUnreadableData() throws {
+        var reads = [String]()
+        let id = "com.google.Chrome"
+        let prefs = view.appShortcuts.defaults
+        view.appShortcuts.profiles.managedDirectory = { reads.append($0); return false }
+        let state = try makeProfiles("Google/Chrome")
+        func missing(_ id: String, enabled: Bool = true) throws {
+            let menu = try self.menu(id, enabled: enabled)
+            XCTAssertNil(menu.item(withTitle: "使用个人资料"))
+            XCTAssertEqual(menu.item(withTitle: "新建窗口") != nil, enabled)
+        }
+        try missing(id)
+        prefs.set(true, forKey: "appShortcutBrowserProfilesEnabled")
+        try missing(id, enabled: false)
+        try missing("com.apple.Terminal")
+        XCTAssertTrue(reads.isEmpty)
+        try missing("com.microsoft.edgemac") // Chrome has profiles, Edge has none.
+        XCTAssertEqual(reads, ["com.microsoft.edgemac"])
+        view.appShortcuts.profiles.managedDirectory = { _ in true }
+        try missing(id)
+        view.appShortcuts.profiles.managedDirectory = { _ in false }
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: state.path)
+        try missing(id)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: state.path)
+        let saved = root.appendingPathComponent("Other State")
+        try fm.moveItem(at: state, to: saved)
+        try fm.createSymbolicLink(at: state, withDestinationURL: saved)
+        try missing(id)
+        try fm.removeItem(at: state)
+        for value in ["{}", "{", #"{"profile":{"info_cache":{}}}"#] {
+            try Data(value.utf8).write(to: state)
+            try missing(id)
+        }
+        XCTAssertTrue(received.isEmpty)
+    }
+
+    func testProfileIsRecheckedAfterOpeningMenu() throws {
+        let fm = FileManager.default
+        let state = try makeProfiles("Google/Chrome")
+        let id = "com.google.Chrome"
+        view.appShortcuts.defaults.set(true, forKey: "appShortcutBrowserProfilesEnabled")
+        let sub = try XCTUnwrap(menu(id, enabled: true, running: true).item(withTitle: "使用个人资料")?.submenu)
+        let dir = state.deletingLastPathComponent().appendingPathComponent("Default")
+        let old = root.appendingPathComponent("Previous")
+        try fm.moveItem(at: dir, to: old)
+        try click("日常", in: sub)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: false)
+        try click("日常", in: sub) // same name and path, different directory
+        try fm.removeItem(at: dir)
+        try fm.createSymbolicLink(at: dir, withDestinationURL: old)
+        try click("日常", in: sub)
+        try fm.removeItem(at: state)
+        try click("工作（Profile 2）", in: sub)
+        XCTAssertEqual(failures, 4)
+        XCTAssertTrue(received.isEmpty)
     }
 
     func testPrivateWindowMatchesBrowserAndOthersDoNotOfferIt() throws {

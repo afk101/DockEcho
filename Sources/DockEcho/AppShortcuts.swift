@@ -83,6 +83,7 @@ extension DockActions {
 
 final class AppShortcutMenu: NSObject {
     var defaults = UserDefaults.standard
+    var profiles = BrowserProfiles()
     var open: (AppLaunch, URL) -> Void = { $0.perform(in: $1) }
     var chooseDirectory: (@escaping (URL) -> Void) -> Void = { selected in
         let panel = NSOpenPanel()
@@ -113,12 +114,32 @@ final class AppShortcutMenu: NSObject {
             let option = chrome ? AppShortcutConstants.incognito : AppShortcutConstants.inPrivate
             let title = chrome ? "新建无痕窗口" : "新建 InPrivate 窗口"
             add(title, to: menu) { self.launch(.browserWindow(options: [option]), for: item) }
+            addProfiles(to: menu, for: item)
         } else if item.id == AppShortcutConstants.terminal || item.id == AppShortcutConstants.iTerm {
             add("在文件夹中打开…", to: menu) {
                 self.chooseDirectory { self.launch(.open($0), for: item) }
             }
         }
         menu.addItem(.separator())
+    }
+
+    private func addProfiles(to menu: NSMenu, for item: DockItem) {
+        guard defaults.bool(forKey: AppShortcutConstants.profilesKey) else { return }
+        let entries = profiles.read(for: item.id)
+        guard !entries.isEmpty else { return }
+        let submenu = NSMenu()
+        for profile in entries {
+            let duplicate = entries.contains { $0.name == profile.name && $0.directory != profile.directory }
+            let title = duplicate ? "\(profile.name)（\(profile.directory)）" : profile.name
+            add(title, to: submenu) {
+                guard self.defaults.bool(forKey: AppShortcutConstants.profilesKey) else { return }
+                // Chromium could create a new profile if the directory vanished since the menu opened.
+                guard self.profiles.read(for: item.id).contains(where: profile.matches) else { return self.unavailable() }
+                let option = AppShortcutConstants.profileOption + profile.directory
+                self.launch(.browserWindow(options: [option]), for: item)
+            }
+        }
+        menu.addItem(withTitle: "使用个人资料", action: nil, keyEquivalent: "").submenu = submenu
     }
 
     private func launch(_ request: AppLaunch, for item: DockItem) {
