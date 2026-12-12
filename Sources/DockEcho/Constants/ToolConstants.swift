@@ -6,6 +6,10 @@ enum ToolPreferences {
     static let secondsKey = "toolsClockSeconds"
     static let weatherKey = "toolsWeather"
     static let musicKey = "toolsMusic"
+    static let launcherKey = "toolsLauncher"
+    static let applicationsKey = "toolsPinnedApplications"
+    static let showsLauncher = false
+    static let emptyApplications = Data()
     static let showsMusic = false
     static let showsWeather = false
     static let enabled = false
@@ -48,4 +52,9 @@ enum MusicCommand: AEEventID, CaseIterable {
     case play = 0x506C6179     // Play
     case pause = 0x50617573    // Paus
     case next = 0x4E657874     // Next
+}
+
+enum LauncherConstants {
+    static let limit = 9
+    static let unavailable = "应用已失效。请在设置中移除后重新添加。"
 }
