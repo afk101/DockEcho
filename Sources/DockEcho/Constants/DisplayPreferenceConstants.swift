@@ -9,6 +9,12 @@ enum WindowCountConstants {
     static let pillWhite: CGFloat = 0.12
 }
 
+enum ShelfOverlapConstants {
+    static let minimumConfirmation: TimeInterval = 0.25
+    static let sampleLifetime: TimeInterval = 2.5
+    static let dockBundleID = "com.apple.dock"
+}
+
 enum DisplayPreferenceConstants {
     static let keyPrefix = "displaySettings."
     static let defaultEnabled = true

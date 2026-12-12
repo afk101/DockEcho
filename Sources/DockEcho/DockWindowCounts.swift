@@ -6,18 +6,19 @@ struct DockWindowCounts: Equatable {
     private(set) var all: [String: Int] = [:]
     private(set) var local: [String: [String: Int]] = [:]
     private(set) var unplaced = Set<String>()
+    fileprivate(set) var overlapping = Set<CGDirectDisplayID>()
 
     static func read(owners: [pid_t: String], displays: [MoveDisplay] = [],
-                     installations: [pid_t: String] = [:]) -> Self? {
+                     installations: [pid_t: String] = [:], shelves: [CGDirectDisplayID: CGRect] = [:]) -> Self? {
         guard !owners.isEmpty,
               let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                    kCGNullWindowID) as? [[String: Any]],
               !rows.isEmpty else { return nil }
-        return counts(in: rows, owners: owners, displays: displays, installations: installations)
+        return counts(in: rows, owners: owners, displays: displays, installations: installations, shelves: shelves)
     }
 
     static func counts(in rows: [[String: Any]], owners: [pid_t: String], displays: [MoveDisplay] = [],
-                       installations: [pid_t: String] = [:]) -> Self {
+                       installations: [pid_t: String] = [:], shelves: [CGDirectDisplayID: CGRect] = [:]) -> Self {
         let minimum = WindowCountConstants.minimumSize
         var counts = Self()
         // A known empty screen and a display absent from this sample are different.
@@ -34,6 +35,14 @@ struct DockWindowCounts: Equatable {
                   rect.origin.x.isFinite, rect.origin.y.isFinite, rect.size.width.isFinite, rect.size.height.isFinite
             else { counts.unplaced.insert(id); continue }
             guard rect.size.width >= minimum.width, rect.size.height >= minimum.height else { continue }
+            // Unlike a count, an intersection belongs to every shelf touched, not just the
+            // largest display. Keep only the verdict, not the window's frame or identity.
+            if !shelves.isEmpty, pid != getpid(), id != ShelfOverlapConstants.dockBundleID,
+               (row[kCGWindowIsOnscreen as String] as? Bool) == true {
+                for (display, shelf) in shelves where !shelf.intersection(rect).isEmpty {
+                    counts.overlapping.insert(display)
+                }
+            }
             counts.all[id, default: 0] += 1
             // The same sample serves system tiles (bundle ID) and exact custom pins (install path).
             if let path = installations[pid], path != id { counts.all[path, default: 0] += 1 }
@@ -72,7 +81,10 @@ struct DockWindowSample {
     private var pending: Gap?
     private(set) var latest: DockWindowCounts?
 
-    mutating func receive(_ counts: DockWindowCounts?) -> Bool {
+    mutating func receive(_ result: DockWindowCounts?) -> Bool {
+        // Visibility consumes every fresh observation separately, even if the counts are identical.
+        var counts = result
+        counts?.overlapping = []
         guard counts != latest else { pending = nil; return false }
         if counts?.all.isEmpty != false {
             let gap: Gap = counts == nil ? .failure : .empty
