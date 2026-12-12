@@ -14,7 +14,7 @@ final class PreviewContentView: NSVisualEffectView {
     private var tiles: [PreviewTileView] = []
     private var maxWidth: CGFloat = 800
 
-    var onSelect: ((WindowInfo) -> Void)?
+    var onSelect: ((WindowInfo, Bool) -> Void)?
     var onClose: ((WindowInfo) -> Void)?
 
     var isEmpty: Bool { tiles.isEmpty }
@@ -48,7 +48,7 @@ final class PreviewContentView: NSVisualEffectView {
         header.stringValue = appName
         tiles = windows.map { info in
             let tile = PreviewTileView(info: info, placeholder: placeholder)
-            tile.onSelect = { [weak self] in self?.onSelect?(info) }
+            tile.onSelect = { [weak self] option in self?.onSelect?(info, option) }
             tile.onClose = { [weak self] in self?.onClose?(info) }
             addSubview(tile)
             return tile
@@ -104,7 +104,7 @@ final class PreviewTileView: NSView {
     }
 
     let info: WindowInfo
-    var onSelect: (() -> Void)?
+    var onSelect: ((Bool) -> Void)?
     var onClose: (() -> Void)?
 
     private let thumb = CALayer()
@@ -189,7 +189,9 @@ final class PreviewTileView: NSView {
     override func mouseDown(with event: NSEvent) {}
 
     override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onSelect?() }
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onSelect?(event.modifierFlags.contains(.option))
+        }
     }
 
     @objc private func closeClicked() { onClose?() }

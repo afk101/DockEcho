@@ -1,0 +1,47 @@
+import Foundation
+
+enum PreviewMode: String, CaseIterable {
+    case automatic, thumbnails, list
+    var title: String {
+        switch self {
+        case .automatic: return "自动"
+        case .thumbnails: return "缩略图"
+        case .list: return "标题列表"
+        }
+    }
+}
+
+enum PreviewSize: Int, CaseIterable {
+    case small = 160, medium = 220, large = 300
+    var title: String {
+        switch self {
+        case .small: return "小"
+        case .medium: return "中"
+        case .large: return "大"
+        }
+    }
+}
+
+enum PreviewSort: String, CaseIterable {
+    case system, title
+    var label: String { self == .system ? "系统顺序" : "窗口标题" }
+}
+
+enum PreviewDefaults {
+    static let enabled = "showWindowPreviews"       // Keep the original menu preference.
+    static let delay = "windowPreviewDelay"
+    static let skipSingle = "windowPreviewSkipSingle"
+    static let mode = "windowPreviewLayout"
+    static let size = "windowPreviewSize"
+    static let sort = "windowPreviewSort"
+    static let magnify = "windowPreviewMagnify"
+    static let originalFirst = "windowPreviewOriginalFirst"
+
+    static let enabledByDefault = true
+    static let delaySeconds: TimeInterval = 0.3
+    static let delays: [TimeInterval] = [0, 0.15, delaySeconds, 0.5, 0.8, 1]
+    static let defaultMode = PreviewMode.automatic
+    static let defaultSize = PreviewSize.medium
+    static let defaultSort = PreviewSort.system
+    // Opt-in flags default to false, as returned by UserDefaults.bool(forKey:).
+}

@@ -24,14 +24,11 @@ enum DockHover {
 
 /// Shows the window thumbnails of the hovered app, above its Dock icon.
 final class PreviewController {
-    private static let enabledKey = "showWindowPreviews"
+    let preferences: PreviewPreferences
 
     var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
-        set {
-            UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
-            if newValue { requestPermissionsIfNeeded() } else { hideNow() }
-        }
+        get { preferences.enabled }
+        set { preferences.enabled = newValue }
     }
 
     private let panel = PreviewPanel()
@@ -49,9 +46,13 @@ final class PreviewController {
     private var generation = 0
     private var clickMonitor: Any?
 
-    init(mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+    init(defaults: UserDefaults = .standard, mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+        preferences = PreviewPreferences(defaults: defaults)
         self.mouseLocation = mouseLocation
-        panel.content.onSelect = { [weak self] info in self?.select(info) }
+        preferences.onEnabledChange = { [weak self] enabled in
+            if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
+        }
+        panel.content.onSelect = { [weak self] info, option in self?.select(info, option: option) }
         panel.content.onClose = { [weak self] info in self?.close(info) }
         // A click anywhere else (on the real Dock too) dismisses the previews. Clicks in
         // DockEcho's own windows are not seen here; the copies report them separately.
@@ -97,7 +98,7 @@ final class PreviewController {
         }
         let work = DispatchWorkItem { [weak self] in self?.show(newTarget) }
         pendingShow = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + preferences.delay, execute: work)
     }
 
     private func cancelPendingWork() {
@@ -130,7 +131,7 @@ final class PreviewController {
             return
         }
         let windows = WindowList.windows(of: app)
-        guard !windows.isEmpty else { hideNow(); return }
+        guard preferences.shouldShow(windowCount: windows.count) else { hideNow(); return }
 
         cancelPendingWork()
         let current = generation
@@ -240,11 +241,11 @@ final class PreviewController {
 
     // MARK: Actions
 
-    /// Brings the window forward on the display of the Dock that was used.
-    private func select(_ info: WindowInfo) {
+    /// The ordinary click uses the Dock display by default; Option inverts that choice.
+    private func select(_ info: WindowInfo, option: Bool) {
         guard let screen = target?.screen else { return }
         hideNow()
-        WindowActions.focus(info, onto: screen)
+        WindowActions.focus(info, onto: preferences.useOriginalDisplay(option: option) ? nil : screen)
     }
 
     private func close(_ info: WindowInfo) {
