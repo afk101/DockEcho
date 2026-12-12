@@ -61,11 +61,25 @@ enum VSCodeRecentProjectLimit {
     static let defaultValue = 5
 }
 
-enum GeneralPreferenceKey {
-    static let includePrimaryScreen = "includePrimaryScreen"
-    static let openOnClickedDisplay = "openOnClickedDisplay"
-    static let keepWindowsClearOfDock = "keepWindowsClearOfDock"
-    static let showWindowPreviews = "showWindowPreviews"
+/// Mirror the four menu options without invoking their permission or window side effects.
+struct GeneralPreference {
+    let key: String
+    let defaultValue: Bool
+    let title: String
+    let detail: String
+
+    static let includePrimaryScreen = Self(
+        key: "includePrimaryScreen", defaultValue: false, title: "在所有屏幕显示程序坞副本",
+        detail: "关闭时，系统程序坞所在的屏幕不显示副本。")
+    static let openOnClickedDisplay = Self(
+        key: "openOnClickedDisplay", defaultValue: false, title: "在点击图标的屏幕打开应用",
+        detail: "如果这块屏幕没有该应用的窗口，就将主窗口移过来。")
+    static let keepWindowsClearOfDock = Self(
+        key: "keepWindowsClearOfDock", defaultValue: true, title: "为程序坞留出空间",
+        detail: "自动调整贴边窗口，避免程序坞副本遮住内容。")
+    static let showWindowPreviews = Self(
+        key: "showWindowPreviews", defaultValue: true, title: "显示窗口预览",
+        detail: "将指针停在系统程序坞或副本的应用图标上，查看打开的窗口。")
 }
 
 enum SettingsCategory: String, CaseIterable {
@@ -83,6 +97,8 @@ enum SettingsCategory: String, CaseIterable {
 enum SettingsWindowText {
     static let title = "DockEcho 设置"
     static let navigation = "设置分类"
+    static let displaysGroup = "多屏协作"
+    static let windowsGroup = "窗口"
     static let projectsGroup = "VS Code 右键菜单"
     static let projectsHelp = "右键点按 DockEcho 中的正式版 VS Code 图标，即可查看最近打开的本地文件夹和工作区。最新的项目排在列表底部。"
     static let field = "最多显示的项目数"
