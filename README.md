@@ -55,6 +55,15 @@ press Return to restore and focus the selected window on its original display. E
 Search uses Accessibility, respects preview privacy rules and saves no title history.
 See [local verification and screenshots](.scratch/dockecho-suite/window-search/README.md).
 
+To look up an app’s menu commands, turn on **应用快捷操作 → 菜单命令 → 启用菜单搜索**
+(off by default). Choose **搜索菜单命令…** from the menu bar for the frontmost app,
+or right-click a running app on a copy to look up that installation. Type a command or
+part of its path. Use ↑/↓ to select, ⌘C to copy its shortcut and Esc to close. Run the
+command in the original app. DockEcho only reads common menus exposed through Accessibility
+and saves no search history. Recent files, window lists and unrecognized submenus are
+skipped. If any connected screen is protected, lookup is unavailable.
+See [supported menus and native screenshots](.scratch/dockecho-suite/menu-search/README.md).
+
 If two windows have the same title, turn on **窗口预览 → 启用固定窗口** (off by default).
 Right-click one window in its preview and choose **固定窗口…** to give it an optional alias.
 The pin icon on a copy and **固定窗口…** in the menu bar share a list of up to six windows.
