@@ -80,6 +80,8 @@ final class RealDockWatcher {
 
     /// The Dock "selects" the icon under the pointer.
     private func selectionChanged() {
+        // The independent bounds watcher still places basic copies; no hover target is needed.
+        guard !UserDefaults.standard.presentationProtected else { return }
         guard let list,
               let selected = AX.attribute(list, kAXSelectedChildrenAttribute) as? [AXUIElement],
               let item = selected.first else {

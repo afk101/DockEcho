@@ -68,7 +68,7 @@ import XCTest
             menu.performActionForItem(at: menu.index(of: item))
         }
         let privateTitles = [FileTrayConstants.menuTitle, LaunchGroupDefaults.menuTitle, ToolLayout.menuTitle,
-                             WindowPinDefaults.menuTitle, WindowSearchDefaults.menuTitle]
+                             WindowPinDefaults.menuTitle, WindowSearchDefaults.menuTitle, "Copy Diagnostics"]
         for title in privateTitles { XCTAssertEqual(menu.item(withTitle: title)?.isHidden, false) }
         keys.beginRecording(.openFileTray)
         keys.finishRecording(f.first)
@@ -119,6 +119,7 @@ import XCTest
         staleKey()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(toggle.state, .off)
+        for title in privateTitles { XCTAssertEqual(menu.item(withTitle: title)?.isHidden, false) }
         XCTAssertTrue(store.status.isEmpty)
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(tools.count, 1)

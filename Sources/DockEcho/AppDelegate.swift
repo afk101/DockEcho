@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let presentationItem = NSMenuItem(title: PreviewPrivacyKeys.presentationTitle, action: nil, keyEquivalent: "")
     private var presentationObservation: AnyCancellable?
     private weak var trackingMenu: NSMenu?
+    private var diagnosticsItem: NSMenuItem?
     private let runningMenu = NSMenu(title: DisplayPreferenceConstants.runningMenuTitle)
     var runningCommands = RunningAppCommand.current
     private let primaryItem = NSMenuItem(title: GeneralPreference.includePrimaryScreen.title, action: nil, keyEquivalent: "")
@@ -184,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.addItem(permissionsRoot)
 
         mainMenu.addItem(.separator())
-        add(mainMenu, "Copy Diagnostics", #selector(copyDiagnostics))
+        diagnosticsItem = add(mainMenu, "Copy Diagnostics", #selector(copyDiagnostics))
         add(mainMenu, "Quit DockEcho", #selector(quit), key: "q")
         refreshCommands()
         return mainMenu
@@ -262,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         trayItem.isHidden = !defaults.fileTrayAvailable
         groupsItem.isHidden = !defaults.launchGroupsAvailable
         toolsItem.isHidden = !controller.panels.tools.isEnabled
+        diagnosticsItem?.isHidden = protected
     }
 
     /// Refreshes checkmarks every time the menu opens.
@@ -412,6 +414,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Copies a description of the displays and copies, to help diagnose display problems.
     @objc private func copyDiagnostics() {
+        // Display names are also hidden in Settings. Do not read or paste them during a presentation.
+        guard !controller.defaults.presentationProtected else { return }
         var lines = ["DockEcho \(DockEchoRelease.currentVersion) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
         for (i, s) in NSScreen.screens.enumerated() {
             lines.append("Display \(i): id \(ScreenGeometry.displayID(s)), \"\(s.localizedName)\", "

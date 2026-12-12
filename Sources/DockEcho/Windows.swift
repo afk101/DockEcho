@@ -92,7 +92,8 @@ enum WindowList {
             // The window id comes from a private call; if it gives nothing, match the window
             // with the window server's list by owner and frame (both use Quartz coordinates).
             var id = AX.windowID(w)
-            if id == 0, !minimized, let frame = AX.frame(w) {
+            // Title-free mouse gestures use AX identity and do not need a server-wide list.
+            if includeTitle, id == 0, !minimized, let frame = AX.frame(w) {
                 if candidates == nil { candidates = serverWindows(of: pid) }
                 if let match = candidates?.first(where: { c in
                     !used.contains(c.id)
