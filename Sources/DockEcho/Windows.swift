@@ -154,6 +154,9 @@ enum WindowLayout {
 }
 
 enum WindowActions {
+    // Only the latest selection may repeat its raise, even within the same app.
+    private static var focusGeneration: UInt = 0
+
     /// Presses the window's close button. Returns false if it has none.
     @discardableResult
     static func close(_ window: WindowInfo) -> Bool {
@@ -183,8 +186,11 @@ enum WindowActions {
     /// another display, activates its app and raises it above the app's other windows.
     /// Omit the destination to activate the window on its original display.
     static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil) {
+        dispatchPrecondition(condition: .onQueue(.main))
         guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
               let app = NSRunningApplication(processIdentifier: window.pid) else { return }
+        focusGeneration &+= 1
+        let generation = focusGeneration
         if app.isHidden { app.unhide() }
         restore(window)
         if let screen, !window.isFullScreen {
@@ -194,7 +200,8 @@ enum WindowActions {
         raise(window.element)
         // Some apps reorder their windows while they activate: raise once more when that has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard app.isActive, AX.bool(window.element, kAXMinimizedAttribute) == false else { return }
+            guard generation == focusGeneration, app.isActive,
+                  AX.bool(window.element, kAXMinimizedAttribute) == false else { return }
             raise(window.element)
         }
     }
