@@ -122,6 +122,20 @@ Dock auto-hides. Needs Accessibility access.
   DockEcho waits up to 15 s for its first window. Needs Accessibility access; the menu shows
   a "Grant … Access" item when the permission is missing.
 
+## Recover one offscreen window
+
+Enable **通用 → 屏外窗口 → 启用找回屏外窗口** (off by default). Put the pointer on
+the destination display and choose **找回屏外窗口…** from the status menu. Filter by
+app or title. Use ↑/↓ and Return to center one window, or Escape to cancel. Check its
+old coordinates and number to distinguish same-title windows. **会缩小** means the
+window needs to shrink to fit. Turn on **只找回能保留原大小的窗口** to skip those.
+
+Only movable standard windows entirely outside all displays on the current Space
+qualify. Recovery needs Accessibility, not Screen Recording. It respects preview
+privacy and does not list windows when a display exclusion or mirror protection
+makes the unknown source unsafe. It never restores a layout or replaces move undo.
+See [native views, actual AX frames and limits](.scratch/dockecho-suite/offscreen/README.md).
+
 ## Undo a move to another display
 
 After a preview action or a click on a Dock copy moves a window across displays, click

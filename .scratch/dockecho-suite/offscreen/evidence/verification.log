@@ -1,0 +1,227 @@
+第 13 项 · #90/7658814243 · 仅本机
+基线 67cce2dccc910b6399ddb82c42ebf228b2eb9401
+a48bff5 test(settings): 按独立偏好绑定识别文件页开关
+1e1d45e feat(windows): 区分真实交集与未知位置，按本屏可用区计算找回帧
+8180f10 feat(windows): 绑定唯一 AX 窗口，移回前复核并逐步核对实帧
+295db69 feat(windows): 增加可键盘筛选的屏外窗口列表与非激活位置反馈
+f4f3b5c feat(windows): 从状态菜单按需找回单窗，接入通用开关、权限与演示保护
+de553d8 test(windows): 用隔离 AppKit 接收器核实同名窗口写入、实帧和桌面归属
+
+基线：swift test -j 4 --filter SettingsSuiteTests
+Test Suite 'Selected tests' started at 2026-12-13 03:59:43.020.
+Tests/DockEchoTests/SettingsSuiteTests.swift:160: error: -[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen] : XCTAssertTrue failed
+Tests/DockEchoTests/SettingsSuiteTests.swift:160: error: -[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen] : XCTAssertTrue failed
+	 Executed 1 test, with 2 failures (0 unexpected) in 4.598 (4.598) seconds
+a48bff5：swift test -j 4 --filter SettingsSuiteTests\|FileTraySettingsTests\|TrayCopySettingsTests
+Test Case '-[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen]' passed (5.459 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 8.357 (8.358) seconds
+
+正式检查：bash .scratch/dockecho-suite/offscreen/check.sh
+2026-12-13 04:12:58 +0800
+ProductName:		macOS
+ProductVersion:		26.5
+BuildVersion:		25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+.scratch/dockecho-suite/offscreen/Receiver.swift:37:22: warning: 'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+ 35 |     override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+ 36 |         if kind == "fullscreen" && attribute.rawValue == "AXFullScreen" { return true }
+ 37 |         return super.accessibilityAttributeValue(attribute)
+    |                      `- warning: 'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+ 38 |     }
+ 39 |     override func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+
+.scratch/dockecho-suite/offscreen/Receiver.swift:41:22: warning: 'accessibilityIsAttributeSettable' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+ 39 |     override func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+ 40 |         if kind == "locked" && attribute.rawValue == "AXPosition" { return false }
+ 41 |         return super.accessibilityIsAttributeSettable(attribute)
+    |                      `- warning: 'accessibilityIsAttributeSettable' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+ 42 |     }
+ 43 |     override func setFrameOrigin(_ point: NSPoint) {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+debug: 	 Executed 130 tests, with 0 failures (0 unexpected) in 23.633 (23.651) seconds
+release: 	 Executed 130 tests, with 0 failures (0 unexpected) in 23.515 (23.533) seconds
+AppKit: permission 572 434
+AppKit: privacy 572 434
+AppKit: settings-light 800 560
+AppKit: settings-dark 680 420
+AppKit: empty-dark 340 270
+AppKit: result-moved 164 58
+AppKit: result-resized 188 58
+AppKit: result-unavailable 260 58
+AppKit: result-rejected 200 58
+AppKit: picker-light 572 434
+AppKit: compact-dark 334 294
+AX 拒绝位置：未能确认找回，帧不变，写入尝试： [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+AX 手动移回、关闭后回车： (100.0, 488.0, 440.0, 342.0) 写入： [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+AX 候选下标： [0, 1, 8] 初始帧： [(970.0, 608.0, 520.0, 342.0), (1240.0, 233.0, 440.0, 342.0), (859.0, 528.0, 430.0, 342.0), (100.0, 548.0, 430.0, 342.0), (920.0, 518.0, 410.0, 342.0), (960.0, 508.0, 390.0, 342.0), (980.0, 428.0, 460.0, 342.0), (940.0, 368.0, 860.0, 342.0), (950.0, 318.0, 875.0, 342.0), (940.0, 458.0, 430.0, 342.0)]
+AppKit: receiver 572 434
+AX 同名第二扇： (1240.0, 233.0, 440.0, 342.0) → (210.0, 288.0, 440.0, 342.0) Cocoa： (1240.0, 505.0, 440.0, 342.0) → (210.0, 450.0, 440.0, 342.0) 写入： [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+真实 WindowServer 当前桌面：移前移后均通过，完全在物理屏外 AX (3920.0, 550.0, 450.0, 320.0) → 模拟目的屏 (2625.0, 299.0, 450.0, 320.0)
+AX 仅允许缩小时： (950.0, 318.0, 875.0, 342.0) → (30.0, 288.0, 800.0, 342.0) 写入： [0, 0, 0, 0, 0, 0, 0, 0, 2, 0]
+真实物理屏： 1 (0.0, 0.0, 1920.0, 1080.0) 模拟余屏： (0.0, 0.0, 860.0, 920.0) (30.0, 40.0, 800.0, 840.0)
+reopen-write: 	 Executed 1 test, with 0 failures (0 unexpected) in 0.816 (0.817) seconds
+reopen-read: 	 Executed 1 test, with 0 failures (0 unexpected) in 0.792 (0.793) seconds
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (21.93s)
+Mach-O 64-bit executable arm64
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+33dc796a835164043f9b4a85e344d082783ee5ade4f6317fd45832e5f93ad0f9  compact-dark.png
+f2c28f0e1ef5f8dd91ef7b3649c183a6c054adcf4b2090e477952c53a0e4ef47  empty-dark.png
+e14a411dbb3e8330f3fdd3d59d1b918a46e273aaddaa16bf2c645d88c95e7f9a  permission.png
+4fec98a13faf4d6ca532aacc7314a1b045b7614e11fcdccfcf5a66638b4d08ea  picker-light.png
+ad465ea28dbaf0511ba0f9a56c39cf0bcf1265144eb633db3a119655a07b82d6  privacy.png
+a0123f808877a10102899128f6d610c526854599d6cf12c25a80ec091899d22c  receiver.png
+d9fe35180bd320d1722afb692988de2d4d41ba08c525e4beb59e611ad631047a  result-moved.png
+d0293af066359059b1c051cecade0e2a876c338ea7fa03e21e0c8a004ee77120  result-rejected.png
+d0ad628e76b972d2b8e9ae33f32f5ceb1d9c8c54e93a11c9686a8c4080e8507a  result-resized.png
+d2a30255361d4ab62bc9bd710cef3db99a56da74c0d409fab5ccd3be5e3b1896  result-unavailable.png
+3f946512290368be8fece8b0b80836eb7982e5833ed7c27ea5c4e5f8fa14e0fe  settings-dark.png
+bc6b4a59c355d03c229c71498a70cd14ee40258774fb39d1a923374b81c1e7c7  settings-light.png
+2026-12-13 04:15:05 +0800
+
+本轮两种构建通过的用例完全相同（diff 无差异）；共 130 项，其中 Offscreen* 24 项。
+-[DockEchoTests.AppCommandsTests testCopyMenusShareTheHostPanelsAfterCopyRecreation]
+-[DockEchoTests.AppCommandsTests testStatusMenuAndShortcutReceiversUseTheSameLiveOptions]
+-[DockEchoTests.DockEchoShortcutsTests testClosedTrayAtStartupAndConflictOnResumeKeepTheSavedKey]
+-[DockEchoTests.DockEchoShortcutsTests testEmptyDefaultsRebindingReopenDisableRestoreAndDelete]
+-[DockEchoTests.DockEchoShortcutsTests testIndependentNotificationsResolvePointerAtTriggerAndIgnoreRetiredCallbacks]
+-[DockEchoTests.DockEchoShortcutsTests testInvalidConflictAndServiceFailureKeepOldRegistrationAndStorage]
+-[DockEchoTests.DockEchoShortcutsTests testMalformedPreferencesCannotCauseARegistration]
+-[DockEchoTests.DockEchoShortcutsTests testOwnedChordDuringRecordingReportsConflictInsteadOfExecuting]
+-[DockEchoTests.DockEchoShortcutsTests testTrayFollowsLiveDefaultsWithoutLosingChoiceOrReenablingDisabledKey]
+-[DockEchoTests.FileTraySettingsTests testSettingsSwitchesPersistIndependently]
+-[DockEchoTests.MenuSearchEntryTests testIndependentApplicationSettingAndMenuSurviveReopening]
+-[DockEchoTests.MenuSearchPanelTests testChineseCompositionNavigationReadOnlyReturnCopyAndScrub]
+-[DockEchoTests.MenuSearchPanelTests testReadFailuresAreActionableAndNotReplacedByTyping]
+-[DockEchoTests.MoveUndoCommandsTests testEveryStateFitsOffsetScreenWithoutTruncatingTextOrCrossingBoundary]
+-[DockEchoTests.MoveUndoCommandsTests testNativeKeyEquivalentAndButtonConsumeCurrentTicketWithoutFocus]
+-[DockEchoTests.MoveUndoCommandsTests testPairErrorsUseNoUndoActionAndLeaveTheExistingOfferUnobscured]
+-[DockEchoTests.MoveUndoCommandsTests testProtectedOrDisabledClearsMenuAndRejectsOldCallback]
+-[DockEchoTests.MoveUndoTests testClosedManuallyChangedOrDraggingFailsWithoutWriting]
+-[DockEchoTests.MoveUndoTests testDeadlineStartsAtActualMoveAndAlsoCheckedImmediatelyBeforeWriting]
+-[DockEchoTests.MoveUndoTests testDisabledPausedExcludedMirroredOrOtherSpaceInvalidatesOutstandingRequests]
+-[DockEchoTests.MoveUndoTests testDisconnectedDisplayGivesReasonAndNeverWrites]
+-[DockEchoTests.MoveUndoTests testInvalidAtPublicationClosedOrDifferentActualFrameNeverOffered]
+-[DockEchoTests.MoveUndoTests testNoRecordBeforeReadbackAndUnsuccessfulRequestsDoNotReplaceSuccess]
+-[DockEchoTests.MoveUndoTests testStaleAXReadCannotPublishAfterSuccessfulNewerMove]
+-[DockEchoTests.MoveUndoTests testTwoQuickMovesLateCompletionAndStaleButtonNeverRetarget]
+-[DockEchoTests.OffscreenAreaTests testCenterInsideActualUsableAreaRetainsDimensionsAndOnlyShrinksIfNeeded]
+-[DockEchoTests.OffscreenAreaTests testInvalidAXValuesAndAmbiguousScreensFailClosed]
+-[DockEchoTests.OffscreenAreaTests testNoOverlapMeansNoPositiveAreaOnAnyPhysicalScreen]
+-[DockEchoTests.OffscreenAreaTests testUnknownSourceRespectsDisconnectedExclusionsMirrorPolicyAndPresentation]
+-[DockEchoTests.OffscreenEntryTests testExistingCrossDisplayUndoSurvivesRecovery]
+-[DockEchoTests.OffscreenEntryTests testLateTitleAfterPresentationDoesNotLeakIntoNewPanel]
+-[DockEchoTests.OffscreenEntryTests testOnDemandOnlyNoAccessNoSourceAndEmpty]
+-[DockEchoTests.OffscreenEntryTests testRechecksEntireTopologyPermissionMouseAndDestinationBeforeWrite]
+-[DockEchoTests.OffscreenEntryTests testSettingsSwitchesAndMenuSurviveReopening]
+-[DockEchoTests.OffscreenEntryTests testStaleSelectionAfterSpaceChangeDisablePrivacyOrKeepSizeCannotAct]
+-[DockEchoTests.OffscreenPanelTests testEmptyNoAccessAndNonactivatingFeedback]
+-[DockEchoTests.OffscreenPanelTests testKeyboardStableSelectionFilteringAndScrubInBothSizes]
+-[DockEchoTests.OffscreenReceiverTests testIgnoredPositionIsNotReportedAsSuccess]
+-[DockEchoTests.OffscreenReceiverTests testManualReturnAndClosedMemberPreventEveryWrite]
+-[DockEchoTests.OffscreenReceiverTests testRealMenuAndAXOnlySecondSameTitleWindowMoves]
+-[DockEchoTests.OffscreenReceiverTests testRealWindowServerMembershipBeyondPhysicalScreen]
+-[DockEchoTests.OffscreenReceiverTests testRespectKeepSizeThenShrinkOnlyOversizedResizableWindow]
+-[DockEchoTests.OffscreenWindowTests testFixedSizeCanMoveButCannotBeShrunk]
+-[DockEchoTests.OffscreenWindowTests testManualReturnOtherEditsClosureOrCapabilityChangeInvalidatesSelection]
+-[DockEchoTests.OffscreenWindowTests testNoFurtherWriteAfterManualReturnLostPermissionOrSizeConstraint]
+-[DockEchoTests.OffscreenWindowTests testNoTitleReadForIneligibleWindowOrSourceAndNoResultAfterTitleRace]
+-[DockEchoTests.OffscreenWindowTests testPositionRefusalOnlyRestoresOurOwnIntermediateSize]
+-[DockEchoTests.OffscreenWindowTests testReadbackFollowingResizeCapabilityQueryPreventsRacingWrite]
+-[DockEchoTests.OffscreenWindowTests testShrinkFirstAndVerifyAfterEachActualWrite]
+-[DockEchoTests.PresentationCopyTests testRedactLayersAndStopFetchingOnSurvivingCopy]
+-[DockEchoTests.PresentationPanelTests testNativePickerTrackingCancelsOnEntry]
+-[DockEchoTests.PresentationPanelTests testPinnedAliasAcrossDisplaysSurvivesButNeverReappearsByItself]
+-[DockEchoTests.PresentationPanelTests testStatusCommandHidesEveryPanelAndDoesNotRestoreOldContent]
+-[DockEchoTests.PresentationPolicyTests testPresentationBlocksBeforeDiscoveryAndInvalidatesEvenAcrossFastToggle]
+-[DockEchoTests.PresentationPolicyTests testPresentationDoesNotResumeAnExistingPauseOrChangeOtherPreferences]
+-[DockEchoTests.PresentationSettingsTests testKeyboardPathAndImmediateExitDoNotReconstructPrivateRows]
+-[DockEchoTests.PresentationSettingsTests testMenuDetachesActiveEditorMasksPagesAndRequiresExplicitReveal]
+-[DockEchoTests.PresentationSettingsTests testRelaunchReopensProtectedAndRetainsRestrictions]
+-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]
+-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]
+-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]
+-[DockEchoTests.PreviewPrivacySettingsTests testPickerReplyCannotCrossAnEntirePresentation]
+-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]
+-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]
+-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]
+-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]
+-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]
+-[DockEchoTests.SettingsNavigationTests testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated]
+-[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen]
+-[DockEchoTests.TrayCopySettingsTests testActualSettingsPageDetachesFoldersDuringPresentation]
+-[DockEchoTests.TrayCopySettingsTests testIndependentSwitchAddRemoveAndReadBackFoldersOnly]
+-[DockEchoTests.TrayCopySettingsTests testPickerCrossingProtectionAndDamagedCatalogNeverWrite]
+-[DockEchoTests.TrayCopySettingsTests testRelaunchWithSavedLocalIdentity]
+-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]
+-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]
+-[DockEchoTests.WindowPairAreaTests testAmbiguousInvalidOrEmptyReservationIsRejected]
+-[DockEchoTests.WindowPairAreaTests testAppKitHeightCeilingAppliesEquallyToBothSides]
+-[DockEchoTests.WindowPairAreaTests testIntermediateFramesStayOnScreenForBothPlacementAndRecovery]
+-[DockEchoTests.WindowPairAreaTests testNegativeAndOddScreenRespectsShelfOnEachEdgeWithoutDoubleSubtraction]
+-[DockEchoTests.WindowPairControllerTests testDragChangedDisplayOrShelfStopsQueuedWrites]
+-[DockEchoTests.WindowPairControllerTests testFastPrivacySettingsAndDesktopChangesKillRetainedAction]
+-[DockEchoTests.WindowPairControllerTests testFocusIsCapturedBeforePanelAndNotInferredFromSelection]
+-[DockEchoTests.WindowPairControllerTests testOptInAndPrivacyBeforeLookingUpFocusOrOpeningMenu]
+-[DockEchoTests.WindowPairControllerTests testPairingDoesNotReplaceAnUnrelatedMoveUndoOfferOrReplay]
+-[DockEchoTests.WindowPairTests testClampedSizeOrLateFocusChangeDoesNotForceAnotherWrite]
+-[DockEchoTests.WindowPairTests testEachRefusalRestoresOnlyPreviouslyChangedFrames]
+-[DockEchoTests.WindowPairTests testEitherTargetCrossingScreenOrOnNeighborIsRejected]
+-[DockEchoTests.WindowPairTests testFocusChangeDuringLastCapabilityReadStopsFirstWrite]
+-[DockEchoTests.WindowPairTests testInterveningEditIsNotOverwrittenAndLastReadChecksBoth]
+-[DockEchoTests.WindowPairTests testPrivacyRevocationAfterOneWriteStopsForwardAndRecovery]
+-[DockEchoTests.WindowPairTests testRefusalDuringRecoveryDoesNotStopIndependentRestoration]
+-[DockEchoTests.WindowPairTests testRejectUnknownOrDifferentDesktopLevelAndOwner]
+-[DockEchoTests.WindowPairTests testSameWindowAliasedIDUnknownIDAndMismatchedOwnerAreNeverEligible]
+-[DockEchoTests.WindowPairTests testStaleMenuOrCapabilityLossNeverWrites]
+-[DockEchoTests.WindowPairTests testTwoSpecificWindowsSwapSidesAndLeavePeerUnchanged]
+-[DockEchoTests.WindowPinCommandsTests testCopiesAndStatusShareLiveListEvenWithoutALocalRunningIcon]
+-[DockEchoTests.WindowPinControllerTests testAddEditOpenRemoteAndRemoveInMemoryOnly]
+-[DockEchoTests.WindowPinControllerTests testClosedWindowReleasesCapacityAndOldSelectionDoesNotOpenAnother]
+-[DockEchoTests.WindowPinControllerTests testQueuedFocusAndAliasChangesCannotSurviveRevocation]
+-[DockEchoTests.WindowPinControllerTests testRestrictionsClearOldContentAndLeaveOnlySafeExplanations]
+-[DockEchoTests.WindowPinControllerTests testSourceChangesDuringSlowReadAndWhilePanelOpen]
+-[DockEchoTests.WindowPinPanelTests testAliasIMEPartialTextAndBounds]
+-[DockEchoTests.WindowPinPanelTests testEscapeDismissesEmptyAndRestrictedLists]
+-[DockEchoTests.WindowPinPanelTests testListKeyboardSelectionScrollAndCommands]
+-[DockEchoTests.WindowPinsTests testCapacityEditRemovalAndFreshStore]
+-[DockEchoTests.WindowPinsTests testOnlyExactWindowEvenAcrossRenameAndReorder]
+-[DockEchoTests.WindowPinsTests testPrivacyChecksBothEndsBeforeTitleAndAfterItReturns]
+-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]
+-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]
+-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]
+-[DockEchoTests.WindowSearchCatalogTests testCancelledDuringGeometryWillNotReadTitleOrAnotherWindow]
+-[DockEchoTests.WindowSearchCatalogTests testPrivacyFiltersBeforeEnumerationAndBeforeTitles]
+-[DockEchoTests.WindowSearchCatalogTests testTitleDoesNotEscapeAfterWindowCrossesOntoMirroredScreen]
+-[DockEchoTests.WindowSearchCatalogTests testTwoIdenticalTitlesUseTheSelectedElementAndSourceNotIndexOrText]
+-[DockEchoTests.WindowSearchCommandsTests testAccessAndDestinationDeniedWithoutEnumeration]
+-[DockEchoTests.WindowSearchCommandsTests testClosedSelectedElementDoesNotRedirectToSameNameAndPrivacyCancelsValidation]
+-[DockEchoTests.WindowSearchCommandsTests testMenuAndHotkeyReachTheSamePanelAndRetainAXSelection]
+-[DockEchoTests.WindowSearchCommandsTests testMenuIsAvailableWithoutAChordOnlyWhenEnabled]
+-[DockEchoTests.WindowSearchCommandsTests testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen]
+-[DockEchoTests.WindowSearchCommandsTests testSourceMoveAndSpaceSwitchClearTitles]
+-[DockEchoTests.WindowSearchPanelTests testTwoSizesTypingCommandsSelectionAndClear]
+-[DockEchoTests.WindowSearchShortcutTests testOptInAndConflictKeepExistingKeysIntact]
+-[DockEchoTests.WindowTransferTests testClosedMovedResizedExpiredAndNoResizeCapabilityNeverWrite]
+-[DockEchoTests.WindowTransferTests testFixedSizeMovedWithoutResizeOnlyRestoresPosition]
+-[DockEchoTests.WindowTransferTests testReadBackActualFrameAndRestoreOriginalNegativeCoordinatesAfterClamp]
+-[DockEchoTests.WindowTransferTests testRefusedOrClampedResizeIsNotSuccessEvenWhenSetterSucceeds]
+-[DockEchoTests.WindowTransferTests testRejectsSameDisplayNoChangeOffScreenAndMissedDestination]
+-[DockEchoTests.WindowTransferTests testReplacementOrReusedIDCannotSubstituteForExactElement]
+-[DockEchoTests.WindowTransferTests testRequiresOriginalUsableAreaAndBothIdentitiesNotArrayIndex]
+-[DockEchoTests.WindowTransferTests testWindowChangeDuringResizeCapabilityCheckAbortsBeforeNextWrite]
