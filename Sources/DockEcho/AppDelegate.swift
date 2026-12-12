@@ -6,7 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var folderPreviews = FolderPreviewController(privacy: previews.privacy)
     private var assistant: PermissionsAssistant?
     private lazy var settings = DockEchoSettings(
-        controller: DockController(realDock: realDock), previews: previews.preferences, privacy: previews.privacy,
+        controller: DockController(realDock: realDock, privacy: previews.privacy),
+        previews: previews.preferences, privacy: previews.privacy,
         folders: folderPreviews.preferences,
         system: SystemSettingsGroups(login: LoginItemSettings(service: .system),
                                      updates: ReleaseSettings(), shortcuts: DockEchoShortcuts()),

@@ -55,10 +55,14 @@ struct DockCoverRegion: Equatable {
 /// The regular DockWindow is ordered above it and handles its own icons.
 @MainActor
 final class DockCover: NSPanel {
+    typealias Stream = @MainActor (DockCoverRegion, @escaping @MainActor (CGImage) -> Void) async throws -> Void
+    private let stream: Stream?
+    private let reveal: @MainActor (NSPanel) -> Void
     var onVisibilityChange: (() -> Void)?
     private var requested: DockCoverRegion?
     private var presented: DockCoverRegion?
     private var capture: Task<Void, Never>?
+    private var streamGeneration = 0
     private var firstFrameDeadline: Task<Void, Never>?
     private let backdrop = NSView()
     private var status = "not requested"
@@ -66,7 +70,9 @@ final class DockCover: NSPanel {
     var coveredDisplay: CGDirectDisplayID? { isVisible ? presented?.displayID : nil }
     var diagnostics: String { "Same-display local backdrop: \(status)" }
 
-    init() {
+    init(stream: Stream? = nil, reveal: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
+        self.stream = stream
+        self.reveal = reveal
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -101,6 +107,8 @@ final class DockCover: NSPanel {
         if let region, requested?.canReuse(for: region) == true { return }
         guard region != requested else { return }
         requested = region
+        streamGeneration &+= 1
+        if region == nil { status = "not requested; showing the native Dock" }
         cancelFirstFrameDeadline()
         if region != nil { startFirstFrameDeadline() }
         if let capture { capture.cancel() } else { startCapture() }
@@ -123,15 +131,21 @@ final class DockCover: NSPanel {
     private func startCapture() {
         guard let region = requested else { status = "not requested or unsupported geometry"; return }
         // Never enter ScreenCaptureKit or request a new permission when access is not already granted.
-        guard CGPreflightScreenCaptureAccess() else {
+        guard stream != nil || CGPreflightScreenCaptureAccess() else {
             cancelFirstFrameDeadline()
             showNative(reason: "no existing Screen Recording access; showing the native Dock")
             return
         }
         status = "waiting for the bounded backdrop"
+        let run: Stream = stream ?? { region, frame in try await DockCoverCapture.run(region, present: frame) }
+        // A new stream can use exactly the old rectangle after a privacy pause.
+        let generation = streamGeneration
         capture = Task { [weak self] in
-            try? await DockCoverCapture.run(region) { [weak self] image in
-                self?.present(image, for: region)
+            if !Task.isCancelled {
+                try? await run(region) { [weak self] image in
+                    guard let self, self.streamGeneration == generation else { return }
+                    self.present(image, for: region)
+                }
             }
             self?.captureEnded(cancelled: Task.isCancelled)
         }
@@ -159,6 +173,7 @@ final class DockCover: NSPanel {
 
     private func captureEnded(cancelled: Bool) {
         capture = nil
+        streamGeneration &+= 1
         if cancelled {
             // Keep the old safe image while changing regions, but never overlap streams.
             if requested != nil { startCapture() }
@@ -186,7 +201,7 @@ final class DockCover: NSPanel {
         CATransaction.commit()
         presented = region
         if needsOrdering {
-            orderFrontRegardless()
+            reveal(self)
             onVisibilityChange?()
         }
     }
@@ -203,6 +218,7 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
     }
 
     static func run(_ region: DockCoverRegion, present: @MainActor (CGImage) -> Void) async throws {
+        try Task.checkCancellation()
         guard CGPreflightScreenCaptureAccess() else { return }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         try Task.checkCancellation()

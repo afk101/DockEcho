@@ -32,6 +32,51 @@ final class SampleDock: DockMonitoring, DockCovering {
 }
 
 final class DisplayLifecycleTests: XCTestCase {
+    @MainActor func testScreenPrivacyStopsTheBackdropAndRequiresANewFirstFrame() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let id = ScreenGeometry.displayID(screen)
+        let key = ScreenGeometry.displayKey(screen)
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let privacy = PreviewPrivacy(defaults: defaults)
+        let dock = SampleDock(id: id)
+        var shown = [DockWindow]()
+        let host = DockController(realDock: dock, defaults: defaults, cover: dock) {
+            if $0.displayID == id { shown.append($0) }
+        }
+        host.observeDisplayPreferences()
+        host.includePrimaryScreen = true
+        dock.ready(true)
+        XCTAssertEqual(shown.count, 1)
+        privacy.excludeApp("example.app", true)
+        privacy.excludeDisplay("another-screen", true)
+        XCTAssertEqual(dock.requested?.displayID, id)
+        XCTAssertEqual(dock.coveredDisplay, id)
+        privacy.paused = true
+        XCTAssertNil(dock.requested)
+        XCTAssertNil(dock.coveredDisplay)
+        host.dockBoundsChanged()
+        XCTAssertNil(dock.requested)
+        privacy.excludeDisplay(key, true)
+        privacy.paused = false
+        XCTAssertNil(dock.requested)
+        dock.ready(true)
+        XCTAssertEqual(shown.count, 1)
+        privacy.excludeDisplay(key, false)
+        XCTAssertEqual(dock.requested?.displayID, id)
+        XCTAssertNil(dock.coveredDisplay)
+        XCTAssertEqual(shown.count, 1)
+        dock.ready(true)
+        XCTAssertEqual(shown.count, 2)
+        privacy.excludeDisplay(key, true)
+        XCTAssertNil(dock.requested)
+        host.copiesHidden = true
+        privacy.excludeDisplay(key, false)
+        XCTAssertNil(dock.requested)
+    }
+
     @MainActor func testHideReleasesBackdropAndReservationAndRestoreWaitsForFreshCover() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)

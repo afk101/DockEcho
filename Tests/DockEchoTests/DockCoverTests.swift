@@ -5,6 +5,64 @@ import XCTest
 final class DockCoverTests: XCTestCase {
     private let display = CGRect(x: 1728, y: 0, width: 1920, height: 1080)
 
+    @MainActor func testMirrorStopsSyntheticStreamAndRejectsOldFramesOnTheSameRegion() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var mirrored = false
+        let privacy = PreviewPrivacy(defaults: defaults) { checking in
+            [PreviewPrivacyDisplay(id: ScreenGeometry.displayKey(screen), name: "样本", frame: screen.frame,
+                                   mirrored: checking && mirrored)]
+        }
+        var frames = [@MainActor (CGImage) -> Void]()
+        var stops = 0, reveals = 0
+        let cover = DockCover(stream: { _, send in
+            frames.append(send)
+            defer { if Task.isCancelled { stops += 1 } }
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+        }, reveal: { _ in reveals += 1 })
+        let host = DockController(realDock: dock, defaults: defaults, cover: cover, privacy: privacy) { _ in }
+        defer { host.copiesHidden = true }
+        let image = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let layer = try XCTUnwrap(cover.contentView?.layer)
+        func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        privacy.hideMirrors = true
+        host.includePrimaryScreen = true
+        drain()
+        let first = try XCTUnwrap(frames.first)
+        first(image)
+        XCTAssertNotNil(layer.contents)
+        XCTAssertEqual(reveals, 1)
+        privacy.excludeApp("example.app", true)
+        XCTAssertNotNil(layer.contents)
+        mirrored = true
+        privacy.invalidated.send()
+        XCTAssertNil(layer.contents)
+        first(image)
+        XCTAssertNil(layer.contents)
+        drain()
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(frames.count, 1)
+        mirrored = false
+        privacy.invalidated.send()
+        drain()
+        XCTAssertEqual(frames.count, 2)
+        first(image)
+        XCTAssertNil(layer.contents, "An old stream must not repaint after resuming the same region")
+        XCTAssertEqual(reveals, 1)
+        try XCTUnwrap(frames.last)(image)
+        XCTAssertNotNil(layer.contents)
+        privacy.paused = true
+        XCTAssertNil(layer.contents)
+        drain()
+        XCTAssertEqual(stops, 2)
+        XCTAssertFalse(cover.isVisible)
+    }
+
     func testBandTracksNativeWidthWithoutChangingItsBottomEdge() throws {
         let usual = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 1929, y: 1002, width: 1518, height: 67))
         let wider = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 1903, y: 1002, width: 1570, height: 67))

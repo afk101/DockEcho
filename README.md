@@ -88,7 +88,9 @@ windows or little space. You can adjust the delay, sort order, size and layout.
   grace period helps avoid switching to a neighboring icon. Click elsewhere or leave both
   the icon and the preview to dismiss it.
 - Toggle **显示窗口预览** in the menu. To also pause folder previews, use **预览隐私**.
-  Exclusions can cover an app or a display. Mirror detection does not cover every third-party
+  Pausing previews, excluding the Dock display or protecting a mirrored display also stops
+  the local backdrop on that display. The native Dock stays visible until a fresh frame is ready.
+  App exclusions only affect that app’s previews. Mirror detection does not cover every third-party
   sharing tool; pause all previews before sharing if in doubt.
 
 Permissions:

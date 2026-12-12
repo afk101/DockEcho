@@ -259,6 +259,8 @@ final class DockController: ObservableObject {
     var defaults: UserDefaults { panels.defaults }
     private let realDock: DockMonitoring
     private let cover: DockCovering
+    private let privacy: PreviewPrivacy
+    private var privacyObservation: AnyCancellable?
     private let present: @MainActor (DockWindow) -> Void
     private var badgeLabels: [String: String] = [:]
     private var windowCounts: [String: Int] = [:]
@@ -266,11 +268,14 @@ final class DockController: ObservableObject {
     private var countingWindows = false
 
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
+         privacy: PreviewPrivacy? = nil,
          present: @escaping @MainActor (DockWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.realDock = realDock
         self.panels = DockPanels(defaults: defaults)
         self.cover = cover ?? DockCover()
+        self.privacy = privacy ?? PreviewPrivacy(defaults: defaults)
         self.present = present
+        privacyObservation = self.privacy.invalidated.sink { [weak self] in self?.dockBoundsChanged() }
         self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
     }
 
@@ -472,7 +477,11 @@ final class DockController: ObservableObject {
     private func updateCover() {
         guard includePrimaryScreen, let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
               profiles[dock.displayID] != nil,
-              let screen = ScreenGeometry.screen(withID: dock.displayID) else { cover.update(nil); return }
+              let screen = ScreenGeometry.screen(withID: dock.displayID),
+              privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(screen)) else {
+            cover.update(nil)
+            return
+        }
         cover.update(DockCoverRegion(dock: dock, display: CGDisplayBounds(dock.displayID),
                                      settings: settings, scale: screen.backingScaleFactor))
     }
