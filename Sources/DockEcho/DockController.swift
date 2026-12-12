@@ -157,7 +157,7 @@ final class DockWindow: NSPanel {
         }
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
         let target = HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
-                                 orientation: metrics.orientation, hitArea: hitArea)
+                                 orientation: metrics.orientation, hitArea: hitArea, pinnedItem: item.pin == nil ? nil : item)
         onHover?(item.kind == .folder ? .folder(item.url, target) : .app(target))
     }
 
@@ -279,9 +279,7 @@ final class DockController: ObservableObject {
     private var countingWindows = false
     private var sampleDisplays: [MoveDisplay] = []
     private var changingScreens = false
-    var readWindows: @Sendable ([pid_t: String], [MoveDisplay]) -> DockWindowCounts? = {
-        DockWindowCounts.read(owners: $0, displays: $1)
-    }
+    var readWindows: (@Sendable ([pid_t: String], [MoveDisplay]) -> DockWindowCounts?)?
 
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
          privacy: PreviewPrivacy? = nil,
@@ -499,11 +497,18 @@ final class DockController: ObservableObject {
     func refreshWindowCounts() {
         guard countingWindows, !privacy.presentationProtected, !changingScreens, countRefresh == nil else { return }
         var owners: [pid_t: String] = [:]
-        for app in regularApplications { owners[app.processIdentifier] = app.bundleIdentifier }
-        countRefresh = Task { [weak self, owners, sampleDisplays, readWindows] in
+        var installations: [pid_t: String] = [:]
+        for app in regularApplications {
+            owners[app.processIdentifier] = app.bundleIdentifier
+            installations[app.processIdentifier] = app.bundleURL?.standardizedFileURL.path
+        }
+        let read = readWindows ?? { [installations] in
+            DockWindowCounts.read(owners: $0, displays: $1, installations: installations)
+        }
+        countRefresh = Task { [weak self, owners, sampleDisplays] in
             guard !Task.isCancelled else { return }
             let sample = Task.detached(priority: .utility) {
-                Task.isCancelled ? nil : readWindows(owners, sampleDisplays)
+                Task.isCancelled ? nil : read(owners, sampleDisplays)
             }
             let counts = await withTaskCancellationHandler { await sample.value } onCancel: { sample.cancel() }
             guard !Task.isCancelled, let self else { return }

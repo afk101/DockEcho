@@ -7,15 +7,17 @@ struct DockWindowCounts: Equatable {
     private(set) var local: [String: [String: Int]] = [:]
     private(set) var unplaced = Set<String>()
 
-    static func read(owners: [pid_t: String], displays: [MoveDisplay] = []) -> Self? {
+    static func read(owners: [pid_t: String], displays: [MoveDisplay] = [],
+                     installations: [pid_t: String] = [:]) -> Self? {
         guard !owners.isEmpty,
               let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                    kCGNullWindowID) as? [[String: Any]],
               !rows.isEmpty else { return nil }
-        return counts(in: rows, owners: owners, displays: displays)
+        return counts(in: rows, owners: owners, displays: displays, installations: installations)
     }
 
-    static func counts(in rows: [[String: Any]], owners: [pid_t: String], displays: [MoveDisplay] = []) -> Self {
+    static func counts(in rows: [[String: Any]], owners: [pid_t: String], displays: [MoveDisplay] = [],
+                       installations: [pid_t: String] = [:]) -> Self {
         let minimum = WindowCountConstants.minimumSize
         var counts = Self()
         // A known empty screen and a display absent from this sample are different.
@@ -33,11 +35,14 @@ struct DockWindowCounts: Equatable {
             else { counts.unplaced.insert(id); continue }
             guard rect.size.width >= minimum.width, rect.size.height >= minimum.height else { continue }
             counts.all[id, default: 0] += 1
+            // The same sample serves system tiles (bundle ID) and exact custom pins (install path).
+            if let path = installations[pid], path != id { counts.all[path, default: 0] += 1 }
             guard !displays.isEmpty else { continue }
             guard let frame = owner(of: rect, in: displays) else { counts.unplaced.insert(id); continue }
             // Mirrored outputs share one logical desktop. Never count a window twice in the total.
             for display in displays where display.frame == frame {
                 counts.local[display.key, default: [:]][id, default: 0] += 1
+                if let path = installations[pid], path != id { counts.local[display.key, default: [:]][path, default: 0] += 1 }
             }
         }
         return counts

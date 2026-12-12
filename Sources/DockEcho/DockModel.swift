@@ -9,6 +9,15 @@ struct DockItem: Equatable {
     let kind: Kind
     // True only for an extra app supplied by the running list, never a system tile.
     var runningOnly = false
+    var pin: LaunchTarget?
+
+    var installationCurrent: Bool { pin?.isInstalledApp ?? true }
+    var markKey: String { pin == nil ? id : url.path }
+
+    func matchesPin(_ url: URL?, identifier: String?) -> Bool {
+        guard let pin else { return true }
+        return identifier == id && url?.standardizedFileURL.path == pin.url.path && pin.isInstalledApp
+    }
 
     var isTile: Bool { kind == .app || kind == .folder || kind == .windowPins || kind == .fileTray || kind == .trash }
 }
@@ -98,25 +107,34 @@ enum DockModel {
     }
 
     static func items(settings: DockSettings, applications: [NSRunningApplication] = regularApplications(),
-                      defaults: UserDefaults = .standard) -> [DockItem] {
+                      defaults: UserDefaults = .standard, fixed: PinSet? = nil) -> [DockItem] {
         let running = applications
             .sorted { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
+        let paths = running.compactMap { app -> String? in
+            guard fixed != nil, let url = app.bundleURL, let id = app.bundleIdentifier,
+                  fixed?.applications.contains(where: { $0.application.identifier == id && $0.url.path == url.path }) == true
+            else { return nil }
+            return url.path
+        }
         return items(settings: settings, urls: running.compactMap(\.bundleURL),
-                     runningIDs: Set(running.compactMap(\.bundleIdentifier)), defaults: defaults, entries: entries)
+                     runningIDs: Set(running.compactMap(\.bundleIdentifier)), defaults: defaults,
+                     fixed: fixed, runningPaths: Set(paths), entries: entries)
     }
 
     static func items(settings: DockSettings, urls: [URL], runningIDs: Set<String>, defaults: UserDefaults,
+                      fixed: PinSet? = nil, runningPaths: Set<String>? = nil,
                       entries: (String) -> [[String: Any]]) -> [DockItem] {
         var result: [DockItem] = []
         var seen = Set<String>()
         var counter = 0
 
-        let pins = entries("persistent-apps")
+        let pins = fixed == nil ? entries("persistent-apps") : []
+        let fixedPaths = Set(fixed?.applications.map(\.url.path) ?? [])
         // "Show only open applications" keeps launch order and never inserts closed pins.
         let pinnedIDs = settings.staticOnly ? Set(pins.compactMap { tile($0).map { appID(for: $0.url) } }) : []
         func addApp(_ url: URL, runningOnly: Bool = false) {
             let id = appID(for: url)
-            guard seen.insert(id).inserted else { return }
+            guard !fixedPaths.contains(url.path), seen.insert(id).inserted else { return }
             let isRunning = runningIDs.contains(id)
             result.append(DockItem(id: id, url: url,
                                    name: FileManager.default.displayName(atPath: url.path),
@@ -131,7 +149,18 @@ enum DockModel {
 
         // 1. Applications
         addApp(finderURL)
-        if !settings.staticOnly {
+        if let fixed {
+            // Reserve the ID even if its installation disappeared: neither a running peer nor
+            // a recent installation with that ID may silently take the missing tile's place.
+            let paths = runningPaths ?? Set(urls.map(\.path))
+            for app in fixed.applications {
+                let id = app.application.identifier
+                guard seen.insert(id).inserted, app.isInstalledApp else { continue }
+                result.append(DockItem(id: id, url: app.url, name: FileManager.default.displayName(atPath: app.url.path),
+                                       isRunning: runningIDs.contains(id) && paths.contains(app.url.path),
+                                       kind: .app, pin: app))
+            }
+        } else if !settings.staticOnly {
             for entry in pins {
                 if let type = entry["tile-type"] as? String, type.contains("spacer") {
                     addDivider(.spacer)
@@ -148,7 +177,7 @@ enum DockModel {
             for entry in entries("recent-apps") {
                 guard recents.count < 3, let t = tile(entry) else { continue }
                 let id = appID(for: t.url)
-                guard seen.insert(id).inserted else { continue }
+                guard !fixedPaths.contains(t.url.path), seen.insert(id).inserted else { continue }
                 recents.append(DockItem(id: id, url: t.url,
                                         name: FileManager.default.displayName(atPath: t.url.path),
                                         isRunning: false, kind: .app))
@@ -191,6 +220,7 @@ enum IconCache {
 
     private static func key(_ item: DockItem) -> String {
         if item.kind == .fileTray || item.kind == .windowPins { return item.id }
+        if let number = item.pin?.executableFileNumber { return "\(item.url.path)#\(number)" }
         return item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
     }
 
@@ -268,7 +298,9 @@ enum IconCache {
 
 enum DockActions {
     static func runningApp(for item: DockItem) -> NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: item.id).first
+        NSRunningApplication.runningApplications(withBundleIdentifier: item.id).first {
+            item.matchesPin($0.bundleURL, identifier: $0.bundleIdentifier)
+        }
     }
 
     /// `screen`: the display whose Dock copy was clicked; the app's window is brought there
@@ -282,21 +314,28 @@ enum DockActions {
             // from an app that is not active is accepted but silently ignored, and DockEcho is
             // never active (accessory app, non-activating panel). Going through LaunchServices
             // works in both cases and, like the real Dock, sends a "reopen" to a running app.
+            guard item.installationCurrent else { return }
             let running = runningApp(for: item)
             // Target the copy that is actually running, not necessarily the one in the Dock.
-            let url = running?.bundleURL ?? item.url
+            let url = item.pin?.url ?? running?.bundleURL ?? item.url
             let target = screen.flatMap { WindowMover.isActive ? $0 : nil }
             // Keep the click order across launch, reopen and retries on the same window.
             let request = MoveUndo.request(for: target)
 
             func open(thenBringWindow: Bool) {
+                guard item.installationCurrent else { return }
                 let config = NSWorkspace.OpenConfiguration()
+                if item.pin != nil {
+                    config.allowsRunningApplicationSubstitution = false
+                    config.promptsUserIfNeeded = false
+                }
                 config.activates = true
                 NSWorkspace.shared.openApplication(at: url, configuration: config) { app, _ in
                     DispatchQueue.main.async {
                         // LaunchServices only brings the key window forward. Now that the app
                         // is active, this request is honored: bring all its windows, like the
                         // real Dock.
+                        guard item.matchesPin(app?.bundleURL, identifier: app?.bundleIdentifier) else { return }
                         app?.activate(options: [.activateAllWindows])
                         guard thenBringWindow, let target, let pid = app?.processIdentifier else { return }
                         WindowMover.bringWhenReady(pid: pid, to: target, request: request)

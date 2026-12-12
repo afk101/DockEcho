@@ -99,7 +99,7 @@ private struct MouseWindowCycle {
     }
 
     func perform(_ action: MouseAction, for item: DockItem, on screen: NSScreen?) {
-        guard item.kind == .app else { return }
+        guard item.kind == .app, item.installationCurrent else { return }
         switch action {
         case .off: break
         case .activate: activate(item, screen)

@@ -112,6 +112,7 @@ final class RealDockWatcher {
                   AX.string(item, kAXSubroleAttribute) == kAXApplicationDockItemSubrole,
                   let url = AX.url(item) else { continue }
             labels[DockModel.appID(for: url)] = label
+            labels[url.standardizedFileURL.path] = label
         }
         return labels
     }

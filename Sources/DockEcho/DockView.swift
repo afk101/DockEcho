@@ -200,7 +200,7 @@ final class IconsView: NSView {
         badges = labels
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (i, item) in items.enumerated() where item.kind == .app && old[item.id] != labels[item.id] {
+        for (i, item) in items.enumerated() where item.kind == .app && old[item.markKey] != labels[item.markKey] {
             if let icon = tileLayers[i] { setImage(of: icon, for: item) }
         }
         CATransaction.commit()
@@ -214,7 +214,7 @@ final class IconsView: NSView {
         guard style.appearance.showsWindowCounts else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (index, item) in items.enumerated() where previous[item.id] != counts[item.id] {
+        for (index, item) in items.enumerated() where previous[item.markKey] != counts[item.markKey] {
             updateCountLayer(at: index)
         }
         CATransaction.commit()
@@ -224,7 +224,7 @@ final class IconsView: NSView {
         countLayers.removeValue(forKey: index)?.removeFromSuperlayer()
         let item = items[index]
         guard style.appearance.showsWindowCounts, item.kind == .app, item.isRunning,
-              let count = windowCounts[item.id], let icon = tileLayers[index] else { return }
+              let count = windowCounts[item.markKey], let icon = tileLayers[index] else { return }
         let pixels = (metrics.base * metrics.maxScale * icon.contentsScale).rounded()
         guard let image = WindowCountBadge.image(count: count, pixels: pixels) else { return }
         let label = CALayer()
@@ -246,7 +246,7 @@ final class IconsView: NSView {
     }
 
     private func setImage(of layer: CALayer, for item: DockItem) {
-        var badge = item.kind == .app ? badges[item.id] : nil
+        var badge = item.kind == .app ? badges[item.markKey] : nil
         if item.kind == .fileTray, !defaults.presentationProtected, !fileTray.tray.store.items.isEmpty {
             badge = String(fileTray.tray.store.items.count)
         }
@@ -773,6 +773,7 @@ final class IconsView: NSView {
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
         let item = items[i]
+        guard item.installationCurrent else { return nil }
         if defaults.presentationProtected, item.kind != .app && item.kind != .trash { return nil }
         let menu = NSMenu()
         defer { menu.retireOnPresentation(defaults) }
@@ -839,6 +840,7 @@ final class IconsView: NSView {
 
     @objc private func menuReveal(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
+        guard item.installationCurrent else { return }
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
     @objc private func menuHide(_ s: NSMenuItem) {

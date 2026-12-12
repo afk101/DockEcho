@@ -19,6 +19,7 @@ struct LaunchTarget: Codable, Equatable {
     let kind: Kind
     let application: ApplicationTarget
     private let executable: PinnedApplication?
+    var executableFileNumber: UInt64? { executable?.fileNumber }
     private let document: FileTrayItem?
     var url: URL { document?.url ?? application.url }
 

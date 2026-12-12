@@ -7,10 +7,11 @@ struct HoverTarget {
     let screen: NSScreen            // display of the Dock that was used
     let orientation: DockOrientation
     var hitArea: NSRect? = nil      // copies include the space between drawn icons
+    var pinnedItem: DockItem?
 
     func sameIcon(as other: HoverTarget?) -> Bool {
         guard let other else { return false }
-        return other.bundleID == bundleID
+        return other.bundleID == bundleID && other.pinnedItem?.pin == pinnedItem?.pin
             && ScreenGeometry.displayID(other.screen) == ScreenGeometry.displayID(screen)
     }
 }
@@ -150,7 +151,9 @@ final class PreviewController {
 
     private func show(_ newTarget: HoverTarget) {
         guard allowsTarget(newTarget) else { hideNow(); return }
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: newTarget.bundleID)
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: newTarget.bundleID).filter {
+            newTarget.pinnedItem?.matchesPin($0.bundleURL, identifier: $0.bundleIdentifier) ?? true
+        }
         guard let app = apps.first(where: { $0.activationPolicy == .regular }) ?? apps.first else {
             hideNow()
             return

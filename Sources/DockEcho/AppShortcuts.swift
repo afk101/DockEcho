@@ -26,7 +26,7 @@ enum AppLaunch: Equatable {
     static func matches(_ item: DockItem) -> Bool { information(for: item) != nil }
 
     static func information(for item: DockItem) -> [String: Any]? {
-        guard item.kind == .app, item.url.isFileURL, item.url.host?.isEmpty != false,
+        guard item.kind == .app, item.installationCurrent, item.url.isFileURL, item.url.host?.isEmpty != false,
               item.url.pathExtension.lowercased() == "app",
               let info = CFBundleCopyInfoDictionaryForURL(item.url as CFURL) as? [String: Any],
               info["CFBundleIdentifier"] as? String == item.id,
