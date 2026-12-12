@@ -64,6 +64,7 @@ struct LaunchGroupSettings: View {
             AddResourceMenu { add($0, to: group.id) }.fixedSize()
         }.padding(.vertical, SettingsWindowLayout.rowSpacing)
         if let message { note(message) }
+        if !group.entries.isEmpty { Divider() }
         LaunchGroupEntries(store: store, group: group) { item in
             if item.target.kind == .file || item.target.kind == .project {
                 SettingsButton(title: "更换应用…", label: "更换打开 \(item.target.url.lastPathComponent) 的应用") {
@@ -188,7 +189,7 @@ struct LaunchGroupEntries<Actions: View>: View {
             ProjectTarget(url: $0.target.url, isFolder: $0.target.url.hasDirectoryPath)
         })
         ForEach(group.entries) { item in
-            Divider()
+            if item.id != group.entries.first?.id { Divider() }
             HStack(spacing: SettingsWindowLayout.iconGap) {
                 let target = item.target
                 let title = names[target.url] ?? target.url.lastPathComponent
@@ -215,7 +216,7 @@ struct LaunchGroupEntries<Actions: View>: View {
     private func detail(_ target: LaunchTarget) -> String {
         switch target.kind {
         case .folder: return target.kind.title
-        case .application: return "应用 · " + target.url.deletingLastPathComponent().path
+        case .application: return "应用 · " + target.url.deletingLastPathComponent().lastPathComponent
         case .project, .file:
             return target.kind.title + " · " + target.application.url.deletingPathExtension().lastPathComponent
         }

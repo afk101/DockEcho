@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let trayItem = NSMenuItem(title: FileTrayConstants.menuTitle, action: nil, keyEquivalent: "")
     private let searchItem = NSMenuItem(title: WindowSearchDefaults.menuTitle, action: nil, keyEquivalent: "")
+    private let groupsItem = NSMenuItem(title: LaunchGroupDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let toolsItem = NSMenuItem(title: ToolLayout.menuTitle, action: nil, keyEquivalent: "")
 
     init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
@@ -102,6 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
+        configure(groupsItem, #selector(openGroups))
+        mainMenu.addItem(groupsItem)
         configure(trayItem, #selector(openTray))
         mainMenu.addItem(trayItem)
         configure(toolsItem, #selector(openTools))
@@ -151,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard commandsStarted else { return }
         settings.system.shortcuts.stop()
+        controller.panels.launchPanel.close()
         windowSearch.dismiss()
         notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
@@ -183,6 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windowSearch.settingsChanged()
         searchItem.isHidden = !defaults.windowSearchEnabled || settings.privacy.rules.paused || settings.privacy.rules.invalidLists
         trayItem.isHidden = !defaults.fileTrayEnabled
+        groupsItem.isHidden = !controller.panels.launchGroups.enabled
+        if groupsItem.isHidden { controller.panels.launchPanel.close() }
         toolsItem.isHidden = !controller.panels.tools.isEnabled
     }
 
@@ -239,6 +245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openTools() { controller.panels.tools.show() }
+
+    @objc private func openGroups() { controller.panels.launchPanel.show() }
 
     @objc private func showPermissionsAssistant() { showAssistant(requesting: nil) }
 

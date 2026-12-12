@@ -79,6 +79,7 @@ struct SettingsToggle: View {
 struct SettingsButton: NSViewRepresentable {
     let title: String
     var label: String?
+    var prominent = false
     let action: () -> Void
 
     final class Coordinator: NSObject {
@@ -94,6 +95,7 @@ struct SettingsButton: NSViewRepresentable {
 
     func updateNSView(_ button: NSButton, context: Context) {
         button.title = title
+        button.bezelColor = prominent ? .controlAccentColor : nil
         button.isEnabled = context.environment.isEnabled
         button.setAccessibilityLabel(label ?? title)
         context.coordinator.action = action

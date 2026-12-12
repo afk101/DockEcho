@@ -766,9 +766,9 @@ final class IconsView: NSView {
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))
         }
-        if item.kind == .app, item.id == TrashMenuConstants.finderID,
-           toolPanel.isEnabled {
-            add(ToolLayout.menuTitle, #selector(menuTools))
+        if item.kind == .app, item.id == TrashMenuConstants.finderID {
+            if panels.launchGroups.enabled { add(LaunchGroupDefaults.menuTitle, #selector(menuGroups)) }
+            if toolPanel.isEnabled { add(ToolLayout.menuTitle, #selector(menuTools)) }
         }
         if item.kind == .app && item.isRunning && item.id != "com.apple.finder" {
             add("Hide", #selector(menuHide(_:)))
@@ -778,6 +778,8 @@ final class IconsView: NSView {
     }
 
     @objc private func menuTools() { toolPanel.show(on: window?.screen) }
+
+    @objc private func menuGroups() { panels.launchPanel.show(on: window?.screen) }
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }

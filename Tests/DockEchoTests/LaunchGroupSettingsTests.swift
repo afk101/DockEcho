@@ -13,7 +13,7 @@ struct LaunchGroupUI {
         XCTAssertFalse(window.isVisible)
     }
 
-    func controls<T: NSControl>(_ type: T.Type) -> [T] {
+    func controls<T: NSView>(_ type: T.Type) -> [T] {
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
         return window.contentView.map { all($0).compactMap { $0 as? T } } ?? []
     }
@@ -28,7 +28,15 @@ struct LaunchGroupUI {
 
     func capture(_ file: String) throws {
         let view = try XCTUnwrap(window.contentView)
+        // An auto-hidden AppKit scrollbar can retain its former frame after a resize.
+        for scroll in controls(NSScrollView.self) {
+            scroll.tile()
+            let frame = scroll.convert(scroll.bounds, to: view)
+            XCTAssertGreaterThanOrEqual(frame.minX, 0)
+            XCTAssertLessThanOrEqual(frame.maxX, view.bounds.width)
+        }
         for control in controls(NSControl.self) {
+            if control is NSScroller && control.isHiddenOrHasHiddenAncestor { continue }
             let frame = control.convert(control.bounds, to: view)
             XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(control) at \(frame)")
             XCTAssertLessThanOrEqual(frame.maxX, view.bounds.width, "\(control) at \(frame)")

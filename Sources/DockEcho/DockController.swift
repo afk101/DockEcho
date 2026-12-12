@@ -9,6 +9,7 @@ final class DockPanels {
         : FileTray(store: FileTrayStore(), defaults: defaults)
     lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
     lazy var launchGroups = LaunchGroupStore(defaults: defaults)
+    lazy var launchPanel = LaunchGroupPanel(store: launchGroups)
 
     init(defaults: UserDefaults) { self.defaults = defaults }
 }
