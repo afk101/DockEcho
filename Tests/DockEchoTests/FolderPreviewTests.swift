@@ -4,7 +4,8 @@ import XCTest
 
 final class FolderPreviewTests: XCTestCase {
     private func makeFolder() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.standardizedFileURL
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return root
@@ -29,6 +30,54 @@ final class FolderPreviewTests: XCTestCase {
         XCTAssertNil(try FolderListing.read(root.appendingPathComponent(names[0]), sortedBy: .added, showHidden: false))
         XCTAssertThrowsError(try FolderListing.read(root.appendingPathComponent("gone"), sortedBy: .name,
                                                      showHidden: false))
+    }
+
+    func testMissingDatesFallBackWithoutOverridingTheRequestedTimestamp() {
+        let first = Date(timeIntervalSince1970: 10)
+        let second = Date(timeIntervalSince1970: 20)
+        let last = Date(timeIntervalSince1970: 30)
+        XCTAssertEqual(FolderListing.date(for: .added, added: first, created: second, modified: last), first)
+        XCTAssertEqual(FolderListing.date(for: .added, added: nil, created: second, modified: last), second)
+        XCTAssertEqual(FolderListing.date(for: .added, added: nil, created: nil, modified: last), last)
+        XCTAssertEqual(FolderListing.date(for: .modified, added: first, created: second, modified: last), last)
+        XCTAssertEqual(FolderListing.date(for: .modified, added: first, created: second, modified: nil), second)
+        for sort in FolderSort.allCases {
+            XCTAssertEqual(FolderListing.date(for: sort, added: nil, created: nil, modified: nil), .distantPast)
+        }
+    }
+
+    func testBackgroundLoaderSeparatesOptionsAndInvalidatesChangedDirectories() throws {
+        let root = try makeFolder()
+        let hidden = root.appendingPathComponent(".private")
+        try Data().write(to: hidden)
+        var reads = 0
+        let loader = FolderListingLoader { url, sort, showHidden in
+            XCTAssertFalse(Thread.isMainThread)
+            reads += 1
+            return try FolderListing.read(url, sortedBy: sort, showHidden: showHidden)
+        }
+        func load(_ sort: FolderSort, _ hidden: Bool) throws -> [URL] {
+            let done = expectation(description: "listing")
+            var result: Result<[URL]?, Error>?
+            _ = loader.load(root, sortedBy: sort, showHidden: hidden) {
+                XCTAssertTrue(Thread.isMainThread)
+                result = $0
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 3)
+            // Enumeration can return /private/var for a /var fixture. Compare complete standardized URLs.
+            return try XCTUnwrap(result?.get()).map(\.standardizedFileURL)
+        }
+        XCTAssertEqual(try load(.added, false), [])
+        XCTAssertEqual(try load(.added, false), [])
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(try load(.name, false), [])
+        XCTAssertEqual(try load(.name, true), [hidden])
+        let file = root.appendingPathComponent("计划.txt")
+        try Data().write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 45)], ofItemAtPath: root.path)
+        XCTAssertEqual(Set(try load(.name, true)), [file, hidden])
+        XCTAssertEqual(reads, 4)
     }
 
     @MainActor func testHoverReportsFolderAndAnchorForEachDockEdge() throws {

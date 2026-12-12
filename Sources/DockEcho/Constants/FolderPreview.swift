@@ -13,6 +13,12 @@ enum FolderPreviewDefaults {
     static let defaultSort = FolderSort.added
 }
 
+enum FolderPreviewCache {
+    static let lifetime: TimeInterval = 1
+    static let folders = 4
+    static let maximumItems = 2_000
+}
+
 enum FolderSort: String, CaseIterable {
     case added, modified, name
 
