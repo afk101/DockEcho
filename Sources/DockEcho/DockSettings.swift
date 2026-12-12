@@ -1,6 +1,6 @@
 import AppKit
 
-enum DockOrientation: String {
+enum DockOrientation: String, Codable {
     case bottom, left, right
 }
 
@@ -54,8 +54,9 @@ struct DockSettings: Equatable {
         func num(_ k: String) -> Double? { (value(k) as? NSNumber)?.doubleValue }
         func flag(_ k: String) -> Bool? { (value(k) as? NSNumber)?.boolValue }
 
-        if let v = num("tilesize") { s.tileSize = CGFloat(min(max(v, 16), 128)) }
-        if let v = num("largesize") { s.largeSize = CGFloat(min(max(v, 16), 128)) }
+        let sizes = DisplayPreferenceConstants.iconSizes
+        if let v = num("tilesize") { s.tileSize = min(max(v, sizes.lowerBound), sizes.upperBound) }
+        if let v = num("largesize") { s.largeSize = min(max(v, sizes.lowerBound), sizes.upperBound) }
         s.largeSize = max(s.largeSize, s.tileSize)
         s.magnification = flag("magnification") ?? false
         if let o = value("orientation") as? String, let ori = DockOrientation(rawValue: o) {
