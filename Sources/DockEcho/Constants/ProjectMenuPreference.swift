@@ -5,8 +5,8 @@ enum ProjectMenuPreference {
     static let pinningDefault = false
     static let recentPrefix = "projectMenuRecents."
     static let pinsPrefix = "pinnedProjects."
-    static let cursorID = "com.todesktop.230313mzl4w4u92"
-    static let cursorName = "Cursor"
+    static let cursorID = AppShortcutConstants.cursor
+    static let cursorName = AppShortcutConstants.cursorName
     static let xcodeID = "com.apple.dt.Xcode"
 
     struct RecentOption: Identifiable {

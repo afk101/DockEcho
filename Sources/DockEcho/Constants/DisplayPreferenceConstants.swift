@@ -11,6 +11,9 @@ enum WindowCountConstants {
 
 enum DisplayPreferenceConstants {
     static let keyPrefix = "displaySettings."
+    static let defaultEnabled = true
+    static let defaultTheme = DockAppearance.Theme.system
+    static let defaultShowsWindowCounts = false
     static let iconSizes: ClosedRange<CGFloat> = 16...128
     static let appearanceKey = "dockAppearance"
     static let opacity: ClosedRange<CGFloat> = 0...1

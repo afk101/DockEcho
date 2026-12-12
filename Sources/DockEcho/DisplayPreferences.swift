@@ -2,7 +2,7 @@ import AppKit
 
 /// Unspecified properties continue to follow the system Dock, including subsequent changes.
 struct DisplayPreferences: Codable, Equatable {
-    var isEnabled = true
+    var isEnabled = DisplayPreferenceConstants.defaultEnabled
     var orientation: DockOrientation?
     var autohide: Bool?
     var tileSize: CGFloat?
@@ -45,10 +45,10 @@ struct DockAppearance: Codable, Equatable {
         }
     }
 
-    var theme: Theme = .system
+    var theme = DisplayPreferenceConstants.defaultTheme
     var opacity = DisplayPreferenceConstants.defaultOpacity
     var cornerRadius: CGFloat?
-    var showsWindowCounts = false
+    var showsWindowCounts = DisplayPreferenceConstants.defaultShowsWindowCounts
 
     static func load(defaults: UserDefaults = .standard) -> Self {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.appearanceKey, fallback: Self())
