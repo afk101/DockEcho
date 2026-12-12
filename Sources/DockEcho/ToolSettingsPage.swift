@@ -3,6 +3,7 @@ import SwiftUI
 /// The settings host provides the page title, margins and scrolling.
 struct ToolSettingsPage: View {
     @AppStorage(ToolPreferences.enabledKey) private var enabled = ToolPreferences.enabled
+    @AppStorage(ToolPreferences.weatherKey) private var weather = ToolPreferences.showsWeather
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     @AppStorage(ToolPreferences.secondsKey) private var seconds = ToolPreferences.showsSeconds
 
@@ -15,6 +16,9 @@ struct ToolSettingsPage: View {
                 SettingsToggle("显示本地时间", detail: "跟随系统日期、时区和时间格式。", isOn: $clock)
                 Divider()
                 SettingsToggle("显示秒数", isOn: $seconds).disabled(!clock)
+            }
+            SettingsGroup("按需使用") {
+                SettingsToggle("天气", detail: "只在查询时向 Open-Meteo 发送城市名称和所选城市的坐标。不使用定位。", isOn: $weather)
             }
         }
     }

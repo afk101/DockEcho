@@ -82,6 +82,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
 
 struct ToolsContent: View {
     @AppStorage(ToolPreferences.enabledKey) private var enabled = ToolPreferences.enabled
+    @AppStorage(ToolPreferences.weatherKey) private var weather = ToolPreferences.showsWeather
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     let close: () -> Void
     let resize: (CGFloat) -> Void
@@ -90,7 +91,8 @@ struct ToolsContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: ToolLayout.gap) {
                 if clock { LocalClock() }
-                if !clock {
+                if weather { WeatherCard() }
+                if !clock && !weather {
                     Text("在 DockEcho 设置中选择要显示的小工具。")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
