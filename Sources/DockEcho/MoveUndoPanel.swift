@@ -53,6 +53,16 @@ final class MoveUndoPanel: DockPopoverPanel {
         }
     }
 
+    /// A one-shot recovery report, never an undo offer.
+    convenience init(recovery: OffscreenWindow.Result) {
+        switch recovery {
+        case .moved: self.init(text: ("checkmark.circle", "窗口已移回本屏", "已居中，大小不变"))
+        case .resized: self.init(text: ("checkmark.circle", "窗口已移回本屏", "已缩小到本屏可用区域"))
+        case .unavailable: self.init(text: ("macwindow", "未移动窗口", "窗口或屏幕已变化，请重新查找"))
+        case .rejected: self.init(text: ("exclamationmark.triangle", "未能确认找回", "请检查窗口的位置和大小"))
+        }
+    }
+
     private init(text: (symbol: String, heading: String, detail: String), onUndo: (() -> Void)? = nil) {
         let heading = NSTextField(labelWithString: text.heading)
         heading.font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)

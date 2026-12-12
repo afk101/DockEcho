@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import XCTest
 @testable import DockEcho
 
-extension WindowSearchPanel {
+extension SearchPanel {
     func typeSearch(_ text: String) throws {
         let editor = try XCTUnwrap(query.currentEditor() as? NSTextView)
         XCTAssertTrue(firstResponder === editor)

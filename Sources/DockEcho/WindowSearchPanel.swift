@@ -250,10 +250,14 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 extension WindowSearchResult {
     /// Search and pins show the same origin and restoration state.
     @MainActor func cell() -> NSTableCellView {
+        Self.cell(app: app, title: window.title, screenLabel: screenLabel, badge: window.isMinimized ? "已最小化" : nil)
+    }
+
+    @MainActor static func cell(app: WindowSearchApp, title name: String, screenLabel: String,
+                                badge: String?) -> NSTableCellView {
         typealias C = WindowSearchLayout
         let cell = NSTableCellView()
-        let name = window.title.isEmpty ? "无标题窗口" : window.title
-        let title = NSTextField(labelWithString: name)
+        let title = NSTextField(labelWithString: name.isEmpty ? "无标题窗口" : name)
         title.font = SettingsWindowFont.label
         let detail = NSTextField(labelWithString: "\(app.name)  ·  \(screenLabel)")
         detail.font = .preferredFont(forTextStyle: .callout)
@@ -272,11 +276,11 @@ extension WindowSearchResult {
         labels.spacing = C.labelGap
         let content = NSStackView(views: [icon, labels])
         content.spacing = C.inset
-        if window.isMinimized {
-            let minimized = NSTextField(labelWithString: "已最小化")
-            minimized.font = .preferredFont(forTextStyle: .callout)
-            minimized.setContentCompressionResistancePriority(.required, for: .horizontal)
-            content.addArrangedSubview(minimized)
+        if let badge {
+            let marker = NSTextField(labelWithString: badge)
+            marker.font = .preferredFont(forTextStyle: .callout)
+            marker.setContentCompressionResistancePriority(.required, for: .horizontal)
+            content.addArrangedSubview(marker)
         }
         cell.textField = title
         cell.imageView = icon
