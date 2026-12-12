@@ -1,0 +1,112 @@
+# 6/17 本地验收摘要（时间为北京时间，+0800）
+macOS 26.5 arm64 / Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+测试时 HEAD: 46e6ce4bc822dd44fc6aaa2a289537c43f7579f5
+
+$ swift test -j 4 --filter 'Folder|Preview|FileTray|SettingsNavigationTests'
+Test Suite 'Selected tests' passed at 2026-12-13 01:47:42.184.
+	 Executed 60 tests, with 0 failures (0 unexpected) in 8.072 (8.080) seconds
+
+$ swift test -j 4 -c release --filter 'Folder|Preview|FileTray|SettingsNavigationTests'
+Test Suite 'Selected tests' passed at 2026-12-13 01:48:27.979.
+	 Executed 60 tests, with 0 failures (0 unexpected) in 7.787 (7.795) seconds
+
+Debug / Release 相同的 60 个用例全部通过：
+FileTrayPanelTests.testDropOnOneCopyAndCollectFromAnother
+FileTrayPanelTests.testOnlyTraySlotChangesWhenSettingsAreToggled
+FileTrayPanelTests.testSharedPanelsCopySelectionAndNeverTouchOriginals
+FileTraySettingsTests.testSettingsSwitchesPersistIndependently
+FileTrayStoreTests.testBatchesKeepOrderAndNeverAdoptReplacementFilesSilently
+FileTrayStoreTests.testIndependentDefaultsAndFreshReaders
+FolderPanelTests.testCompactPanelScrollsToLastRowAndClearsOldSelection
+FolderPanelTests.testPlacementIsOnScreenAndClearOfAllThreeDockEdges
+FolderPreviewSettingsTests.testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage
+FolderPreviewSettingsTests.testPageUsesPersistedOptionsAndInvalidatesLivePreview
+FolderPreviewTests.testBackgroundLoaderSeparatesOptionsAndInvalidatesChangedDirectories
+FolderPreviewTests.testBlockedDecoderCannotSurviveSelectionClosePauseSwitchOrDisable
+FolderPreviewTests.testCopyThroughRealListingAndReceiverOnAllEdges
+FolderPreviewTests.testFilePreviewRefusesLinksDirectoriesEmptyOversizeAndOtherTypes
+FolderPreviewTests.testFolderListsOnlyImmediateVisibleItemsInSelectedOrder
+FolderPreviewTests.testHoverAndKeyboardSelectionDoNotRenderBeforeSpaceOrWhileDisabled
+FolderPreviewTests.testHoverReportsFolderAndAnchorForEachDockEdge
+FolderPreviewTests.testInvalidOrDisguisedDataHasNoPreview
+FolderPreviewTests.testLateResultsCannotFollowSwitchExitOrDisable
+FolderPreviewTests.testMissingDatesFallBackWithoutOverridingTheRequestedTimestamp
+FolderPreviewTests.testNativeImageAndPDFRenderingRespectsSelectionPageAndBounds
+FolderPreviewTests.testNoHydrationEvenOnThrowAndRemoteOrUnavailableMetadataIsRejected
+FolderPreviewTests.testOffscreenClicksDragReceiverAndVanishedItem
+FolderPreviewTests.testOptInSnapshotIsNotReusedAcrossSettingsAndDoesNotAdoptReplacement
+FolderPreviewTests.testPageControlsRemainAccessibleAtMinimumWidthAndClearOnReset
+FolderPreviewTests.testPrivacyStopsPendingReadsAndClearsDeliveredContents
+FolderPreviewTests.testRemovingCopyCancelsItsPendingAndPresentedFolder
+FolderPreviewTests.testRotationUsesTheCroppedPageInLandscape
+FolderPreviewTests.testSelectedFileIdentityAndBoundedRead
+FolderPreviewTests.testSpaceNeedsKeyboardButtonSelectionAndUnmodifiedNonrepeatEvent
+FolderPreviewTests.testSpaceSwitchZoomPagingAndReturnKeepRealSelectionAndListPosition
+FolderPreviewTests.testVisibleFileBecomesUnavailableOnReplacementAndSelectionChanges
+MouseGestureTests.testFolderClickStillOpensImmediatelyWithoutUsingAppPreferences
+PreviewGroupTests.testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable
+PreviewMenuTests.testHitTestingAndModifiersOnGridAndScrolledList
+PreviewMenuTests.testPinCommandsRequireMatchingPreviewOwnerAndExplicitOptIn
+PreviewPanelTests.testCaptionAndCountKeepDynamicColorAcrossAppearances
+PreviewPanelTests.testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch
+PreviewPanelTests.testHidingDropsTilesEvenBeforePanelAppears
+PreviewPanelTests.testMaterialMaskHasTransparentCornersAndFixedCapInsets
+PreviewPreferencesTests.testMenuAndSettingsShareOldKeyAndReloadChoices
+PreviewPrivacySettingsTests.testDisplaySwitchesPersistAcrossReorderAndDisconnect
+PreviewPrivacySettingsTests.testLightAndDarkOffscreenViewsFitTheTwoWidths
+PreviewPrivacySettingsTests.testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier
+PreviewPrivacyTests.testDisconnectedChoiceSurvivesReopenAndReordering
+PreviewPrivacyTests.testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList
+PreviewPrivacyTests.testMirroringIsOptInAndPausedStateAlsoAppliesToFolders
+PreviewPrivacyTests.testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource
+PreviewPrivacyTests.testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates
+PreviewSettingsTests.testNativeControlsChangeTheControllerAndPersistWithoutInstallingAnApp
+PreviewSettingsTests.testSettingsWrapWithTheCurrentSelectionAtNarrowWidth
+PreviewSwitchTests.testProjectedMovementUsesTheActualPanelInEveryDockOrientation
+PreviewWorkTests.testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume
+PreviewWorkTests.testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch
+PreviewWorkTests.testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom
+PreviewWorkTests.testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth
+SettingsNavigationTests.testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated
+WindowPreviewLayoutTests.testAsymmetricDisplaysEdgesAndDenseGroups
+WindowPreviewLayoutTests.testAutoFollowsAvailableHeightAndManualSize
+WindowPreviewLayoutTests.testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus
+
+$ swift build -c release -j 4 && xcrun vtool -show-build .build/release/DockEcho
+2026-12-13 01:48:33 CST (+0800)
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (17.08s)
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+
+$ bash .scratch/dockecho-suite/folder-files/check.sh
+独立接收器：空格 1，窗口不上屏
+独立接收器：空格 1，窗口不上屏
+独立接收器：空格 1，窗口不上屏
+独立接收器：空格 1，窗口不上屏
+settings-light 520×363
+list-light 332×458
+a-light 520×458
+b-light 520×458
+pdf-light 520×458
+light 30 项，A / B / PDF 中心像素、第二页、列表位置、焦点、退出清空通过
+settings-dark 380×393
+list-dark 254×458
+a-dark 254×458
+b-dark 254×458
+pdf-dark 254×458
+dark 30 项，A / B / PDF 中心像素、第二页、列表位置、焦点、退出清空通过
+三个原件逐字节未变；未占用前台

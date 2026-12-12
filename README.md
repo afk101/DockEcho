@@ -196,6 +196,12 @@ Supported settings:
 Not supported (no public API or too complex): minimized windows in the Dock, minimize effect,
 stacks (fan/grid) or custom Dock tile artwork. On copies you can optionally hover a pinned
 folder to browse one level, drop files onto apps, or share a temporary file tray across displays.
+
+To compare local images or read a PDF, enable **文件与暂存 → 悬停时浏览文件夹** and **按空格预览文件**
+(both off by default). Click the list’s keyboard button, select a file with ↑/↓ and press Space.
+Use ↑/↓ to switch files, ←/→ to turn pages and Space or Esc to return to the same list.
+Hovering alone does not claim Space. See [screenshots and local checks](.scratch/dockecho-suite/folder-files/README.md).
+
 Dropping onto apps is off until you enable **文件与暂存 → 拖到应用图标打开**. Saved choices are preserved.
 The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
 
