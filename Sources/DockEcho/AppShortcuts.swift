@@ -123,7 +123,13 @@ final class AppShortcutMenu: NSObject {
         alert.runModal()
     }
 
-    private var enabled: Bool { defaults.bool(forKey: AppShortcutConstants.enabledKey) }
+    private var enabled: Bool {
+        defaults.object(forKey: AppShortcutConstants.enabledKey) as? Bool ?? AppShortcutConstants.enabledDefault
+    }
+
+    private var showsProfiles: Bool {
+        defaults.object(forKey: AppShortcutConstants.profilesKey) as? Bool ?? AppShortcutConstants.profilesDefault
+    }
 
     func add(to menu: NSMenu, for item: DockItem) {
         guard enabled, item.kind == .app else { return }
@@ -189,7 +195,7 @@ final class AppShortcutMenu: NSObject {
     }
 
     private func addProfiles(to menu: NSMenu, for item: DockItem) {
-        guard defaults.bool(forKey: AppShortcutConstants.profilesKey) else { return }
+        guard showsProfiles else { return }
         let entries = profiles.read(for: item.id)
         guard !entries.isEmpty else { return }
         let submenu = NSMenu()
@@ -197,7 +203,7 @@ final class AppShortcutMenu: NSObject {
             let duplicate = entries.contains { $0.name == profile.name && $0.directory != profile.directory }
             let title = duplicate ? "\(profile.name)（\(profile.directory)）" : profile.name
             add(title, to: submenu) {
-                guard self.defaults.bool(forKey: AppShortcutConstants.profilesKey) else { return }
+                guard self.showsProfiles else { return }
                 // Chromium could create a new profile if the directory vanished since the menu opened.
                 guard self.profiles.read(for: item.id).contains(where: profile.matches) else { return self.unavailable() }
                 let option = AppShortcutConstants.profileOption + profile.directory

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import DockEcho
 
@@ -35,9 +36,9 @@ final class AppShortcutMenuTests: XCTestCase {
             .write(to: contents.appendingPathComponent("Info.plist"))
     }
 
-    private func menu(_ id: String, enabled: Bool, kind: DockItem.Kind = .app,
+    private func menu(_ id: String, enabled: Bool? = nil, kind: DockItem.Kind = .app,
                       running: Bool = false, actualID: String? = nil) throws -> NSMenu {
-        view.appShortcuts.defaults.set(enabled, forKey: "appShortcutsEnabled")
+        if let enabled { view.appShortcuts.defaults.set(enabled, forKey: "appShortcutsEnabled") }
         let app = root.appendingPathComponent(id + ".app", isDirectory: true)
         try bundle(actualID ?? id, at: app)
         let item = DockItem(id: id, url: app, name: "Example", isRunning: running, kind: kind)
@@ -284,6 +285,53 @@ final class AppShortcutMenuTests: XCTestCase {
         instances = [app]
         try check("已启动")
         XCTAssertEqual(queries, 5)
+    }
+
+    @MainActor func testHostedSettingsDriveTheNextMenuAndReopenInTheSameSuite() throws {
+        func page(_ scheme: ColorScheme, width: CGFloat) throws -> NSPanel {
+            let reader = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let host = NSHostingView(rootView: AppShortcutSettingsPage().defaultAppStorage(reader)
+                .environment(\.colorScheme, scheme).frame(width: width))
+            XCTAssertEqual(host.fittingSize.width, width)
+            let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.contentView = host
+            host.layoutSubtreeIfNeeded()
+            XCTAssertFalse(panel.isVisible)
+            return panel
+        }
+        func switches(_ node: NSView) -> [NSSwitch] {
+            if let control = node as? NSSwitch { return [control] }
+            return node.subviews.flatMap(switches).sorted {
+                $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+            }
+        }
+        _ = try makeProfiles("Google/Chrome")
+        let id = "com.google.Chrome"
+        let light = try page(.light, width: 340)
+        let controls = switches(try XCTUnwrap(light.contentView))
+        XCTAssertEqual(controls.map(\.state), [.off, .off])
+        let master = try XCTUnwrap(controls.first)
+        let profiles = try XCTUnwrap(controls.last)
+        XCTAssertFalse(profiles.isEnabled)
+        XCTAssertNil(try menu(id).item(withTitle: "新建窗口"))
+        master.performClick(nil)
+        light.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(try menu(id).item(withTitle: "新建窗口"))
+        XCTAssertNil(try menu(id).item(withTitle: "使用个人资料"))
+        XCTAssertTrue(profiles.isEnabled)
+        profiles.performClick(nil)
+        XCTAssertNotNil(try menu(id).item(withTitle: "使用个人资料")?.submenu)
+        master.performClick(nil)
+        XCTAssertNil(try menu(id).item(withTitle: "新建窗口"))
+        XCTAssertFalse(light.isVisible)
+        let dark = try page(.dark, width: 520)
+        let reopened = switches(try XCTUnwrap(dark.contentView))
+        XCTAssertEqual(reopened.map(\.state), [.off, .on])
+        XCTAssertGreaterThan(light.frame.height, dark.frame.height)
+        try XCTUnwrap(reopened.first).performClick(nil)
+        XCTAssertNotNil(try menu(id).item(withTitle: "使用个人资料")?.submenu)
+        XCTAssertFalse(dark.isVisible)
     }
 
     func testPrivateWindowMatchesBrowserAndOthersDoNotOfferIt() throws {
