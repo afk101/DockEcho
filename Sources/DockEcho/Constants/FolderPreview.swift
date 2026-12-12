@@ -49,3 +49,10 @@ enum FolderSort: String, CaseIterable {
         }
     }
 }
+
+enum FolderFileLimits {
+    static let extensions: Set<String> = [
+        "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp", "webp", "pdf"
+    ]
+    static let maximumBytes = 64 * 1_024 * 1_024
+}
