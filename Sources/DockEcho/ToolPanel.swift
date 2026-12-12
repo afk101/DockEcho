@@ -34,6 +34,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
     }
 
     @objc private func checkEnabled() {
+        if defaults.presentationProtected { panel?.dismissPrivateSheets() }
         if !isEnabled { close() }
     }
 
@@ -59,7 +60,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         window.animationBehavior = .none
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        let content = ToolsContent(close: { [weak self] in self?.close() }) { [weak self, weak window] height in
+        let content = ToolsContent(defaults: defaults, close: { [weak self] in self?.close() }) { [weak self, weak window] height in
             guard let self, let window, window === self.panel, height > 0 else { return }
             self.contentHeight = ceil(height)
             self.layout(window, center: false)
@@ -98,6 +99,7 @@ struct ToolsContent: View {
     @AppStorage(ToolPreferences.musicKey) private var music = ToolPreferences.showsMusic
     @AppStorage(ToolPreferences.weatherKey) private var weather = ToolPreferences.showsWeather
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
+    var defaults: UserDefaults = .standard
     let close: () -> Void
     let resize: (CGFloat) -> Void
 
@@ -107,7 +109,7 @@ struct ToolsContent: View {
                 if clock { LocalClock() }
                 if weather { WeatherCard() }
                 if music { MusicCard() }
-                if launcher { LauncherCard() }
+                if launcher { LauncherCard(defaults: defaults) }
                 if !clock && !weather && !music && !launcher {
                     Text("在 DockEcho 设置中选择要显示的小工具。")
                         .foregroundStyle(.secondary)

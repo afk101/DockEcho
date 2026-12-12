@@ -111,9 +111,10 @@ final class SettingsSuiteTests: XCTestCase {
                 XCTAssertTrue(reader.windowPinsEnabled)
                 XCTAssertFalse(reader.windowPinsOnCopies)
             case .privacy:
-                try edit(0)
+                XCTAssertEqual(toggles.first?.state, .off)
+                try edit(1)
                 XCTAssertTrue(settings.privacy.paused)
-                try edit(2)
+                try edit(3)
                 XCTAssertEqual(settings.privacy.rules.excludedDisplays, ["SAMPLE"])
             case .displays:
                 try edit(1, initiallyOn: true)

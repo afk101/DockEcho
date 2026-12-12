@@ -85,17 +85,19 @@ struct LaunchGroupSettings: View {
 
     private func add(_ kind: LaunchTarget.Kind, to group: UUID) {
         message = nil
-        guard let url = choose(kind) else { return }
+        let request = PresentationRequest(defaults: store.defaults)
+        guard request.isCurrent, let url = choose(kind), request.isCurrent else { return }
         let needsApp = kind == .file || kind == .project
         let app = needsApp ? choose(.application) : nil
-        guard !needsApp || app != nil else { return }
+        guard request.isCurrent, !needsApp || app != nil else { return }
         do { try store.add(LaunchTarget(kind, url: url, openWith: app), to: group) }
         catch { message = error.localizedDescription }
     }
 
     private func changeApplication(_ id: UUID) {
         message = nil
-        guard let app = choose(.application) else { return }
+        let request = PresentationRequest(defaults: store.defaults)
+        guard request.isCurrent, let app = choose(.application), request.isCurrent else { return }
         do { try store.changeApplication(for: id, to: app) }
         catch { message = error.localizedDescription }
     }

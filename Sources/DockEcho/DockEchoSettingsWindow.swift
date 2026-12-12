@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 /// References owned by the application. Switching pages must not start a second
 /// Dock, permission monitor, folder reader or shortcut registrar.
@@ -20,6 +21,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: true)
     private let detail = NSView()
+    private let categories = NSTableView()
+    private var presentationObservation: AnyCancellable?
     private let limit = NSPopUpButton(frame: .zero, pullsDown: false)
     private let custom = NSTextField(string: "")
     private let feedback = NSTextField(labelWithString: SettingsWindowText.customHelp)
@@ -63,6 +66,9 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         window.contentView = content
         window.setContentSize(SettingsWindowLayout.size)
         window.center()
+        presentationObservation = settings.privacy.presentationChanged.sink { [weak self] protected in
+            self?.presentationChanged(protected)
+        }
     }
 
     func show() {
@@ -89,7 +95,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         heading.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(heading)
 
-        let table = NSTableView()
+        let table = categories
         table.headerView = nil
         // Use the regular inset highlight: source-list vibrancy obscures
         // the selected label when the window is drawn without a backdrop.
@@ -121,8 +127,32 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         ])
         window.initialFirstResponder = table
         table.reloadData()
-        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        select(settings.privacy.presentationProtected ? .privacy : .general)
         return pane
+    }
+
+    private func select(_ category: SettingsCategory) {
+        guard let row = SettingsCategory.allCases.firstIndex(of: category) else { return }
+        if categories.selectedRow == row { showDetail(category) }
+        else { categories.selectRowIndexes([row], byExtendingSelection: false) }
+        categories.scrollRowToVisible(row)
+    }
+
+    private func presentationChanged(_ protected: Bool) {
+        if protected {
+            // Detach even a scrolled or miniaturized page. No overlay above a live field editor.
+            detail.isHidden = true
+            window.dismissPrivateSheets()
+            custom.abortEditing()
+            window.makeFirstResponder(categories)
+            window.undoManager?.removeAllActions()
+            select(.privacy)
+            detail.isHidden = false
+        } else if SettingsCategory.allCases.indices.contains(categories.selectedRow),
+                  SettingsCategory.allCases[categories.selectedRow].containsPrivateNames {
+            // Do not reveal a project, display or launcher merely because protection ended.
+            select(.general)
+        }
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { SettingsCategory.allCases.count }
@@ -158,10 +188,13 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         guard let table = notification.object as? NSTableView,
               SettingsCategory.allCases.indices.contains(table.selectedRow) else { return }
         if custom.currentEditor() != nil { window.makeFirstResponder(table) }
-        let category = SettingsCategory.allCases[table.selectedRow]
+        showDetail(SettingsCategory.allCases[table.selectedRow])
+    }
+
+    private func showDetail(_ category: SettingsCategory) {
         settings.system.shortcuts.cancelRecording()
         // A rejected draft must still explain the retained value when the user comes back.
-        if category == .projects { refreshControls(error: showingError) }
+        if category == .projects && !settings.privacy.presentationProtected { refreshControls(error: showingError) }
         let pageContent = page(for: category)
         let host = NSHostingView(rootView:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
@@ -195,6 +228,19 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 
     @ViewBuilder
     private func page(for category: SettingsCategory) -> some View {
+        if settings.privacy.presentationProtected && category.containsPrivateNames {
+            SettingsGroup {
+                SettingsRow("演示保护已开启", detail: "为隐藏名称和路径，暂不显示此页。原设置已保留。") {
+                    SettingsButton(title: "预览隐私…") { [weak self] in self?.select(.privacy) }.fixedSize()
+                }
+            }
+        } else {
+            settingsPage(for: category)
+        }
+    }
+
+    @ViewBuilder
+    private func settingsPage(for category: SettingsCategory) -> some View {
         switch category {
         case .general:
             GeneralSettingsPage(settings: settings)
@@ -237,7 +283,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         case .system:
             settings.system
         case .tools:
-            ToolSettingsPage()
+            ToolSettingsPage(defaults: defaults)
         }
     }
 
@@ -292,6 +338,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
+        guard !defaults.presentationProtected else { return }
         let text = custom.stringValue
         guard text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int(text),
               VSCodeRecentProjectLimit.allowed.contains(value) else {
@@ -312,6 +359,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         sender.makeFirstResponder(nil)
         return !wasEditing || !showingError
     }
+}
+
+private extension SettingsCategory {
+    var containsPrivateNames: Bool { self == .projects || self == .tools || self == .displays }
 }
 
 /// Keep the editable AppKit field and its commit-on-focus-loss behavior across page changes.

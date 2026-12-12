@@ -97,6 +97,8 @@ final class PreviewPrivacy: ObservableObject {
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
+    func presentationRequest() -> PresentationRequest { PresentationRequest(defaults: defaults) }
+
     func policy() -> PreviewPrivacyPolicy {
         PreviewPrivacyPolicy(rules: rules, displays: presentationProtected ? [] : screens(rules.hideMirrors))
     }

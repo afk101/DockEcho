@@ -4,25 +4,75 @@ import UniformTypeIdentifiers
 /// Put this page inside the settings detail scroll view, sharing previews.privacy.
 struct PreviewPrivacySettingsPage: View {
     @ObservedObject var privacy: PreviewPrivacy
-    var chooseApp: () -> URL? = PreviewAppPicker.choose
-    var appName: (String) -> String? = PreviewAppPicker.name
+    let chooseApp: () -> URL?
+    let appName: (String) -> String?
     @State private var selectionError: String?
+    @State private var concealedLists: Bool
+
+    init(privacy: PreviewPrivacy,
+         chooseApp: @escaping () -> URL? = PreviewAppPicker.choose,
+         appName: @escaping (String) -> String? = PreviewAppPicker.name) {
+        self.privacy = privacy
+        self.chooseApp = chooseApp
+        self.appName = appName
+        // The host can replace a scrolled page and exit protection before onReceive is installed.
+        _concealedLists = State(initialValue: privacy.presentationProtected)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
-            SettingsGroup("隐私模式") {
-                SettingsToggle("暂停所有预览", detail: "立即收起窗口和文件夹预览，停止请求截图和读取列表。恢复后仍保留下方限制。",
-                               isOn: $privacy.paused)
-                Divider()
-                SettingsToggle("自动停用镜像屏预览", detail: "只识别 macOS 屏幕镜像。第三方会议软件的独立共享可能无法检测。",
-                               isOn: $privacy.hideMirrors)
+            presentation
+            if privacy.presentationProtected {
+                Text("原有开关和排除规则已保留。关闭保护后，请手动重新打开面板。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                previewRules
             }
-            if privacy.rules.invalidLists {
-                Text("无法读取停用列表。为保护隐私，预览已暂停，原列表不会被覆盖。")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .onReceive(privacy.invalidated) { selectionError = nil }
+        .onReceive(privacy.presentationChanged) { _ in concealedLists = true }
+    }
+
+    private var presentation: some View {
+        let active = privacy.presentationProtected
+        return SettingsGroup {
+            SettingsToggle(PreviewPrivacyKeys.presentationTitle,
+                           detail: active ? "已开启 · 所有显示器，重启后仍生效。" : "已关闭 · 共享屏幕前可一键开启。",
+                           isOn: $privacy.presentationProtected)
+            Divider()
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.rowSpacing) {
+                scope("eye.slash", "收起窗口和文件夹预览、搜索、固定窗口、拖动唤窗、文件暂存和小工具。")
+                scope("shield", "隐藏项目与启动组、浏览器资料名和副本角标。停止采样程序坞底图。")
+                scope("exclamationmark.circle", "不遮挡系统程序坞或其他应用，也不会停止屏幕共享。")
             }
+            .padding(.vertical, SettingsWindowLayout.rowSpacing)
+        }
+    }
+
+    private func scope(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: SettingsWindowLayout.iconGap) {
+            Image(systemName: symbol).frame(width: SettingsWindowLayout.iconSize).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var previewRules: some View {
+        SettingsGroup("预览限制") {
+            SettingsToggle("暂停所有预览", detail: "停止窗口和文件夹预览。此项不隐藏文件暂存、项目或通知。",
+                           isOn: $privacy.paused)
+            Divider()
+            SettingsToggle("自动停用镜像屏预览", detail: "只识别 macOS 屏幕镜像。第三方会议软件的独立共享可能无法检测。",
+                           isOn: $privacy.hideMirrors)
+        }
+        if privacy.rules.invalidLists {
+            Text("无法读取停用列表。为保护隐私，预览已暂停，原列表不会被覆盖。")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        if concealedLists {
+            SettingsButton(title: "查看应用和显示器限制") { concealedLists = false }
+        } else {
             applications.disabled(privacy.rules.invalidLists)
-                .onReceive(privacy.invalidated) { selectionError = nil }
             displays.disabled(privacy.rules.invalidLists)
         }
     }
@@ -78,7 +128,8 @@ struct PreviewPrivacySettingsPage: View {
 
     private func addApp() {
         selectionError = nil
-        guard let url = chooseApp() else { return }
+        let request = privacy.presentationRequest()
+        guard request.isCurrent, let url = chooseApp(), request.isCurrent else { return }
         guard let id = PreviewAppPicker.bundleID(at: url) else {
             selectionError = "无法读取应用标识。请选择有效的应用。"
             return

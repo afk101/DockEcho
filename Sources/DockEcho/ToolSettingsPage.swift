@@ -9,6 +9,8 @@ struct ToolSettingsPage: View {
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     @AppStorage(ToolPreferences.secondsKey) private var seconds = ToolPreferences.showsSeconds
 
+    var defaults: UserDefaults = .standard
+
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
             SettingsGroup {
@@ -26,7 +28,7 @@ struct ToolSettingsPage: View {
                 Divider()
                 SettingsToggle("应用启动器", detail: "只打开你选择的应用，不替换为其他副本。", isOn: $launcher)
             }
-            if launcher { LauncherCard(editing: true) }
+            if launcher { LauncherCard(defaults: defaults, editing: true) }
         }
     }
 }

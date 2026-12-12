@@ -89,8 +89,10 @@ struct ToolLauncher {
 struct LauncherCard: View {
     @AppStorage(ToolPreferences.applicationsKey) private var stored = ToolPreferences.emptyApplications
     @State private var choosing = false
+    @State private var selection: PresentationRequest?
     @State private var opening = false
     @State private var message: String?
+    var defaults: UserDefaults = .standard
     var editing = false
     var launcher = ToolLauncher()
 
@@ -108,7 +110,10 @@ struct LauncherCard: View {
                 Divider()
             }
             HStack {
-                Button("添加应用…") { choosing = true }
+                Button("添加应用…") {
+                    selection = PresentationRequest(defaults: defaults)
+                    choosing = true
+                }
                     .disabled(apps.count >= LauncherConstants.limit)
                 Spacer()
                 Text("\(apps.count) / \(LauncherConstants.limit)")
@@ -123,6 +128,8 @@ struct LauncherCard: View {
             }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.applicationBundle]) { result in
+            defer { selection = nil }
+            guard selection?.isCurrent == true else { return }
             guard case .success(let url) = result, let updated = ToolLauncher.adding(url, to: stored) else {
                 message = "请选择有效的本机应用（.app）。"
                 return
@@ -147,8 +154,12 @@ struct LauncherCard: View {
             } else {
                 Button {
                     opening = true
+                    let request = PresentationRequest(defaults: defaults)
                     Task { @MainActor in
-                        message = await launcher.launch(app, from: stored)
+                        guard request.isCurrent else { return }
+                        let result = await launcher.launch(app, from: stored)
+                        guard request.isCurrent else { return }
+                        message = result
                         opening = false
                     }
                 } label: {
