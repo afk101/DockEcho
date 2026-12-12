@@ -20,6 +20,9 @@ extension FolderPreviewTests {
             XCTAssertEqual(view.title.toolTip, file.lastPathComponent)
             XCTAssertNotNil(view.image.image)
             XCTAssertGreaterThan(view.image.frame.height, 0)
+            let center = NSPoint(x: view.scroll.frame.midX, y: view.scroll.frame.midY)
+            let hit = try XCTUnwrap(view.hitTest(view.convert(center, to: view.superview)))
+            XCTAssertTrue(hit === view.scroll || hit.isDescendant(of: view.scroll), "Scroll target: \(hit)")
             let buttons = view.subviews.compactMap { $0 as? NSButton }
             XCTAssertEqual(buttons.count, 5)
             XCTAssertTrue(buttons.allSatisfy { !$0.isHidden && view.bounds.contains($0.frame) &&

@@ -82,6 +82,7 @@ final class FolderFileView: NSView {
         title.stringValue = ""
         title.toolTip = nil
         message.stringValue = status
+        message.isHidden = status.isEmpty
         pageNumber.stringValue = ""
         count = 0
         scroll.magnification = 1
@@ -96,6 +97,7 @@ final class FolderFileView: NSView {
 
     func show(_ result: FolderFilePage, name: String, page: Int) {
         message.stringValue = ""
+        message.isHidden = true
         title.stringValue = name
         title.toolTip = name
         self.page = page
