@@ -216,6 +216,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                     .fixedSize(horizontal: false, vertical: true)
                 ProjectMenuSettingsPage()
                     .padding(.top, SettingsWindowLayout.iconGap)
+                LaunchGroupSettings(store: settings.controller.panels.launchGroups)
+                    .padding(.top, SettingsWindowLayout.iconGap)
             }
         case .applications:
             AppShortcutSettingsPage()

@@ -84,6 +84,8 @@ final class SettingsSuiteTests: XCTestCase {
                 XCTAssertEqual(limit.selectedTag(), 0)
                 try edit(4)
                 XCTAssertTrue(reader.bool(forKey: ProjectMenuPreference.pinningKey))
+                try edit(5)
+                XCTAssertTrue(settings.controller.panels.launchGroups.enabled)
             case .applications:
                 try edit(0)
                 XCTAssertTrue(reader.bool(forKey: AppShortcutConstants.enabledKey))

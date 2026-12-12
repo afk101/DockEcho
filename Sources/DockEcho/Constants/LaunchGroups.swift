@@ -6,6 +6,9 @@ enum LaunchGroupDefaults {
     static let enabled = false
     static let catalogKey = "launchGroups.v1"
     static let newGroup = "新启动组"
+    static let title = "项目启动组"
+    static let damaged = "无法读取启动组。为保留原数据，暂时不能编辑或打开。"
+    static let emptyGroup = "还没有资源。请在设置中添加项目、目录、文件或应用。"
     static let callbackTimeout: TimeInterval = 30
     static let excludedTypes: [UTType] = [.executable, .script, .application, .aliasFile, .internetLocation]
     static let excludedExtensions: Set<String> = [

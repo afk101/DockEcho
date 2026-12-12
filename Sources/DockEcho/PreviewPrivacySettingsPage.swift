@@ -30,13 +30,13 @@ struct PreviewPrivacySettingsPage: View {
     private var applications: some View {
         SettingsGroup("按应用停用") {
             SettingsRow("不显示所选应用的窗口", detail: selectionError ?? "在所有显示器上生效。") {
-                PrivacyButton(title: "添加应用…", action: addApp).fixedSize()
+                SettingsButton(title: "添加应用…", action: addApp).fixedSize()
             }
             ForEach(privacy.rules.excludedApps, id: \.self) { id in
                 let name = appName(id)
                 Divider()
                 SettingsRow(name ?? id, detail: name == nil ? nil : id) {
-                    PrivacyButton(title: "移除", label: "从停用列表移除 \(name ?? id)") {
+                    SettingsButton(title: "移除", label: "从停用列表移除 \(name ?? id)") {
                         privacy.excludeApp(id, false)
                     }.fixedSize()
                 }
@@ -61,7 +61,7 @@ struct PreviewPrivacySettingsPage: View {
             ForEach(disconnected, id: \.self) { key in
                 Divider()
                 SettingsRow("已断开 · 重新连接后仍停用", detail: key) {
-                    PrivacyButton(title: "移除", label: "移除已断开的显示器 \(key)") {
+                    SettingsButton(title: "移除", label: "移除已断开的显示器 \(key)") {
                         privacy.excludeDisplay(key, false)
                     }.fixedSize()
                 }
@@ -112,30 +112,5 @@ enum PreviewAppPicker {
     static func name(_ id: String) -> String? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
         return FileManager.default.displayName(atPath: url.path)
-    }
-}
-
-/// Keep the action and its accessibility label on the same native control.
-private struct PrivacyButton: NSViewRepresentable {
-    let title: String
-    var label: String?
-    let action: () -> Void
-
-    final class Coordinator: NSObject {
-        var action: (() -> Void)?
-        @objc func press() { action?() }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> NSButton {
-        NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press))
-    }
-
-    func updateNSView(_ button: NSButton, context: Context) {
-        button.title = title
-        button.isEnabled = context.environment.isEnabled
-        button.setAccessibilityLabel(label ?? title)
-        context.coordinator.action = action
     }
 }

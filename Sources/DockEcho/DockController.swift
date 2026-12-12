@@ -1,13 +1,14 @@
 import AppKit
 import Combine
 
-/// One lazy pair per host. Recreating a copy must not discard its tray or open a second tool window.
+/// One lazy set per host. Recreating a copy must not discard its tray or open a second tool window.
 @MainActor
 final class DockPanels {
     let defaults: UserDefaults
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)
     lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
+    lazy var launchGroups = LaunchGroupStore(defaults: defaults)
 
     init(defaults: UserDefaults) { self.defaults = defaults }
 }

@@ -74,3 +74,28 @@ struct SettingsToggle: View {
         }
     }
 }
+
+/// Keep the action and its accessibility label on the same native control.
+struct SettingsButton: NSViewRepresentable {
+    let title: String
+    var label: String?
+    let action: () -> Void
+
+    final class Coordinator: NSObject {
+        var action: (() -> Void)?
+        @objc func press() { action?() }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSButton {
+        NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press))
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        button.title = title
+        button.isEnabled = context.environment.isEnabled
+        button.setAccessibilityLabel(label ?? title)
+        context.coordinator.action = action
+    }
+}
