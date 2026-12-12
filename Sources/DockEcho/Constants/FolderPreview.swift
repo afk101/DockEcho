@@ -19,6 +19,20 @@ enum FolderPreviewCache {
     static let maximumItems = 2_000
 }
 
+enum FolderPanelMetrics {
+    static let margin: CGFloat = 8
+    static let width: CGFloat = 332
+    static let minimumWidth: CGFloat = 176
+    static let header: CGFloat = 54
+    static let row: CGFloat = 36
+    static let visibleRows = 11
+    static let padding: CGFloat = 8
+    static let icon: CGFloat = 22
+    static let button: CGFloat = 26
+    static let caption: CGFloat = 16
+    static let title: CGFloat = 20
+}
+
 enum FolderSort: String, CaseIterable {
     case added, modified, name
 
