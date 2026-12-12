@@ -17,6 +17,7 @@ final class AppShortcutMenuTests: XCTestCase {
         view.appShortcuts.open = { [weak self] in self?.received.append(($0, $1)) }
         view.appShortcuts.unavailable = { [weak self] in self?.failures += 1 }
         view.appShortcuts.chooseDirectory = { _ in XCTFail("Unexpected picker") }
+        view.appShortcuts.hide = { _ in XCTFail("Unexpected hide"); return false }
     }
 
     override func tearDownWithError() throws {
@@ -204,6 +205,44 @@ final class AppShortcutMenuTests: XCTestCase {
         try click("工作（Profile 2）", in: sub)
         XCTAssertEqual(failures, 4)
         XCTAssertTrue(received.isEmpty)
+    }
+
+    func testPrivacyExclusionsArePerAppAndSurviveReopening() throws {
+        let ids = ["com.tencent.xinWeChat", "com.electron.lark"]
+        let key = "excludedPreviewBundleIDs"
+        let other = "org.example.Other"
+        view.appShortcuts.defaults.set([other], forKey: key)
+        for id in ids {
+            XCTAssertNil(try menu(id, enabled: false, running: true).item(withTitle: "快速隐藏"))
+            let stopped = try menu(id, enabled: true)
+            XCTAssertNil(stopped.item(withTitle: "快速隐藏"))
+            XCTAssertNil(stopped.item(withTitle: "新建窗口"))
+            try click("停用窗口预览", in: stopped)
+            view.appShortcuts.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            XCTAssertNotNil(try menu(id, enabled: true).item(withTitle: "恢复窗口预览"))
+        }
+        XCTAssertEqual(Set(view.appShortcuts.defaults.stringArray(forKey: key) ?? []), Set(ids + [other]))
+        try click("恢复窗口预览", in: menu(ids[0], enabled: true))
+        XCTAssertEqual(Set(view.appShortcuts.defaults.stringArray(forKey: key) ?? []), [ids[1], other])
+        XCTAssertNil(try menu(other, enabled: true).item(withTitle: "恢复窗口预览"))
+        XCTAssertTrue(received.isEmpty)
+    }
+
+    func testHideTargetsOnlyTheRunningChatAndLeavesOrdinaryCommands() throws {
+        var hidden = [String]()
+        view.appShortcuts.hide = { hidden.append($0.id); return true }
+        for id in ["com.tencent.xinWeChat", "com.electron.lark"] {
+            let running = try menu(id, enabled: true, running: true)
+            XCTAssertEqual(running.items.suffix(4).map(\.title), ["Show", "Show in Finder", "Hide", "Quit"])
+            try click("快速隐藏", in: running)
+            XCTAssertEqual(hidden, [id])
+            hidden.removeAll()
+            try bundle("org.example.Other", at: view.items[0].url)
+            try click("快速隐藏", in: running)
+            XCTAssertTrue(hidden.isEmpty)
+        }
+        XCTAssertTrue(received.isEmpty)
+        XCTAssertEqual(failures, 2)
     }
 
     func testPrivateWindowMatchesBrowserAndOthersDoNotOfferIt() throws {

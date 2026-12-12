@@ -84,6 +84,13 @@ extension DockActions {
 final class AppShortcutMenu: NSObject {
     var defaults = UserDefaults.standard
     var profiles = BrowserProfiles()
+    var hide: (DockItem) -> Bool = { item in
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: item.id)
+        guard let app = apps.first(where: { !$0.isTerminated && $0.isFinishedLaunching &&
+            $0.bundleURL?.standardizedFileURL.path == item.url.standardizedFileURL.path })
+        else { return false }
+        return app.isHidden || app.hide()
+    }
     var open: (AppLaunch, URL) -> Void = { $0.perform(in: $1) }
     var chooseDirectory: (@escaping (URL) -> Void) -> Void = { selected in
         let panel = NSOpenPanel()
@@ -107,7 +114,18 @@ final class AppShortcutMenu: NSObject {
     private var enabled: Bool { defaults.bool(forKey: AppShortcutConstants.enabledKey) }
 
     func add(to menu: NSMenu, for item: DockItem) {
-        guard enabled, let newWindow = AppLaunch.newWindow(for: item.id), AppLaunch.matches(item) else { return }
+        guard enabled, item.kind == .app else { return }
+        if let window = AppLaunch.newWindow(for: item.id), AppLaunch.matches(item) {
+            addWindowActions(window, to: menu, for: item)
+        } else if AppShortcutConstants.chatIDs.contains(item.id), AppLaunch.matches(item) {
+            addPrivacy(to: menu, for: item)
+        } else {
+            return
+        }
+        menu.addItem(.separator())
+    }
+
+    private func addWindowActions(_ newWindow: AppLaunch, to menu: NSMenu, for item: DockItem) {
         add("新建窗口", to: menu) { self.launch(newWindow, for: item) }
         if item.id == AppShortcutConstants.chrome || item.id == AppShortcutConstants.edge {
             let chrome = item.id == AppShortcutConstants.chrome
@@ -120,7 +138,24 @@ final class AppShortcutMenu: NSObject {
                 self.chooseDirectory { self.launch(.open($0), for: item) }
             }
         }
-        menu.addItem(.separator())
+    }
+
+    private func addPrivacy(to menu: NSMenu, for item: DockItem) {
+        if item.isRunning {
+            add("快速隐藏", to: menu) {
+                guard AppLaunch.matches(item), self.hide(item) else { return self.unavailable() }
+            }
+        }
+        let key = AppShortcutConstants.excludedPreviewsKey
+        let excluded = defaults.stringArray(forKey: key)?.contains(item.id) == true
+        add(excluded ? "恢复窗口预览" : "停用窗口预览", to: menu) {
+            // Apply the displayed intent to the latest list, preserving changes from the privacy page.
+            guard AppLaunch.matches(item), var ids = (self.defaults.object(forKey: key) ?? []) as? [String]
+            else { return self.unavailable() }
+            if excluded { ids.removeAll { $0 == item.id } }
+            else if !ids.contains(item.id) { ids.append(item.id) }
+            self.defaults.set(ids, forKey: key)
+        }
     }
 
     private func addProfiles(to menu: NSMenu, for item: DockItem) {
