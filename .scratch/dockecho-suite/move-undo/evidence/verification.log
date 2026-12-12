@@ -1,0 +1,274 @@
+# DockEcho | 03 | 7655444135 | selected XCTest output is UTC+8, date -u is UTC
+Sat Dec 12 16:23:48 UTC 2026
+9ba852eb6335b6b39e43d576e63bdd1d3a4c68b1
+No move-undo entry or history found in either move path or the status menu.
+ProductName:		macOS
+ProductVersion:		26.5
+BuildVersion:		25F71
+Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+
+# Step checks (overlapping selections; not additive)
+baseline-tests
+Test Suite 'Selected tests' passed at 2026-12-13 00:23:51.143.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.164 (0.167) seconds
+transfer
+Test Suite 'Selected tests' passed at 2026-12-13 00:24:51.039.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.001 (0.003) seconds
+undo-identity
+Test Suite 'Selected tests' passed at 2026-12-13 00:28:01.192.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 0.747 (0.750) seconds
+move-routes-guard
+Test Suite 'Selected tests' passed at 2026-12-13 00:32:45.577.
+	 Executed 32 tests, with 0 failures (0 unexpected) in 3.635 (3.640) seconds
+settings
+Test Suite 'Selected tests' passed at 2026-12-13 00:34:17.797.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 4.998 (5.002) seconds
+commands
+Test Suite 'Selected tests' passed at 2026-12-13 00:36:03.390.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 4.941 (4.944) seconds
+identity-once
+Test Suite 'Selected tests' passed at 2026-12-13 00:41:08.446.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 0.919 (0.925) seconds
+
+% swift build -c release -j 4; xcrun vtool -show-build .build/release/DockEcho
+Sat Dec 12 16:41:45 UTC 2026
+[0/1] Planning build
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--58304C5D6DBC2206.txt
+[3/5] Compiling DockEcho AX.swift
+[3/5] Write Objects.LinkFileList
+[4/5] Linking DockEcho
+Build complete! (16.00s)
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+Sat Dec 12 16:42:02 UTC 2026
+.build/release/DockEcho: Mach-O 64-bit executable arm64
+
+% swift test -j 4 --filter 'MoveUndo|WindowActionTests|WindowPreviewLayoutTests|WindowSearch|WindowTransferTests|Preview(Group|Panel|Preferences|Privacy|Settings|Switch|Work)|Mouse|AppCommandsTests|Settings(Navigation|Suite)Tests'
+# XCTest passed cases and total
+Test Case '-[DockEchoTests.AppCommandsTests testCopyMenusShareTheHostPanelsAfterCopyRecreation]' passed (0.122 seconds).
+Test Case '-[DockEchoTests.AppCommandsTests testStatusMenuAndShortcutReceiversUseTheSameLiveOptions]' passed (0.025 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage]' passed (0.630 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testPageUsesPersistedOptionsAndInvalidatesLivePreview]' passed (0.022 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testActiveClickOnlyRestoresTheWindowItMinimizedEvenAfterAppLosesFocus]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testCycleWrapsAcrossFocusReorderingAndRapidEvents]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testDefaultClickUsesCopyWithoutInspectingFrontAppOrWindows]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testNewWindowAndFinderReceiveOnlyTheSelectedApplication]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testWindowGoneAndUnavailableListNeverMutateAnotherWindow]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testCommandWinsThenOptionThenActiveClickAndMiddleIsIndependent]' passed (0.063 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testContinuousSwipeMomentumAndUnphasedPrecisionBursts]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testDefaultLeftClickIsSynchronousAndOtherGesturesAreOptIn]' passed (0.053 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testDelayedActionRechecksSettingsAndFrontApp]' passed (1.226 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testFolderClickStillOpensImmediatelyWithoutUsingAppPreferences]' passed (0.070 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testOnlyCurrentSingleSurvivesAndTurningDoubleOffRemovesDelay]' passed (0.649 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testOnlyOrdinaryClickPassesTheCopyDisplayToActivation]' passed (0.080 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testPhysicalNotchesCycleInBothDirectionsAndCanBeDisabledSeparately]' passed (0.057 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testSecondDownCancelsSingleEvenWhenHeldThroughTheDeadline]' passed (0.646 seconds).
+Test Case '-[DockEchoTests.MouseSettingsTests testAllPickersDriveNextGestureAndPersistWhenReopened]' passed (1.275 seconds).
+Test Case '-[DockEchoTests.MoveUndoCommandsTests testEveryStateFitsOffsetScreenWithoutTruncatingTextOrCrossingBoundary]' passed (0.032 seconds).
+Test Case '-[DockEchoTests.MoveUndoCommandsTests testNativeKeyEquivalentAndButtonConsumeCurrentTicketWithoutFocus]' passed (0.110 seconds).
+Test Case '-[DockEchoTests.MoveUndoCommandsTests testProtectedOrDisabledClearsMenuAndRejectsOldCallback]' passed (0.030 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testClosedManuallyChangedOrDraggingFailsWithoutWriting]' passed (0.106 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testDeadlineStartsAtActualMoveAndAlsoCheckedImmediatelyBeforeWriting]' passed (0.042 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testDisabledPausedExcludedMirroredOrOtherSpaceInvalidatesOutstandingRequests]' passed (0.351 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testDisconnectedDisplayGivesReasonAndNeverWrites]' passed (0.014 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testInvalidAtPublicationClosedOrDifferentActualFrameNeverOffered]' passed (0.100 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testNoRecordBeforeReadbackAndUnsuccessfulRequestsDoNotReplaceSuccess]' passed (0.032 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testStaleAXReadCannotPublishAfterSuccessfulNewerMove]' passed (0.018 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testTwoQuickMovesLateCompletionAndStaleButtonNeverRetarget]' passed (0.045 seconds).
+Test Case '-[DockEchoTests.PreviewGroupTests testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testCaptionAndCountKeepDynamicColorAcrossAppearances]' passed (0.020 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch]' passed (0.170 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testHidingDropsTilesEvenBeforePanelAppears]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testMaterialMaskHasTransparentCornersAndFixedCapInsets]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewPreferencesTests testMenuAndSettingsShareOldKeyAndReloadChoices]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]' passed (0.418 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]' passed (0.266 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]' passed (0.223 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewSettingsTests testNativeControlsChangeTheControllerAndPersistWithoutInstallingAnApp]' passed (0.700 seconds).
+Test Case '-[DockEchoTests.PreviewSettingsTests testSettingsWrapWithTheCurrentSelectionAtNarrowWidth]' passed (0.063 seconds).
+Test Case '-[DockEchoTests.PreviewSwitchTests testProjectedMovementUsesTheActualPanelInEveryDockOrientation]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.SettingsNavigationTests testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated]' passed (0.240 seconds).
+Test Case '-[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen]' passed (3.821 seconds).
+Test Case '-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testCancelledDuringGeometryWillNotReadTitleOrAnotherWindow]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testPrivacyFiltersBeforeEnumerationAndBeforeTitles]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testTitleDoesNotEscapeAfterWindowCrossesOntoMirroredScreen]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testTwoIdenticalTitlesUseTheSelectedElementAndSourceNotIndexOrText]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testAccessAndDestinationDeniedWithoutEnumeration]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testClosedSelectedElementDoesNotRedirectToSameNameAndPrivacyCancelsValidation]' passed (0.174 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testMenuAndHotkeyReachTheSamePanelAndRetainAXSelection]' passed (0.059 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testMenuIsAvailableWithoutAChordOnlyWhenEnabled]' passed (0.012 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen]' passed (0.298 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testSourceMoveAndSpaceSwitchClearTitles]' passed (0.260 seconds).
+Test Case '-[DockEchoTests.WindowSearchPanelTests testTwoSizesTypingCommandsSelectionAndClear]' passed (0.276 seconds).
+Test Case '-[DockEchoTests.WindowSearchShortcutTests testOptInAndConflictKeepExistingKeysIntact]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testClosedMovedResizedExpiredAndNoResizeCapabilityNeverWrite]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testFixedSizeMovedWithoutResizeOnlyRestoresPosition]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testReadBackActualFrameAndRestoreOriginalNegativeCoordinatesAfterClamp]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testRefusedOrClampedResizeIsNotSuccessEvenWhenSetterSucceeds]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testRejectsSameDisplayNoChangeOffScreenAndMissedDestination]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testReplacementOrReusedIDCannotSubstituteForExactElement]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testRequiresOriginalUsableAreaAndBothIdentitiesNotArrayIndex]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testWindowChangeDuringResizeCapabilityCheckAbortsBeforeNextWrite]' passed (0.000 seconds).
+Test Suite 'Selected tests' passed at 2026-12-13 00:41:40.425.
+	 Executed 78 tests, with 0 failures (0 unexpected) in 12.866 (12.879) seconds
+
+% swift test -c release -j 4 --filter 'MoveUndo|WindowActionTests|WindowPreviewLayoutTests|WindowSearch|WindowTransferTests|Preview(Group|Panel|Preferences|Privacy|Settings|Switch|Work)|Mouse|AppCommandsTests|Settings(Navigation|Suite)Tests'
+# XCTest passed cases and total
+Test Case '-[DockEchoTests.AppCommandsTests testCopyMenusShareTheHostPanelsAfterCopyRecreation]' passed (0.131 seconds).
+Test Case '-[DockEchoTests.AppCommandsTests testStatusMenuAndShortcutReceiversUseTheSameLiveOptions]' passed (0.026 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage]' passed (0.645 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testPageUsesPersistedOptionsAndInvalidatesLivePreview]' passed (0.016 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testActiveClickOnlyRestoresTheWindowItMinimizedEvenAfterAppLosesFocus]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testCycleWrapsAcrossFocusReorderingAndRapidEvents]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testDefaultClickUsesCopyWithoutInspectingFrontAppOrWindows]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testNewWindowAndFinderReceiveOnlyTheSelectedApplication]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.MouseActionTests testWindowGoneAndUnavailableListNeverMutateAnotherWindow]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testCommandWinsThenOptionThenActiveClickAndMiddleIsIndependent]' passed (0.060 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testContinuousSwipeMomentumAndUnphasedPrecisionBursts]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testDefaultLeftClickIsSynchronousAndOtherGesturesAreOptIn]' passed (0.047 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testDelayedActionRechecksSettingsAndFrontApp]' passed (1.226 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testFolderClickStillOpensImmediatelyWithoutUsingAppPreferences]' passed (0.062 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testOnlyCurrentSingleSurvivesAndTurningDoubleOffRemovesDelay]' passed (0.641 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testOnlyOrdinaryClickPassesTheCopyDisplayToActivation]' passed (0.075 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testPhysicalNotchesCycleInBothDirectionsAndCanBeDisabledSeparately]' passed (0.048 seconds).
+Test Case '-[DockEchoTests.MouseGestureTests testSecondDownCancelsSingleEvenWhenHeldThroughTheDeadline]' passed (0.641 seconds).
+Test Case '-[DockEchoTests.MouseSettingsTests testAllPickersDriveNextGestureAndPersistWhenReopened]' passed (1.291 seconds).
+Test Case '-[DockEchoTests.MoveUndoCommandsTests testEveryStateFitsOffsetScreenWithoutTruncatingTextOrCrossingBoundary]' passed (0.034 seconds).
+Test Case '-[DockEchoTests.MoveUndoCommandsTests testNativeKeyEquivalentAndButtonConsumeCurrentTicketWithoutFocus]' passed (0.098 seconds).
+Test Case '-[DockEchoTests.MoveUndoCommandsTests testProtectedOrDisabledClearsMenuAndRejectsOldCallback]' passed (0.029 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testClosedManuallyChangedOrDraggingFailsWithoutWriting]' passed (0.108 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testDeadlineStartsAtActualMoveAndAlsoCheckedImmediatelyBeforeWriting]' passed (0.046 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testDisabledPausedExcludedMirroredOrOtherSpaceInvalidatesOutstandingRequests]' passed (0.370 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testDisconnectedDisplayGivesReasonAndNeverWrites]' passed (0.017 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testInvalidAtPublicationClosedOrDifferentActualFrameNeverOffered]' passed (0.102 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testNoRecordBeforeReadbackAndUnsuccessfulRequestsDoNotReplaceSuccess]' passed (0.029 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testStaleAXReadCannotPublishAfterSuccessfulNewerMove]' passed (0.016 seconds).
+Test Case '-[DockEchoTests.MoveUndoTests testTwoQuickMovesLateCompletionAndStaleButtonNeverRetarget]' passed (0.045 seconds).
+Test Case '-[DockEchoTests.PreviewGroupTests testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testCaptionAndCountKeepDynamicColorAcrossAppearances]' passed (0.020 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch]' passed (0.168 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testHidingDropsTilesEvenBeforePanelAppears]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testMaterialMaskHasTransparentCornersAndFixedCapInsets]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewPreferencesTests testMenuAndSettingsShareOldKeyAndReloadChoices]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]' passed (0.425 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]' passed (0.268 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]' passed (0.221 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewSettingsTests testNativeControlsChangeTheControllerAndPersistWithoutInstallingAnApp]' passed (0.720 seconds).
+Test Case '-[DockEchoTests.PreviewSettingsTests testSettingsWrapWithTheCurrentSelectionAtNarrowWidth]' passed (0.056 seconds).
+Test Case '-[DockEchoTests.PreviewSwitchTests testProjectedMovementUsesTheActualPanelInEveryDockOrientation]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.SettingsNavigationTests testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated]' passed (0.222 seconds).
+Test Case '-[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen]' passed (3.662 seconds).
+Test Case '-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testCancelledDuringGeometryWillNotReadTitleOrAnotherWindow]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testPrivacyFiltersBeforeEnumerationAndBeforeTitles]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testTitleDoesNotEscapeAfterWindowCrossesOntoMirroredScreen]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowSearchCatalogTests testTwoIdenticalTitlesUseTheSelectedElementAndSourceNotIndexOrText]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testAccessAndDestinationDeniedWithoutEnumeration]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testClosedSelectedElementDoesNotRedirectToSameNameAndPrivacyCancelsValidation]' passed (0.168 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testMenuAndHotkeyReachTheSamePanelAndRetainAXSelection]' passed (0.051 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testMenuIsAvailableWithoutAChordOnlyWhenEnabled]' passed (0.010 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen]' passed (0.309 seconds).
+Test Case '-[DockEchoTests.WindowSearchCommandsTests testSourceMoveAndSpaceSwitchClearTitles]' passed (0.258 seconds).
+Test Case '-[DockEchoTests.WindowSearchPanelTests testTwoSizesTypingCommandsSelectionAndClear]' passed (0.265 seconds).
+Test Case '-[DockEchoTests.WindowSearchShortcutTests testOptInAndConflictKeepExistingKeysIntact]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testClosedMovedResizedExpiredAndNoResizeCapabilityNeverWrite]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testFixedSizeMovedWithoutResizeOnlyRestoresPosition]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testReadBackActualFrameAndRestoreOriginalNegativeCoordinatesAfterClamp]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testRefusedOrClampedResizeIsNotSuccessEvenWhenSetterSucceeds]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testRejectsSameDisplayNoChangeOffScreenAndMissedDestination]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testReplacementOrReusedIDCannotSubstituteForExactElement]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testRequiresOriginalUsableAreaAndBothIdentitiesNotArrayIndex]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowTransferTests testWindowChangeDuringResizeCapabilityCheckAbortsBeforeNextWrite]' passed (0.000 seconds).
+Test Suite 'Selected tests' passed at 2026-12-13 00:42:46.994.
+	 Executed 78 tests, with 0 failures (0 unexpected) in 12.676 (12.688) seconds
+
+% bash .scratch/dockecho-suite/move-undo/check.sh
+PASS: no activation or permission prompt; AX already trusted
+Physical: [(0.0, 0.0, 1920.0, 1080.0)]
+AppKit: settings-light 524 482
+AppKit: expired-light 188 58
+AppKit: invalid-window-light 188 58
+AppKit: invalid-screen-light 235 58
+AppKit: rejected-light 200 58
+AppKit: settings-dark 400 527
+AppKit: expired-dark 188 58
+AppKit: invalid-window-dark 188 58
+AppKit: invalid-screen-dark 235 58
+AppKit: rejected-dark 200 58
+PASS: independent prohibited receiver; two offscreen windows
+PASS: empty shared undo
+PASS: read only controlled process
+Simulation: [(0.0, 40.0, 1000.0, 980.0), (1050.0, 145.0, 530.0, 400.0)]
+Source AX: (75.0, 328.0, 680.0, 512.0) full screen: Optional(false) size settable: true false
+PASS: resizable and fixed targets
+PASS: same display ignored
+Preview AX: (1050.0, 145.0, 530.0, 400.0)
+PASS: independent NSWindow.frame readback: {{1050, 535}, {530, 400}}|{{75, 240}, {680, 512}}
+PASS: actual AX position and size changed
+PASS: preview offered undo
+AppKit: offer-light 252 58
+AppKit: offer-dark 252 58
+PASS: non-activating button
+PASS: preview restored
+PASS: exact frame restored; peer unchanged
+AppKit: restored-light 176 58
+AppKit: restored-dark 176 58
+Restored AX: (75.0, 328.0, 680.0, 512.0)
+PASS: independent NSWindow.frame readback: {{75, 240}, {680, 512}}|{{75, 240}, {680, 512}}
+PASS: copy returned placed
+PASS: only copy's original raise/main on first window
+PASS: copy offered undo
+Copy AX: (1050.0, 145.0, 530.0, 400.0)
+PASS: independent NSWindow.frame readback: {{1050, 535}, {530, 400}}|{{75, 240}, {680, 512}}
+PASS: copy shrank and moved controlled window
+PASS: copy returned placed
+PASS: only copy's original raise/main on first window
+PASS: raise only retained existing offer
+PASS: native menu equivalent, local event only
+PASS: copy restored
+PASS: copy restored exact original
+PASS: independent NSWindow.frame readback: {{75, 240}, {680, 512}}|{{75, 240}, {680, 512}}
+PASS: fixed-size window reported its real geometry
+PASS: fixed target refused shrink
+PASS: position-only undo
+PASS: fixed-size window restored
+PASS: independent NSWindow.frame readback: {{75, 240}, {680, 512}}|{{75, 240}, {680, 512}}
+PASS: no visible windows or focus requests

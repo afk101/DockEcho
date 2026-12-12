@@ -30,7 +30,7 @@ A stable location and signing identity help keep the permissions valid.
 
 From the menu bar, choose **DockEcho 设置…**. Its Chinese sidebar covers general options,
 recent projects, app shortcuts, window previews, privacy, displays and appearance, files and
-tray, mouse actions, system and keyboard shortcuts, and tools. The four general settings
+tray, mouse actions, system and keyboard shortcuts, and tools. The first four general toggles
 also appear in the menu, alongside About, Dock Settings…, Refresh Dock, Permissions,
 Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appear in the menu.
 The update check and optional weather searches contact GitHub and Open-Meteo only on request.
@@ -86,6 +86,19 @@ Dock auto-hides. Needs Accessibility access.
   DockEcho waits up to 15 s for its first window. Needs Accessibility access; the menu shows
   a "Grant … Access" item when the permission is missing.
 
+## Undo a move to another display
+
+After a preview action or a click on a Dock copy moves a window across displays, click
+**撤销** on the destination display. Or open the status menu, select **撤销上次跨屏移动**
+and press Return. The menu equivalent (⌥⌘Z) is not a global shortcut. In **通用 → 跨屏移动**,
+choose 5, 10 (default), 20 or 30 seconds, or turn off undo.
+
+DockEcho keeps one move in memory. It restores the same window’s original position and size
+only if its frame still matches the move and the original display can still fit it. Manual
+drags, tiling and activation alone do not create a record. The notice follows preview
+privacy rules and shows no window title or content.
+See [local checks, limitations and screenshots](.scratch/dockecho-suite/move-undo/README.md).
+
 ## Window previews (new in 1.2)
 Hover an app's icon in the real Dock or a copy. By default its windows appear after 0.3 s
 above the icon (beside a vertical Dock). Automatic layout switches to a list for many
@@ -102,7 +115,7 @@ windows or little space. You can adjust the delay, sort order, size and layout.
 - Toggle **显示窗口预览** in the menu. To also pause folder previews, use **预览隐私**.
   Pausing previews, excluding the Dock display or protecting a mirrored display also stops
   the local backdrop on that display. The native Dock stays visible until a fresh frame is ready.
-  App exclusions only affect that app’s previews. Mirror detection does not cover every third-party
+  Excluding an app also suppresses its undo notices. Mirror detection does not cover every third-party
   sharing tool; pause all previews before sharing if in doubt.
 
 Permissions:
