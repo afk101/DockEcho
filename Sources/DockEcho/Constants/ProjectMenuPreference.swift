@@ -8,12 +8,34 @@ enum ProjectMenuPreference {
     static let cursorID = "com.todesktop.230313mzl4w4u92"
     static let cursorName = "Cursor"
     static let xcodeID = "com.apple.dt.Xcode"
-    static let supportedIDs = [VSCodeHistoryLayout.bundleID, cursorID, xcodeID, TrashMenuConstants.finderID]
+
+    struct RecentOption: Identifiable {
+        let id: String
+        let title: String
+        let detail: String
+    }
+
+    static let recentOptions = [
+        RecentOption(id: VSCodeHistoryLayout.bundleID, title: "VS Code 正式版", detail: "读取 VS Code 的文件夹和已保存工作区。"),
+        RecentOption(id: cursorID, title: cursorName, detail: "显示 Cursor 向系统登记的文件夹和工作区。"),
+        RecentOption(id: xcodeID, title: "Xcode", detail: "显示系统记录的项目、工作区和 Package.swift。"),
+        RecentOption(id: TrashMenuConstants.finderID, title: "访达", detail: "显示最近访问过的文件夹。")
+    ]
+    static let supportedIDs = recentOptions.map(\.id)
+
     static let workspaceExtension = "code-workspace"
     static let xcodeExtensions = ["xcodeproj", "xcworkspace"]
     static let packageManifest = "Package.swift"
 
     static func recentDefault(for id: String) -> Bool { id == VSCodeHistoryLayout.bundleID }
+}
+
+enum ProjectMenuSettingsText {
+    static let recent = "最近项目和目录"
+    static let limitHint = "每个应用沿用「最近项目」中的数量上限。设为 0 时，所有应用都不读取历史，仍可显示固定项。"
+    static let pins = "固定项"
+    static let pinTitle = "允许固定项目和文件夹"
+    static let pinDetail = "右键单击应用图标即可添加或取消固定。各应用单独保存，关闭后不清空。"
 }
 
 enum ProjectBookmarkLayout {
