@@ -41,3 +41,16 @@ enum MenuSearchLayout {
     static let scopeFraction: CGFloat = 0.33
     static let missingShortcut = "未提供"
 }
+
+enum MenuSearchDefaults {
+    static let enabled = "menuSearchEnabled"
+    static let enabledByDefault = false
+    static let menuTitle = "搜索菜单命令…"
+    static let dockEcho = "com.glazou.DockEcho"
+}
+
+extension UserDefaults {
+    var menuSearchEnabled: Bool {
+        object(forKey: MenuSearchDefaults.enabled) as? Bool ?? MenuSearchDefaults.enabledByDefault
+    }
+}
