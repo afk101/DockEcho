@@ -36,3 +36,11 @@ enum TransferResult: String {
     case unavailable = "失败 · 无法注册，保留原快捷键"
     case failed = "失败 · 写入后未能核实，请检查本机设置"
 }
+
+enum TransferGroup: String, CaseIterable {
+    case appearance = "副本外观"
+    case gestures = "鼠标操作"
+    case windows = "窗口预览"
+    case files = "文件与拖动"
+    case shortcuts = "全局快捷键"
+}
