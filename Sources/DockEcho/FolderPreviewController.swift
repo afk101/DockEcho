@@ -4,11 +4,21 @@ import Combine
 @MainActor
 final class FolderPreviewController {
     typealias Load = (URL, FolderSort, Bool, Bool, @escaping (Result<FolderListing?, Error>) -> Void) -> Task<Void, Never>
+    typealias ReadLevel = (FolderLocation, FolderSort, Bool, Bool) throws -> FolderListing?
     typealias Render = (FolderLocalFile, Int) -> FolderFilePage?
     private typealias C = FolderPanelMetrics
     let preferences: FolderPreviewPreferences
     private let panel = FolderPreviewPanel()
     private let load: Load
+    private let readLevel: ReadLevel
+    private struct ReturnPoint {
+        let location: FolderLocation
+        let selection: FolderEntry
+        let origin: NSPoint
+    }
+    private var parents: [ReturnPoint] = []
+    private var listRows = 0
+    private var inspectAt: TimeInterval?
     private let present: @MainActor (FolderPreviewPanel) -> Void
     private let mouseLocation: () -> NSPoint
     private var target: HoverTarget?
@@ -27,6 +37,7 @@ final class FolderPreviewController {
     private var outsideSince: TimeInterval?
 
     init(defaults: UserDefaults = .standard, privacy: PreviewPrivacy, load: @escaping Load = FolderListingLoader().load,
+         readLevel: @escaping ReadLevel = { try $0.read(sortedBy: $1, showHidden: $2, previewFiles: $3) },
          render: @escaping Render = FolderFilePage.render,
          present: @escaping @MainActor (FolderPreviewPanel) -> Void = { $0.orderFrontRegardless() },
          perform: @escaping @MainActor (FolderCommand, URL) -> Bool = { command, url in
@@ -39,6 +50,7 @@ final class FolderPreviewController {
         preferences = FolderPreviewPreferences(defaults: defaults)
         self.privacy = privacy
         self.load = load
+        self.readLevel = readLevel
         self.render = render
         fileQueue.maxConcurrentOperationCount = 1
         fileQueue.qualityOfService = .userInitiated
@@ -49,6 +61,7 @@ final class FolderPreviewController {
         panel.content.fileView.onPage = { [weak self] in self?.previewSelection(page: $0) }
         panel.content.fileView.onClose = { [weak self] in self?.closeFile() }
         panel.content.table.onSelectionChange = { [weak self] in self?.previewSelection(page: 1) }
+        panel.content.table.onNavigate = { [weak self] in self?.navigate($0) }
         panel.content.table.onDismiss = { [weak self] in self?.hideNow() }
         panel.content.table.onCommand = { [weak self] command, url in
             guard let self, self.tracker != nil else { return }
@@ -97,6 +110,9 @@ final class FolderPreviewController {
         reading = nil
         target = nil
         folder = nil
+        parents.removeAll()
+        listRows = 0
+        inspectAt = nil
         files = nil
         outsideSince = nil
         tracker?.invalidate()
@@ -113,6 +129,10 @@ final class FolderPreviewController {
         guard generation == current, preferences.enabled else { return }
         guard let target, allows(target) else { hideNow(); return }
         pending = nil
+        if preferences.browseSubfolders {
+            request(FolderLocation(root: url), restoring: nil)
+            return
+        }
         reading = load(url, preferences.sort, preferences.showHidden, preferences.previewFiles) { [weak self] result in
             guard let self, self.generation == current, self.preferences.enabled else { return }
             self.reading = nil
@@ -120,21 +140,102 @@ final class FolderPreviewController {
             switch result {
             case .success(nil): self.hideNow()  // pinned document or package
             case .success(let listing):
-                self.files = listing?.previews
-                self.show(url, items: listing?.items)
-            case .failure: self.show(url, items: nil)
+                self.show(url, listing: listing)
+            case .failure: self.show(url, listing: nil)
             }
         }
     }
 
-    private func show(_ url: URL, items: [URL]?) {
+    private func navigate(_ step: FolderStep) {
+        let table = panel.content.table
+        guard tracker != nil, preferences.enabled, preferences.browseSubfolders,
+              !panel.content.isPreviewing, !table.isDraggingFile else { return }
+        guard let target, allows(target, frame: panel.frame) else { hideNow(); return }
+        let destination: FolderLocation
+        let restore: ReturnPoint?
+        switch step {
+        case .child(let url):
+            guard let level = table.level, let entry = level.entry(url), let child = level.child(url) else { return }
+            parents.append(ReturnPoint(location: level.location, selection: entry, origin: table.visibleRect.origin))
+            destination = child
+            restore = nil
+        case .parent, .root:
+            guard !parents.isEmpty else { return }
+            let index = step == .root ? 0 : parents.count - 1
+            let point = parents[index]
+            parents.removeSubrange(index...)
+            destination = point.location
+            restore = point
+        }
+        generation += 1
+        reading?.cancel()
+        cancelFileWork()
+        inspectAt = nil
+        // Back is available immediately. Never leave a preceding row or command live while reading.
+        display(destination.url, listing: nil, loading: true)
+        request(destination, restoring: restore)
+    }
+
+    private func request(_ location: FolderLocation, restoring point: ReturnPoint?) {
+        let current = generation, sort = preferences.sort, hidden = preferences.showHidden, preview = preferences.previewFiles
+        reading = Task.detached(priority: .userInitiated) { [weak self, readLevel] in
+            let result = Result { () throws -> FolderListing? in
+                try Task.checkCancellation()
+                let listing = try readLevel(location, sort, hidden, preview)
+                try Task.checkCancellation()
+                // A slow provider may return a previously valid snapshot after a rename.
+                guard let actual = listing?.level?.location, location.accepts(actual) else { return nil }
+                return listing
+            }
+            guard !Task.isCancelled else { return }
+            await self?.receive(result, for: location, revision: current, restoring: point)
+        }
+    }
+
+    private func receive(_ result: Result<FolderListing?, Error>, for location: FolderLocation,
+                         revision: Int, restoring point: ReturnPoint?) {
+        guard generation == revision, preferences.enabled, preferences.browseSubfolders else { return }
+        reading = nil
+        guard let target, allows(target) else { hideNow(); return }
+        let listing: FolderListing?
+        switch result {
+        case .success(nil): hideNow(); return
+        case .success(let value): listing = value
+        case .failure: listing = nil
+        }
+        if tracker == nil {
+            show(location.url, listing: listing)
+            return
+        }
+        guard isInside(target) else { hideNow(); return }
+        guard place(count: listing?.items.count ?? 0) else { return }
+        display(location.url, listing: listing)
+        let table = panel.content.table
+        if let point {
+            table.restore(point.selection, origin: point.origin)
+        } else if table.ownsKeyboard {
+            table.selectVisibleRow()
+        }
+    }
+
+    private func display(_ url: URL, listing: FolderListing?, loading: Bool = false) {
+        files = listing?.previews
+        panel.content.show(folder: url, items: listing?.items, sort: preferences.sort,
+                           previewFiles: preferences.previewFiles, level: listing?.level,
+                           parents: parents.map { $0.location.url }, loading: loading)
+        panel.content.layoutSubtreeIfNeeded()
+        if !loading && preferences.browseSubfolders {
+            inspectAt = ProcessInfo.processInfo.systemUptime + FolderFileLayout.refreshInterval
+        }
+    }
+
+    private func show(_ url: URL, listing: FolderListing?) {
         guard let target, (target.hitArea ?? target.anchor).contains(mouseLocation()) else { hideNow(); return }
-        guard place(count: items?.count ?? 0) else { return }
-        panel.content.show(folder: url, items: items, sort: preferences.sort, previewFiles: preferences.previewFiles)
+        guard place(count: listing?.items.count ?? 0) else { return }
+        display(url, listing: listing)
         if preferences.previewFiles {
             panel.content.onPreview = { [weak self] in self?.toggleFile() }
         }
-        panel.content.layoutSubtreeIfNeeded()
         let timer = Timer(timeInterval: C.trackingInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.trackPointer() }
         }
@@ -146,8 +247,10 @@ final class FolderPreviewController {
 
     @discardableResult
     private func place(count: Int) -> Bool {
+        // A small child must not shrink out from under the pointer that just entered it.
+        listRows = preferences.browseSubfolders ? max(listRows, count) : count
         guard let target, let frame = FolderPreviewPanel.frame(visible: target.screen.visibleFrame,
-            anchor: target.anchor, edge: target.orientation, count: count, previewing: panel.content.isPreviewing),
+            anchor: target.anchor, edge: target.orientation, count: listRows, previewing: panel.content.isPreviewing),
               allows(target, frame: frame) else { hideNow(); return false }
         panel.setFrame(frame, display: false)
         return true
@@ -195,12 +298,14 @@ final class FolderPreviewController {
             return
         }
         panel.content.fileView.reset("正在读取…")
-        let revision = fileRevision
+        let revision = fileRevision, location = panel.content.table.level?.location
         // Bound memory when keys repeat. Cancel queued work, and ignore a decoder already running.
         fileQueue.addOperation { [weak self, render] in
-            let result = render(file, page)
+            let result = location?.isCurrent == false ? nil : render(file, page)
+            let valid = location?.isCurrent != false
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.acceptsFile(url, revision: revision) else { return }
+                guard valid else { self.hideNow(); return }
                 guard let result else {
                     self.panel.content.fileView.reset("无法读取此文件")
                     return
@@ -235,15 +340,40 @@ final class FolderPreviewController {
         }
     }
 
+    // Check only the current path, never enumerate it again in the background. Share the
+    // listing cancellation slot so a stale check cannot dismiss a subsequent level.
+    private func inspectLocation() {
+        guard reading == nil, let inspectAt, ProcessInfo.processInfo.systemUptime >= inspectAt,
+              let location = panel.content.table.level?.location ?? parents.last?.location else { return }
+        self.inspectAt = nil
+        let revision = generation
+        reading = Task.detached(priority: .utility) { [weak self] in
+            let valid = location.isCurrent
+            await self?.finishInspection(valid, revision: revision)
+        }
+    }
+
+    private func finishInspection(_ valid: Bool, revision: Int) {
+        guard generation == revision else { return }
+        reading = nil
+        guard valid else { hideNow(); return }
+        inspectAt = ProcessInfo.processInfo.systemUptime + FolderFileLayout.refreshInterval
+    }
+
+    private func isInside(_ target: HoverTarget) -> Bool {
+        let point = mouseLocation()
+        let region = panel.frame.union(target.anchor).insetBy(dx: -C.margin, dy: -C.margin)
+        return region.contains(point) || target.hitArea?.contains(point) == true
+    }
+
     private func trackPointer() {
         guard let target, !panel.content.table.isDraggingFile else { return }
         if panel.content.isPreviewing {
             guard panel.content.table.ownsKeyboard else { closeFile(); return }
             reviewVisibleFile()
         }
-        let point = mouseLocation()
-        let region = panel.frame.union(target.anchor).insetBy(dx: -C.margin, dy: -C.margin)
-        if region.contains(point) || target.hitArea?.contains(point) == true {
+        inspectLocation()
+        if isInside(target) {
             outsideSince = nil
         } else if let since = outsideSince {
             if ProcessInfo.processInfo.systemUptime - since >= C.dismissDelay { hideNow() }

@@ -55,6 +55,11 @@ struct FolderLocation: Equatable {
         self.root = root
     }
 
+    /// An unbound request may acquire only its own root, never a different route.
+    func accepts(_ result: Self) -> Bool {
+        root == result.root && (steps.isEmpty ? result.steps.count == 1 : steps == result.steps) && result.isCurrent
+    }
+
     var isCurrent: Bool {
         guard !steps.isEmpty else { return false }
         return (try? FolderLocalIO.withoutDownloads { try openDirectory() }) != nil

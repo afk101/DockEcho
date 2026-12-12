@@ -10,12 +10,14 @@ final class FolderPreviewPreferences: ObservableObject {
     @Published var delay: TimeInterval { didSet { save(delay, for: Key.delay) } }
     @Published var sort: FolderSort { didSet { save(sort.rawValue, for: Key.sort) } }
     @Published var showHidden: Bool { didSet { save(showHidden, for: Key.showHidden) } }
+    @Published var browseSubfolders: Bool { didSet { save(browseSubfolders, for: Key.browseSubfolders) } }
     @Published var previewFiles: Bool { didSet { save(previewFiles, for: Key.previewFiles) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         enabled = defaults.object(forKey: Key.enabled) as? Bool ?? Key.enabledByDefault
         showHidden = defaults.object(forKey: Key.showHidden) as? Bool ?? Key.hiddenByDefault
+        browseSubfolders = defaults.object(forKey: Key.browseSubfolders) as? Bool ?? Key.browseSubfoldersByDefault
         previewFiles = defaults.object(forKey: Key.previewFiles) as? Bool ?? Key.previewFilesByDefault
         let seconds = defaults.object(forKey: Key.delay) as? TimeInterval
         delay = Key.delays.first { $0 == seconds } ?? Key.delaySeconds
@@ -57,6 +59,9 @@ struct FolderPreviewSettingsPage: View {
                 Divider()
                 SettingsToggle("按空格预览文件", detail: "点列表右上角的键盘按钮，用 ↑ ↓ 选中本地图片或 PDF。按空格预览，再按一次返回列表。",
                                isOn: $preferences.previewFiles)
+                Divider()
+                SettingsToggle("在列表中浏览子文件夹", detail: "点文件夹右侧的 › 进入，点左上角的 ‹ 返回。用键盘浏览时，按 → 进入、← 返回。仅限起始文件夹内的本机内容。",
+                               isOn: $preferences.browseSubfolders)
             }
             .disabled(!preferences.enabled)
         }

@@ -6,10 +6,12 @@ enum FolderPreviewDefaults {
     static let sort = "folderPreviewSort"
     static let showHidden = "folderPreviewShowHidden"
     static let previewFiles = "folderPreviewFilesWithSpace"
+    static let browseSubfolders = "folderPreviewBrowseSubfolders"
 
     static let enabledByDefault = false
     static let hiddenByDefault = false
     static let previewFilesByDefault = false
+    static let browseSubfoldersByDefault = false
     static let delaySeconds: TimeInterval = 0.3
     static let delays: [TimeInterval] = [0, 0.15, delaySeconds, 0.5, 0.8, 1]
     static let defaultSort = FolderSort.added

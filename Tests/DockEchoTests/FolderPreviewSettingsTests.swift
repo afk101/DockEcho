@@ -22,7 +22,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         let controls = descendants(try XCTUnwrap(window.contentView))
         let switches = controls.compactMap { $0 as? NSSwitch }
         let menus = controls.compactMap { $0 as? NSPopUpButton }
-        XCTAssertEqual(switches.count, 3)
+        XCTAssertEqual(switches.count, 4)
         XCTAssertTrue(switches.dropFirst().allSatisfy { !$0.isEnabled })
         XCTAssertEqual(menus.count, 2)
         XCTAssertTrue(menus.allSatisfy { !$0.isEnabled })
@@ -37,19 +37,20 @@ final class FolderPreviewSettingsTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
         window.contentView = nil
         let prefs = FolderPreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
-        XCTAssertTrue(prefs.enabled && prefs.showHidden && prefs.previewFiles)
+        XCTAssertTrue(prefs.enabled && prefs.showHidden && prefs.previewFiles && prefs.browseSubfolders)
         XCTAssertEqual(prefs.delay, 0.5)
         XCTAssertEqual(prefs.sort, .modified)
         let reopened = page(prefs)
         let saved = descendants(try XCTUnwrap(reopened.contentView))
         let toggles = saved.compactMap { $0 as? NSSwitch }
-        XCTAssertEqual(toggles.map(\.state), [.on, .on, .on])
+        XCTAssertEqual(toggles.map(\.state), [.on, .on, .on, .on])
         XCTAssertEqual(saved.compactMap { ($0 as? NSPopUpButton)?.indexOfSelectedItem }, [3, 1])
         try XCTUnwrap(toggles.first).performClick(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
         XCTAssertFalse(FolderPreviewPreferences(defaults: defaults).enabled)
         XCTAssertTrue(toggles.dropFirst().allSatisfy { !$0.isEnabled })
         XCTAssertTrue(FolderPreviewPreferences(defaults: defaults).previewFiles)
+        XCTAssertTrue(FolderPreviewPreferences(defaults: defaults).browseSubfolders)
         XCTAssertFalse(reopened.isVisible)
     }
 
@@ -60,6 +61,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let initial = FolderPreviewPreferences(defaults: defaults)
         XCTAssertFalse(initial.enabled)
+        XCTAssertFalse(initial.browseSubfolders)
         XCTAssertFalse(initial.showHidden)
         XCTAssertFalse(initial.previewFiles)
         XCTAssertEqual(initial.sort, .added)
@@ -71,15 +73,19 @@ final class FolderPreviewSettingsTests: XCTestCase {
         page.preferences.showHidden = true
         XCTAssertFalse(initial.previewFiles)
         page.preferences.previewFiles = true
+        XCTAssertFalse(initial.browseSubfolders)
+        page.preferences.browseSubfolders = true
         page.preferences.sort = .name
         page.preferences.delay = 0
-        XCTAssertEqual(changes, 5)
+        XCTAssertEqual(changes, 6)
 
         let reopened = FolderPreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         XCTAssertTrue(reopened.enabled)
         XCTAssertTrue(reopened.showHidden)
         XCTAssertTrue(reopened.previewFiles)
         reopened.previewFiles = false
+        XCTAssertTrue(reopened.browseSubfolders)
+        reopened.browseSubfolders = false
         XCTAssertTrue(reopened.enabled && reopened.showHidden)
         XCTAssertEqual(reopened.sort, .name)
         XCTAssertEqual(reopened.delay, 0)
@@ -92,6 +98,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         let repaired = FolderPreviewPreferences(defaults: defaults)
         XCTAssertFalse(repaired.enabled)
         XCTAssertFalse(repaired.previewFiles)
+        XCTAssertFalse(repaired.browseSubfolders)
         XCTAssertEqual(repaired.delay, 0.3)
         XCTAssertEqual(repaired.sort, .added)
     }
