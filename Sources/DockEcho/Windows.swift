@@ -140,6 +140,17 @@ enum WindowLayout {
         case .maximize: return visible
         }
     }
+
+    /// Transfer the relative center between visible frames, then clamp to the destination.
+    static func movedFrame(_ current: NSRect, from: NSRect, to: NSRect) -> NSRect {
+        let w = min(current.width, to.width)
+        let h = min(current.height, to.height)
+        let rx = from.width > 0 ? (current.midX - from.minX) / from.width : 0.5
+        let ry = from.height > 0 ? (current.midY - from.minY) / from.height : 0.5
+        let x = min(max(to.minX + rx * to.width - w / 2, to.minX), to.maxX - w)
+        let y = min(max(to.minY + ry * to.height - h / 2, to.minY), to.maxY - h)
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
 }
 
 enum WindowActions {
@@ -209,20 +220,15 @@ enum WindowActions {
 
     /// Moves a window to `screen`, keeping its size (shrunk if needed) and its relative place.
     private static func move(_ el: AXUIElement, onto screen: NSScreen) {
-        guard let q = AX.frame(el), AX.isSettable(el, kAXPositionAttribute) else { return }
+        let id = ScreenGeometry.displayID(screen)
+        guard let display = ScreenGeometry.screen(withID: id), let q = AX.frame(el) else { return }
         let current = ScreenGeometry.cocoa(fromQuartz: q)
         let source = ScreenGeometry.screen(for: current)
-        if let source, ScreenGeometry.displayID(source) == ScreenGeometry.displayID(screen) { return }
+        if let source, ScreenGeometry.displayID(source) == id { return }
+        guard AX.isSettable(el, kAXPositionAttribute) else { return }
 
-        let from = source?.visibleFrame ?? screen.visibleFrame
-        let to = screen.visibleFrame
-        let w = min(current.width, to.width)
-        let h = min(current.height, to.height)
-        let rx = from.width > 0 ? (current.midX - from.minX) / from.width : 0.5
-        let ry = from.height > 0 ? (current.midY - from.minY) / from.height : 0.5
-        let x = min(max(to.minX + rx * to.width - w / 2, to.minX), to.maxX - w)
-        let y = min(max(to.minY + ry * to.height - h / 2, to.minY), to.maxY - h)
-        apply(NSRect(x: x, y: y, width: w, height: h), to: el)
+        let to = display.visibleFrame
+        apply(WindowLayout.movedFrame(current, from: source?.visibleFrame ?? to, to: to), to: el)
     }
 
     @discardableResult
