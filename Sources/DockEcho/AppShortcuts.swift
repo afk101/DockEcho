@@ -174,7 +174,8 @@ final class AppShortcutMenu: NSObject {
         // This is the local Desktop application, not the engine or a container health check.
         let instances = dockerInstances()
         let status: String
-        if instances.contains(where: { $0?.standardizedFileURL.path == item.url.standardizedFileURL.path }) {
+        let selected = item.url.standardizedFileURL.path
+        if !instances.isEmpty && instances.allSatisfy({ $0?.standardizedFileURL.path == selected }) {
             status = "已启动"
         } else {
             status = instances.isEmpty && !item.isRunning ? "未启动" : "状态未知"

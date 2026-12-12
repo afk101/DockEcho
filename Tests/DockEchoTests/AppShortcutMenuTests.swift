@@ -298,7 +298,15 @@ final class AppShortcutMenuTests: XCTestCase {
         try check("状态未知")
         instances = [app]
         try check("已启动")
-        XCTAssertEqual(queries, 5)
+        instances = [app, app]
+        try check("已启动")
+        for other in [nil, root.appendingPathComponent("Other.app")] {
+            instances = [app, other]
+            try check("状态未知", running: true)
+            instances = [other, app]
+            try check("状态未知")
+        }
+        XCTAssertEqual(queries, 10)
     }
 
     @MainActor func testHostedSettingsDriveTheNextMenuAndReopenInTheSameSuite() throws {
