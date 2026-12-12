@@ -1,0 +1,215 @@
+import SwiftUI
+
+struct DisplayChoice: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let frame: NSRect
+
+    static func connected() -> [Self] {
+        NSScreen.screens.map { Self(id: ScreenGeometry.displayKey($0), name: $0.localizedName, frame: $0.frame) }
+    }
+
+    /// Position and number are only for people to distinguish same-name screens, never storage keys.
+    func label(in displays: [Self]) -> String {
+        guard let primary = displays.first, let index = displays.firstIndex(of: self) else { return name }
+        if index == 0 { return "1 · 主显示器" }
+        let x = frame.midX - primary.frame.midX
+        let y = frame.midY - primary.frame.midY
+        let side = abs(x) >= abs(y) ? (x < 0 ? "左侧" : "右侧") : (y < 0 ? "下方" : "上方")
+        return "\(index + 1) · \(side)"
+    }
+}
+
+@MainActor
+final class DisplaySettingsModel: ObservableObject {
+    private let defaults: UserDefaults
+    @Published private(set) var displays: [DisplayChoice] = []
+    @Published private(set) var selected: DisplayChoice?
+    @Published private(set) var profile = DisplayPreferences()
+    @Published private(set) var appearance: DockAppearance
+
+    init(defaults: UserDefaults, displays: [DisplayChoice]) {
+        self.defaults = defaults
+        appearance = DockAppearance.load(defaults: defaults)
+        refresh(displays)
+    }
+
+    func refresh(_ displays: [DisplayChoice]) {
+        self.displays = displays
+        select(displays.first(where: { $0.id == selected?.id }) ?? displays.first)
+    }
+
+    func select(_ display: DisplayChoice?) {
+        selected = display
+        profile = display.map { DisplayPreferences.load(for: $0.id, defaults: defaults) } ?? DisplayPreferences()
+    }
+
+    func edit(_ display: DisplayChoice) -> Binding<DisplayPreferences> {
+        Binding(get: { self.profile }, set: { value in
+            // A control from a detached display must never write into the newly selected screen.
+            guard self.selected?.id == display.id, value != self.profile else { return }
+            self.profile = value
+            value.save(for: display.id, defaults: self.defaults)
+        })
+    }
+
+    var editAppearance: Binding<DockAppearance> {
+        Binding(get: { self.appearance }, set: { value in
+            guard value != self.appearance else { return }
+            self.appearance = value
+            value.save(defaults: self.defaults)
+        })
+    }
+}
+
+/// The settings host provides the title, margins and vertical scroll view.
+@MainActor
+struct DisplaySettingsPage: View {
+    @ObservedObject private var controller: DockController
+    @StateObject private var model: DisplaySettingsModel
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private let displays: () -> [DisplayChoice]
+
+    init(controller: DockController, displays: @escaping () -> [DisplayChoice] = DisplayChoice.connected) {
+        self.controller = controller
+        self.displays = displays
+        _model = StateObject(wrappedValue: DisplaySettingsModel(defaults: controller.defaults, displays: displays()))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+            SettingsGroup {
+                SettingsToggle("暂时隐藏所有副本", detail: "关闭此项或重启 DockEcho 即可恢复。", isOn: $controller.copiesHidden)
+            }
+            SettingsGroup("显示器") {
+                if let display = model.selected {
+                    displayPicker(display)
+                    Divider()
+                    displayRows(model.edit(display))
+                        .id(display.id)
+                } else {
+                    Text("未检测到显示器。连接后可单独设置副本。")
+                        .padding(.vertical, SettingsWindowLayout.rowInset)
+                }
+            }
+            appearanceGroup(model.editAppearance)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            model.refresh(displays())
+        }
+    }
+
+    private func displayPicker(_ display: DisplayChoice) -> some View {
+        let resolution = "\(Int(display.frame.width)) × \(Int(display.frame.height)) 点"
+        return SettingsRow(display.name, detail: resolution) {
+            Picker("选择显示器", selection: Binding(get: { display.id }, set: { id in
+                if let choice = model.displays.first(where: { $0.id == id }) { model.select(choice) }
+            })) {
+                ForEach(model.displays) { choice in
+                    Text(choice.label(in: model.displays)).tag(choice.id)
+                }
+            }
+            .labelsHidden()
+            .frame(width: DisplayPreferenceConstants.displayPickerWidth)
+            .disabled(model.displays.count == 1)
+        }
+    }
+
+    @ViewBuilder
+    private func displayRows(_ profile: Binding<DisplayPreferences>) -> some View {
+        SettingsToggle("在此屏幕显示副本", detail: "系统程序坞所在的屏幕还需在“通用”中开启“在所有屏幕显示程序坞副本”。", isOn: profile.isEnabled)
+        Divider()
+        SettingsRow("位置") {
+            Picker("位置", selection: profile.orientation) {
+                Text("跟随系统").tag(DockOrientation?.none)
+                Text("左侧").tag(DockOrientation?.some(.left))
+                Text("底部").tag(DockOrientation?.some(.bottom))
+                Text("右侧").tag(DockOrientation?.some(.right))
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+        }
+        Divider()
+        SettingsRow("自动隐藏") {
+            Picker("自动隐藏", selection: profile.autohide) {
+                Text("跟随系统").tag(Bool?.none)
+                Text("开启").tag(Bool?.some(true))
+                Text("关闭").tag(Bool?.some(false))
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+        }
+        Divider()
+        sizeRow("图标大小", value: profile.tileSize, range: DisplayPreferenceConstants.iconSizes,
+                automatic: "跟随系统", fallback: controller.settings.tileSize)
+        Divider()
+        resetButton("恢复此屏默认设置", disabled: profile.wrappedValue == DisplayPreferences()) {
+            profile.wrappedValue = DisplayPreferences()
+        }
+    }
+
+    private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
+        SettingsGroup("所有副本的外观") {
+            SettingsRow("主题") {
+                Picker("主题", selection: preferences.theme) {
+                    Text("跟随系统").tag(DockAppearance.Theme.system)
+                    Text("浅色").tag(DockAppearance.Theme.light)
+                    Text("深色").tag(DockAppearance.Theme.dark)
+                }
+                .labelsHidden().pickerStyle(.segmented)
+                .frame(width: DisplayPreferenceConstants.controlWidth)
+            }
+            Divider()
+            SettingsRow("背景不透明度", detail: reduceTransparency ? "系统已开启“降低透明度”" : nil) {
+                HStack {
+                    Slider(value: preferences.opacity, in: DisplayPreferenceConstants.opacity) {
+                        Text("背景不透明度")
+                    }
+                    .labelsHidden()
+                    Text(model.appearance.opacity, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit()
+                        .frame(width: DisplayPreferenceConstants.percentWidth, alignment: .trailing)
+                }
+                .frame(width: DisplayPreferenceConstants.controlWidth)
+                .disabled(reduceTransparency)
+            }
+            Divider()
+            sizeRow("圆角", value: preferences.cornerRadius, range: DisplayPreferenceConstants.cornerRadii,
+                    automatic: "自动", fallback: DockMetrics(settings: model.profile.applying(to: controller.settings)).cornerRadius)
+            Divider()
+            SettingsToggle("显示窗口数量", detail: "左下角显示当前桌面的窗口数，不含最小化窗口。右上角保留通知角标。",
+                           isOn: preferences.showsWindowCounts)
+            Divider()
+            resetButton("恢复默认外观", disabled: model.appearance == DockAppearance()) {
+                preferences.wrappedValue = DockAppearance()
+            }
+        }
+    }
+
+    private func sizeRow(_ title: String, value: Binding<CGFloat?>, range: ClosedRange<CGFloat>,
+                         automatic: String, fallback: CGFloat) -> some View {
+        let follows = Binding(get: { value.wrappedValue == nil },
+                              set: { value.wrappedValue = $0 ? nil : fallback.rounded() })
+        let points = Binding(get: { value.wrappedValue ?? fallback }, set: { value.wrappedValue = $0.rounded() })
+        return SettingsRow(title, detail: value.wrappedValue.map { "\(Int($0)) 点" }) {
+            HStack {
+                Slider(value: points, in: range) { Text(title) }
+                    .labelsHidden()
+                    .disabled(follows.wrappedValue)
+                Toggle(automatic, isOn: follows)
+                    .toggleStyle(.checkbox)
+                    .accessibilityLabel("\(title) \(automatic)")
+                    .fixedSize()
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+        }
+    }
+
+    private func resetButton(_ title: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        HStack {
+            Spacer()
+            Button(title, action: action).disabled(disabled)
+        }
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
+    }
+}

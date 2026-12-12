@@ -8,19 +8,15 @@ struct DisplayPreferences: Codable, Equatable {
     var tileSize: CGFloat?
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
-        guard let data = defaults.data(forKey: DisplayPreferenceConstants.keyPrefix + display),
-              let preferences = try? PropertyListDecoder().decode(Self.self, from: data) else { return Self() }
-        return preferences
+        var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
+        if let size = value.tileSize, !DisplayPreferenceConstants.iconSizes.contains(size) {
+            value.tileSize = nil
+        }
+        return value
     }
 
     func save(for display: String, defaults: UserDefaults = .standard) {
-        let key = DisplayPreferenceConstants.keyPrefix + display
-        if self == Self() {
-            defaults.removeObject(forKey: key)
-        } else if let data = try? PropertyListEncoder().encode(self) {
-            defaults.set(data, forKey: key)
-        }
-        NotificationCenter.default.post(name: DisplayPreferenceConstants.didChange, object: defaults)
+        defaults.saveDisplayPreference(self, forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
     }
 
     func applying(to system: DockSettings) -> DockSettings {
@@ -32,5 +28,73 @@ struct DisplayPreferences: Codable, Equatable {
             settings.largeSize = max(settings.largeSize, tileSize)
         }
         return settings
+    }
+}
+
+/// Common shelf appearance. A nil radius keeps the original size-dependent rounding.
+struct DockAppearance: Codable, Equatable {
+    enum Theme: String, Codable {
+        case system, light, dark
+
+        var override: NSAppearance? {
+            switch self {
+            case .system: return nil
+            case .light: return NSAppearance(named: .aqua)
+            case .dark: return NSAppearance(named: .darkAqua)
+            }
+        }
+    }
+
+    var theme: Theme = .system
+    var opacity = DisplayPreferenceConstants.defaultOpacity
+    var cornerRadius: CGFloat?
+    var showsWindowCounts = false
+
+    static func load(defaults: UserDefaults = .standard) -> Self {
+        var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.appearanceKey, fallback: Self())
+        if !DisplayPreferenceConstants.opacity.contains(value.opacity) {
+            value.opacity = DisplayPreferenceConstants.defaultOpacity
+        }
+        if let radius = value.cornerRadius, !DisplayPreferenceConstants.cornerRadii.contains(radius) {
+            value.cornerRadius = nil
+        }
+        return value
+    }
+
+    func save(defaults: UserDefaults = .standard) {
+        defaults.saveDisplayPreference(self, forKey: DisplayPreferenceConstants.appearanceKey, fallback: Self())
+    }
+}
+
+/// Accessibility overrides are applied at display time, never written to preferences.
+struct DockStyle {
+    var appearance = DockAppearance()
+    var reduceMotion = false
+    var reduceTransparency = false
+
+    func applying(to settings: DockSettings) -> DockSettings {
+        guard reduceMotion else { return settings }
+        var result = settings
+        result.magnification = false
+        result.launchAnimation = false
+        return result
+    }
+}
+
+private extension UserDefaults {
+    func displayPreference<Value: Decodable>(forKey key: String, fallback: Value) -> Value {
+        guard let data = data(forKey: key) else { return fallback }
+        return (try? PropertyListDecoder().decode(Value.self, from: data)) ?? fallback
+    }
+
+    func saveDisplayPreference<Value: Encodable & Equatable>(_ value: Value, forKey key: String, fallback: Value) {
+        if value == fallback {
+            removeObject(forKey: key)
+        } else if let data = try? PropertyListEncoder().encode(value) {
+            set(data, forKey: key)
+        } else {
+            return
+        }
+        NotificationCenter.default.post(name: DisplayPreferenceConstants.didChange, object: self)
     }
 }

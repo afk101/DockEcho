@@ -64,7 +64,10 @@ final class IconsView: NSView {
     let mouseShortcuts = MouseShortcuts()
 
     private var badges: [String: String] = [:]
+    private var windowCounts: [String: Int] = [:]
+    private var countLayers: [Int: CALayer] = [:]
     private var centerTiles = false
+    private var style = DockStyle()
 
     // Layers
     private var tileLayers: [CALayer?] = []     // icon (or separator line) per item
@@ -133,9 +136,16 @@ final class IconsView: NSView {
 
     // MARK: Configuration
 
-    func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false) {
+    func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
+                   style: DockStyle = DockStyle()) {
         mouseShortcuts.cancel()
         self.centerTiles = centerTiles
+        self.style = style
+        tipBox.backgroundColor = NSColor(white: 0.12, alpha: style.reduceTransparency ? 1 : 0.85).cgColor
+        if style.reduceMotion {
+            hoverAmount = 0
+            bounceStart.removeAll()
+        }
         metrics = DockMetrics(settings: settings)
         items = newItems
         scales = Array(repeating: 1, count: newItems.count)
@@ -172,6 +182,33 @@ final class IconsView: NSView {
         CATransaction.commit()
     }
 
+    func updateWindowCounts(_ counts: [String: Int]) {
+        let previous = windowCounts
+        windowCounts = counts
+        guard style.appearance.showsWindowCounts else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (index, item) in items.enumerated() where previous[item.id] != counts[item.id] {
+            updateCountLayer(at: index)
+        }
+        CATransaction.commit()
+    }
+
+    private func updateCountLayer(at index: Int) {
+        countLayers.removeValue(forKey: index)?.removeFromSuperlayer()
+        let item = items[index]
+        guard style.appearance.showsWindowCounts, item.kind == .app, item.isRunning,
+              let count = windowCounts[item.id], let icon = tileLayers[index] else { return }
+        let pixels = (metrics.base * metrics.maxScale * icon.contentsScale).rounded()
+        guard let image = WindowCountBadge.image(count: count, pixels: pixels) else { return }
+        let label = CALayer()
+        label.contents = image
+        label.contentsScale = icon.contentsScale
+        label.frame = icon.bounds
+        icon.addSublayer(label)
+        countLayers[index] = label
+    }
+
     private func setImage(of layer: CALayer, for item: DockItem) {
         layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,
                                           scale: layer.contentsScale, badge: item.kind == .app ? badges[item.id] : nil)
@@ -182,14 +219,18 @@ final class IconsView: NSView {
         dotLayers.forEach { $0?.removeFromSuperlayer() }
         tileLayers = []
         dotLayers = []
+        countLayers.removeAll(keepingCapacity: true)
 
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
 
+        // The original HUD material is dark. Tinted and opaque shelves follow their appearance.
+        let useLabel = style.reduceTransparency || style.appearance.theme != .system
+        let ink = useLabel ? NSColor.labelColor : NSColor.white
         for item in items {
             switch item.kind {
             case .separator:
                 let line = CALayer()
-                line.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
+                line.backgroundColor = ink.withAlphaComponent(0.35).cgColor
                 layer?.insertSublayer(line, below: tipBox)
                 tileLayers.append(line)
                 dotLayers.append(nil)
@@ -205,9 +246,10 @@ final class IconsView: NSView {
                 setImage(of: icon, for: item)
                 layer?.insertSublayer(icon, below: tipBox)
                 tileLayers.append(icon)
+                updateCountLayer(at: tileLayers.count - 1)
 
                 let dot = CALayer()
-                dot.backgroundColor = NSColor.white.withAlphaComponent(0.85).cgColor
+                dot.backgroundColor = ink.withAlphaComponent(0.85).cgColor
                 dot.isHidden = !(item.isRunning && metrics.settings.showIndicators)
                 layer?.insertSublayer(dot, below: tipBox)
                 dotLayers.append(dot)
@@ -344,6 +386,7 @@ final class IconsView: NSView {
                 break
             default:
                 tileLayers[i]?.frame = r
+                if let count = countLayers[i] { count.frame = NSRect(origin: .zero, size: r.size) }
                 if let dot = dotLayers[i] {
                     let d = max(3, m.base * 0.085)
                     dot.cornerRadius = d / 2
@@ -425,7 +468,11 @@ final class IconsView: NSView {
     /// One animation frame (time-based, so speed does not depend on the refresh rate).
     private func step(dt: CGFloat) -> Bool {
         let goal: CGFloat = hovering ? 1 : 0
-        hoverAmount += (goal - hoverAmount) * (1 - exp(-dt * (hovering ? 24 : 14)))
+        if style.reduceMotion {
+            hoverAmount = goal
+        } else {
+            hoverAmount += (goal - hoverAmount) * (1 - exp(-dt * (hovering ? 24 : 14)))
+        }
         if abs(goal - hoverAmount) < 0.002 { hoverAmount = goal }
 
         let now = Date()
@@ -702,6 +749,8 @@ final class IconsView: NSView {
 /// Window content: blurred shelf with the icons on top.
 final class DockRootView: NSView {
     private let shelf = NSVisualEffectView()
+    private let tint = NSView()
+    private var style = DockStyle()
     let icons = IconsView()
 
     override init(frame frameRect: NSRect) {
@@ -712,6 +761,10 @@ final class DockRootView: NSView {
         shelf.state = .active
         shelf.wantsLayer = true
         shelf.layer?.masksToBounds = true
+        shelf.layer?.cornerCurve = .continuous
+        tint.wantsLayer = true
+        tint.autoresizingMask = [.width, .height]
+        shelf.addSubview(tint)
         shelf.layer?.borderWidth = 0.5
         shelf.layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
         addSubview(shelf)
@@ -720,9 +773,30 @@ final class DockRootView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool) {
-        icons.configure(items: items, settings: settings, centerTiles: centerTiles)
+    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool, style: DockStyle = DockStyle()) {
+        self.style = style
+        appearance = style.appearance.theme.override
+        shelf.material = style.appearance.theme == .system ? .hudWindow : .popover
+        shelf.state = style.reduceTransparency ? .inactive : .active
+        shelf.alphaValue = style.reduceTransparency ? 1 : style.appearance.opacity
+        updateTint()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            icons.configure(items: items, settings: settings, centerTiles: centerTiles, style: style)
+        }
         needsLayout = true
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateTint()
+    }
+
+    private func updateTint() {
+        let opacity = style.appearance.theme == .system ? 0 : DisplayPreferenceConstants.tintOpacity
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            tint.layer?.backgroundColor = NSColor.windowBackgroundColor
+                .withAlphaComponent(style.reduceTransparency ? 1 : opacity).cgColor
+        }
     }
 
     override func layout() {
@@ -736,6 +810,6 @@ final class DockRootView: NSView {
         case .left:   shelf.frame = NSRect(x: 0, y: (bounds.height - total) / 2, width: t, height: total)
         case .right:  shelf.frame = NSRect(x: bounds.width - t, y: (bounds.height - total) / 2, width: t, height: total)
         }
-        shelf.layer?.cornerRadius = m.cornerRadius
+        shelf.layer?.cornerRadius = min(style.appearance.cornerRadius ?? m.cornerRadius, min(t, total) / 2)
     }
 }
