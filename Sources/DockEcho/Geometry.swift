@@ -19,6 +19,13 @@ enum ScreenGeometry {
         return (screen.deviceDescription[key] as? NSNumber)?.uint32Value ?? 0
     }
 
+    /// Prefer the display UUID when remembering settings across reconnects and reboots.
+    static func displayKey(_ screen: NSScreen) -> String {
+        let id = displayID(screen)
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return String(id) }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
     static func screen(withID id: CGDirectDisplayID) -> NSScreen? {
         NSScreen.screens.first { displayID($0) == id }
     }

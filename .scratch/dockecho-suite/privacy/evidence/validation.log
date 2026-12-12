@@ -1,0 +1,223 @@
+2026-12-12 16:17:38 +0800
+[0/1] Planning build
+Building for debugging...
+[0/4] Write swift-version--58304C5D6DBC2206.txt
+Build complete! (0.16s)
+Test Suite 'Selected tests' started at 2026-12-12 16:17:40.366.
+Test Suite 'DockEchoPackageTests.xctest' started at 2026-12-12 16:17:40.367.
+Test Suite 'DisplaySettingsTests' started at 2026-12-12 16:17:40.367.
+Test Case '-[DockEchoTests.DisplaySettingsTests testEachScreenRetainsItsLayoutAndCanReturnToFollowingTheDock]' started.
+Test Case '-[DockEchoTests.DisplaySettingsTests testEachScreenRetainsItsLayoutAndCanReturnToFollowingTheDock]' passed (0.002 seconds).
+Test Suite 'DisplaySettingsTests' passed at 2026-12-12 16:17:40.370.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'PreviewGroupTests' started at 2026-12-12 16:17:40.370.
+Test Case '-[DockEchoTests.PreviewGroupTests testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable]' started.
+Test Case '-[DockEchoTests.PreviewGroupTests testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable]' passed (0.000 seconds).
+Test Suite 'PreviewGroupTests' passed at 2026-12-12 16:17:40.370.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'PreviewPanelTests' started at 2026-12-12 16:17:40.370.
+Test Case '-[DockEchoTests.PreviewPanelTests testCaptionAndCountKeepDynamicColorAcrossAppearances]' started.
+Test Case '-[DockEchoTests.PreviewPanelTests testCaptionAndCountKeepDynamicColorAcrossAppearances]' passed (0.081 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch]' started.
+Test Case '-[DockEchoTests.PreviewPanelTests testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch]' passed (0.162 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testMaterialMaskHasTransparentCornersAndFixedCapInsets]' started.
+Test Case '-[DockEchoTests.PreviewPanelTests testMaterialMaskHasTransparentCornersAndFixedCapInsets]' passed (0.004 seconds).
+Test Suite 'PreviewPanelTests' passed at 2026-12-12 16:17:40.618.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.247 (0.247) seconds
+Test Suite 'PreviewPrivacySettingsTests' started at 2026-12-12 16:17:40.618.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]' started.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]' passed (0.427 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]' started.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]' passed (0.249 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]' started.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]' passed (0.219 seconds).
+Test Suite 'PreviewPrivacySettingsTests' passed at 2026-12-12 16:17:41.513.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.895 (0.895) seconds
+Test Suite 'PreviewPrivacyTests' started at 2026-12-12 16:17:41.513.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' passed (0.002 seconds).
+Test Suite 'PreviewPrivacyTests' passed at 2026-12-12 16:17:41.522.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.009 (0.010) seconds
+Test Suite 'PreviewSettingsTests' started at 2026-12-12 16:17:41.522.
+Test Case '-[DockEchoTests.PreviewSettingsTests testSettingsWrapWithTheCurrentSelectionAtNarrowWidth]' started.
+Test Case '-[DockEchoTests.PreviewSettingsTests testSettingsWrapWithTheCurrentSelectionAtNarrowWidth]' passed (0.069 seconds).
+Test Suite 'PreviewSettingsTests' passed at 2026-12-12 16:17:41.592.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.069 (0.069) seconds
+Test Suite 'PreviewSwitchTests' started at 2026-12-12 16:17:41.592.
+Test Case '-[DockEchoTests.PreviewSwitchTests testProjectedMovementUsesTheActualPanelInEveryDockOrientation]' started.
+Test Case '-[DockEchoTests.PreviewSwitchTests testProjectedMovementUsesTheActualPanelInEveryDockOrientation]' passed (0.000 seconds).
+Test Suite 'PreviewSwitchTests' passed at 2026-12-12 16:17:41.592.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'PreviewWorkTests' started at 2026-12-12 16:17:41.592.
+Test Case '-[DockEchoTests.PreviewWorkTests testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth]' passed (0.001 seconds).
+Test Suite 'PreviewWorkTests' passed at 2026-12-12 16:17:41.600.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+Test Suite 'SettingsComponentsTests' started at 2026-12-12 16:17:41.600.
+Test Case '-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]' started.
+Test Case '-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]' passed (0.008 seconds).
+Test Suite 'SettingsComponentsTests' passed at 2026-12-12 16:17:41.608.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.008 (0.008) seconds
+Test Suite 'WindowActionTests' started at 2026-12-12 16:17:41.608.
+Test Case '-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]' started.
+Test Case '-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]' started.
+Test Case '-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]' passed (0.000 seconds).
+Test Suite 'WindowActionTests' passed at 2026-12-12 16:17:41.608.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'WindowPreviewLayoutTests' started at 2026-12-12 16:17:41.608.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]' started.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]' started.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]' started.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]' passed (0.002 seconds).
+Test Suite 'WindowPreviewLayoutTests' passed at 2026-12-12 16:17:41.613.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'DockEchoPackageTests.xctest' passed at 2026-12-12 16:17:41.613.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 1.243 (1.246) seconds
+Test Suite 'Selected tests' passed at 2026-12-12 16:17:41.613.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 1.243 (1.247) seconds
+◇ Test run started.
+↳ Testing Library Version: 1743
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+Building for production...
+[0/9] Write sources
+[2/9] .build/arm64-apple-macosx/release/DockEchoPackageTests.derived/runner.swift
+[3/9] Write sources
+[4/9] Write swift-version--58304C5D6DBC2206.txt
+[6/10] Compiling DockEcho AX.swift
+[6/10] Write Objects.LinkFileList
+[7/10] Linking DockEcho
+[9/11] Compiling DockEchoTests CopyHoverSlotTests.swift
+[10/12] Compiling DockEchoPackageTests runner.swift
+[10/12] Write Objects.LinkFileList
+[11/12] Linking DockEchoPackageTests
+Build complete! (28.34s)
+Test Suite 'Selected tests' started at 2026-12-12 16:18:13.720.
+Test Suite 'DockEchoPackageTests.xctest' started at 2026-12-12 16:18:13.721.
+Test Suite 'DisplaySettingsTests' started at 2026-12-12 16:18:13.721.
+Test Case '-[DockEchoTests.DisplaySettingsTests testEachScreenRetainsItsLayoutAndCanReturnToFollowingTheDock]' started.
+Test Case '-[DockEchoTests.DisplaySettingsTests testEachScreenRetainsItsLayoutAndCanReturnToFollowingTheDock]' passed (0.003 seconds).
+Test Suite 'DisplaySettingsTests' passed at 2026-12-12 16:18:13.725.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'PreviewGroupTests' started at 2026-12-12 16:18:13.725.
+Test Case '-[DockEchoTests.PreviewGroupTests testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable]' started.
+Test Case '-[DockEchoTests.PreviewGroupTests testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable]' passed (0.000 seconds).
+Test Suite 'PreviewGroupTests' passed at 2026-12-12 16:18:13.725.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'PreviewPanelTests' started at 2026-12-12 16:18:13.725.
+Test Case '-[DockEchoTests.PreviewPanelTests testCaptionAndCountKeepDynamicColorAcrossAppearances]' started.
+Test Case '-[DockEchoTests.PreviewPanelTests testCaptionAndCountKeepDynamicColorAcrossAppearances]' passed (0.147 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch]' started.
+Test Case '-[DockEchoTests.PreviewPanelTests testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch]' passed (0.318 seconds).
+Test Case '-[DockEchoTests.PreviewPanelTests testMaterialMaskHasTransparentCornersAndFixedCapInsets]' started.
+Test Case '-[DockEchoTests.PreviewPanelTests testMaterialMaskHasTransparentCornersAndFixedCapInsets]' passed (0.008 seconds).
+Test Suite 'PreviewPanelTests' passed at 2026-12-12 16:18:14.198.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.473 (0.473) seconds
+Test Suite 'PreviewPrivacySettingsTests' started at 2026-12-12 16:18:14.199.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]' started.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testDisplaySwitchesPersistAcrossReorderAndDisconnect]' passed (0.495 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]' started.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testLightAndDarkOffscreenViewsFitTheTwoWidths]' passed (0.261 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]' started.
+Test Case '-[DockEchoTests.PreviewPrivacySettingsTests testNativeAddAndRemoveUseOnlyTheSelectedBundleIdentifier]' passed (0.220 seconds).
+Test Suite 'PreviewPrivacySettingsTests' passed at 2026-12-12 16:18:15.174.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.975 (0.976) seconds
+Test Suite 'PreviewPrivacyTests' started at 2026-12-12 16:18:15.174.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' started.
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' passed (0.002 seconds).
+Test Suite 'PreviewPrivacyTests' passed at 2026-12-12 16:18:15.184.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.010 (0.010) seconds
+Test Suite 'PreviewSettingsTests' started at 2026-12-12 16:18:15.185.
+Test Case '-[DockEchoTests.PreviewSettingsTests testSettingsWrapWithTheCurrentSelectionAtNarrowWidth]' started.
+Test Case '-[DockEchoTests.PreviewSettingsTests testSettingsWrapWithTheCurrentSelectionAtNarrowWidth]' passed (0.065 seconds).
+Test Suite 'PreviewSettingsTests' passed at 2026-12-12 16:18:15.250.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.065 (0.065) seconds
+Test Suite 'PreviewSwitchTests' started at 2026-12-12 16:18:15.250.
+Test Case '-[DockEchoTests.PreviewSwitchTests testProjectedMovementUsesTheActualPanelInEveryDockOrientation]' started.
+Test Case '-[DockEchoTests.PreviewSwitchTests testProjectedMovementUsesTheActualPanelInEveryDockOrientation]' passed (0.000 seconds).
+Test Suite 'PreviewSwitchTests' passed at 2026-12-12 16:18:15.250.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'PreviewWorkTests' started at 2026-12-12 16:18:15.250.
+Test Case '-[DockEchoTests.PreviewWorkTests testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testInFlightTasksCancelledAndLateTicketsStayInvalidAfterResume]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testMenuEditCancelsQueuedHoverAndCloseRecheckWithoutDispatch]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewWorkTests testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth]' started.
+Test Case '-[DockEchoTests.PreviewWorkTests testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth]' passed (0.001 seconds).
+Test Suite 'PreviewWorkTests' passed at 2026-12-12 16:18:15.259.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+Test Suite 'SettingsComponentsTests' started at 2026-12-12 16:18:15.259.
+Test Case '-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]' started.
+Test Case '-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]' passed (0.010 seconds).
+Test Suite 'SettingsComponentsTests' passed at 2026-12-12 16:18:15.269.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.010 (0.010) seconds
+Test Suite 'WindowActionTests' started at 2026-12-12 16:18:15.269.
+Test Case '-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]' started.
+Test Case '-[DockEchoTests.WindowActionTests testHalvesCoverVisibleFrameOnOffsetDisplayWithoutGapOrOverlap]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]' started.
+Test Case '-[DockEchoTests.WindowActionTests testMovingToSmallerOffsetDisplayPreservesRelativeCenterAndFitsOversizedWindow]' passed (0.000 seconds).
+Test Suite 'WindowActionTests' passed at 2026-12-12 16:18:15.269.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'WindowPreviewLayoutTests' started at 2026-12-12 16:18:15.269.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]' started.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAsymmetricDisplaysEdgesAndDenseGroups]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]' started.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testAutoFollowsAvailableHeightAndManualSize]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]' started.
+Test Case '-[DockEchoTests.WindowPreviewLayoutTests testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus]' passed (0.002 seconds).
+Test Suite 'WindowPreviewLayoutTests' passed at 2026-12-12 16:18:15.272.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'DockEchoPackageTests.xctest' passed at 2026-12-12 16:18:15.272.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 1.548 (1.551) seconds
+Test Suite 'Selected tests' passed at 2026-12-12 16:18:15.272.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 1.548 (1.552) seconds
+◇ Test run started.
+↳ Testing Library Version: 1743
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (9.19s)
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+Preview sample: type-check only, OK
+2026-12-12 16:18:29 +0800

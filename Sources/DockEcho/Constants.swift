@@ -17,6 +17,8 @@ enum PreviewPanelConstants {
 enum PreviewSwitchConstants {
     static let motionSlop: CGFloat = 3           // accumulate small steps rather than treating each as a stop
     static let settleInterval: TimeInterval = 0.16
+    static let sourceCheckInterval: TimeInterval = 0.2
+    static let closeCheckDelay: TimeInterval = 0.6
 }
 
 enum DockCoverConstants {
@@ -118,6 +120,7 @@ enum SettingsWindowFont {
 
 enum SettingsWindowLayout {
     static let paneTintOpacity = 0.32
+    static let displayIdentifierSuffixLength = 6
     static let groupRadius: CGFloat = 12
     static let rowSpacing: CGFloat = 11
     static let size = NSSize(width: 760, height: 480)
