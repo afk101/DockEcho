@@ -4,8 +4,20 @@ import XCTest
 
 /// Synthetic packages contain only a manifest and an empty file. Nothing here is ever launched.
 struct ToolApplications {
-    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent(".build/ToolFixtures-\(UUID().uuidString)")
+    let root: URL
+
+    init(parent: URL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent(".build")) {
+        root = parent.appendingPathComponent("ToolFixtures-\(UUID().uuidString)")
+    }
+
+    static var locations: [Self] {
+        let temporary = FileManager.default.temporaryDirectory
+        // SwiftPM can report /private/var in #filePath while Foundation returns /var.
+        let physical = temporary.path.hasPrefix("/var/")
+            ? URL(fileURLWithPath: "/private" + temporary.path, isDirectory: true) : temporary
+        return [Self(), Self(parent: physical)]
+    }
 
     func make(_ name: String, identifier: String = "example.synthetic", binary: String = "Sample",
               kind: String = "APPL") throws -> URL {
@@ -45,7 +57,10 @@ private final class LauncherReceiver {
 
 final class ToolLauncherTests: XCTestCase {
     @MainActor func testSelectedInstallationPersistsAndIsTheOnlyLaunchTarget() async throws {
-        let fixtures = ToolApplications()
+        for fixtures in ToolApplications.locations { try await checkLaunch(fixtures) }
+    }
+
+    @MainActor private func checkLaunch(_ fixtures: ToolApplications) async throws {
         let suite = "launcher." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite); fixtures.clean() }
@@ -63,11 +78,13 @@ final class ToolLauncherTests: XCTestCase {
         XCTAssertTrue(receiver.requests.isEmpty)
         let result = await launcher.launch(app, from: reopened)
         XCTAssertNil(result)
-        XCTAssertEqual(receiver.requests, [second])
+        let expected = second.standardizedFileURL
+        XCTAssertNotEqual(expected, first.standardizedFileURL)
+        XCTAssertEqual(receiver.requests.map(\.standardizedFileURL), [expected])
         receiver.reply = first
         let mismatch = await launcher.launch(app, from: reopened)
         XCTAssertTrue(mismatch?.contains("不符") == true)
-        XCTAssertEqual(receiver.requests, [second, second])
+        XCTAssertEqual(receiver.requests.map(\.standardizedFileURL), [expected, expected])
     }
 
     @MainActor func testMissingReplacedAndRemovedNeverOpen() async throws {

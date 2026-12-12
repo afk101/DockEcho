@@ -118,10 +118,13 @@ final class ToolInterfaceTests: XCTestCase {
     }
 
     func testSecondKeyboardShortcutUsesTheSelectedCopy() throws {
+        for apps in ToolApplications.locations { try checkShortcut(apps) }
+    }
+
+    private func checkShortcut(_ apps: ToolApplications) throws {
         _ = NSApplication.shared
         let suite = "tools-keyboard." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        let apps = ToolApplications()
         defer { apps.clean(); defaults.removePersistentDomain(forName: suite) }
         let first = try apps.make("画板")
         let second = try apps.make("笔记")
@@ -142,7 +145,8 @@ final class ToolInterfaceTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
         XCTAssertTrue(window.performKeyEquivalent(with: key))
         settle(try XCTUnwrap(window.contentView))
-        XCTAssertEqual(opened, [second])
+        XCTAssertNotEqual(first.standardizedFileURL, second.standardizedFileURL)
+        XCTAssertEqual(opened.map(\.standardizedFileURL), [second.standardizedFileURL])
     }
 
     func testOffscreenAppearancesAndCompactScroll() throws {
