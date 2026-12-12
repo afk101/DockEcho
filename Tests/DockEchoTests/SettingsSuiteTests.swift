@@ -63,18 +63,31 @@ final class SettingsSuiteTests: XCTestCase {
             }
             switch category {
             case .general:
-                XCTAssertEqual(toggles.count, 4)
+                XCTAssertEqual(toggles.count, 5)
                 try edit(1)
                 XCTAssertEqual(menu.item(withTitle: GeneralPreference.openOnClickedDisplay.title)?.state, .on)
                 if !reopening {
                     let item = try XCTUnwrap(menu.item(withTitle: GeneralPreference.showWindowPreviews.title))
                     XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
                     layout()
-                    XCTAssertEqual(toggles.last?.state, .off)
+                    XCTAssertEqual(toggles[3].state, .off)
                     try edit(3)
                     XCTAssertTrue(settings.previews.enabled)
                     XCTAssertEqual(item.state, .on)
                 }
+                let duration = try XCTUnwrap(pickers.first)
+                if !reopening {
+                    XCTAssertEqual(duration.titleOfSelectedItem, "10 秒")
+                    let options = try XCTUnwrap(duration.menu)
+                    let choice = try XCTUnwrap(options.item(withTitle: "20 秒"))
+                    options.performActionForItem(at: options.index(of: choice))
+                    layout()
+                }
+                try edit(4, initiallyOn: true)
+                XCTAssertFalse(reader.moveUndoEnabled)
+                XCTAssertFalse(duration.isEnabled)
+                XCTAssertEqual(reader.moveUndoDuration, 20)
+                XCTAssertEqual(duration.titleOfSelectedItem, "20 秒")
             case .projects:
                 let limit = try XCTUnwrap(pickers.first)
                 if !reopening {

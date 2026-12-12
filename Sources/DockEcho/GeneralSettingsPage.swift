@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor
 struct GeneralSettingsPage: View {
     let settings: DockEchoSettings
+    @AppStorage(MoveUndoDefaults.enabled) private var undoEnabled = MoveUndoDefaults.enabledByDefault
+    @AppStorage(MoveUndoDefaults.duration) private var undoSeconds = MoveUndoDefaults.defaultSeconds
 
     var body: some View {
         VStack(spacing: SettingsWindowLayout.sectionGap) {
@@ -15,6 +17,22 @@ struct GeneralSettingsPage: View {
             }
             SettingsGroup(SettingsWindowText.windowsGroup) {
                 PreferenceToggle(.showWindowPreviews) { settings.previews.enabled = $0 }
+            }
+            SettingsGroup("跨屏移动") {
+                SettingsToggle("允许撤销跨屏移动", detail: "DockEcho 移动窗口后，可从提示或菜单栏撤销最近一次移动。",
+                               isOn: $undoEnabled)
+                Divider()
+                SettingsRow("撤销时限") {
+                    Picker("撤销时限", selection: Binding(get: { MoveUndoDefaults.validated(undoSeconds) },
+                                                         set: { undoSeconds = $0 })) {
+                        ForEach(MoveUndoDefaults.seconds, id: \.self) { seconds in
+                            Text("\(seconds) 秒").tag(seconds)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .disabled(!undoEnabled)
+                }
             }
         }
     }
