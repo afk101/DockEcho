@@ -3,10 +3,14 @@ import Carbon.HIToolbox
 import UniformTypeIdentifiers
 
 enum FolderCommand { case open, reveal }
+enum FolderStep: Equatable { case child(URL), parent, root }
 
 final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewDelegate {
     private typealias C = FolderPanelMetrics
     private(set) var items: [URL] = []
+    private(set) var level: FolderLevel?
+    private var browsing = false
+    var onNavigate: ((FolderStep) -> Void)?
     var onDismiss: (() -> Void)?
     var onCommand: ((FolderCommand, URL) -> Void)?
     var onUnavailable: (() -> Void)?
@@ -43,16 +47,27 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func replace(with files: [URL]) {
+    func replace(with files: [URL], level: FolderLevel? = nil, browsing: Bool = false) {
         generation += 1
         pressed = nil
         checkingDrag = false
         dragSource.onEnd = nil
-        endKeyboardNavigation()
+        // Never acquire focus on a hover, click, or late read. Keep an existing first
+        // responder across navigation, including a loading, empty or failed destination.
+        if !browsing || !ownsKeyboard { endKeyboardNavigation() }
+        self.browsing = browsing
+        self.level = level
         deselectAll(nil)
         items = files
         reloadData()
         scroll(.zero)
+    }
+
+    func restore(_ entry: FolderEntry, origin: NSPoint) {
+        scroll(origin)
+        guard level?.entry(entry.url) == entry, let row = items.firstIndex(of: entry.url) else { return }
+        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        if !visibleRect.intersects(rect(ofRow: row)) { scrollRowToVisible(row) }
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { items.count }
@@ -61,7 +76,10 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         let id = NSUserInterfaceItemIdentifier("folderItem")
         let cell = makeView(withIdentifier: id, owner: self) as? FolderItemCell ?? FolderItemCell()
         cell.identifier = id
-        cell.configure(items[row])
+        let url = items[row]
+        cell.configure(url, canEnter: url.hasDirectoryPath && level?.entry(url) != nil)
+        cell.enter.target = self
+        cell.enter.action = #selector(enter(_:))
         cell.reveal.target = self
         cell.reveal.action = #selector(reveal(_:))
         return cell
@@ -107,6 +125,13 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         }
     }
 
+    @objc private func enter(_ sender: NSButton) {
+        let index = row(for: sender)
+        guard !isDraggingFile, items.indices.contains(index), let level, level.child(items[index]) != nil else { return }
+        selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        onNavigate?(.child(items[index]))
+    }
+
     @objc private func reveal(_ sender: NSButton) {
         perform(.reveal, row: row(for: sender))
     }
@@ -119,9 +144,9 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     private func withAvailableItem(at row: Int, perform: @escaping (FolderPreviewTable, URL) -> Void) {
         guard items.indices.contains(row), items[row].isFileURL else { return }
         generation += 1
-        let current = generation, url = items[row]
+        let current = generation, url = items[row], level = self.level
         DispatchQueue.global(qos: .userInitiated).async {
-            let available = FileManager.default.fileExists(atPath: url.path)
+            let available = level?.available(url) ?? FileManager.default.fileExists(atPath: url.path)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == current else { return }
                 guard available else { self.onUnavailable?(); return }
@@ -154,7 +179,9 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     }
 
     override func keyDown(with event: NSEvent) {
-        if ownsKeyboard, event.window === window, pressed == nil, !isDraggingFile, onPreviewKey?(event) == true {
+        let focused = ownsKeyboard && event.window === window && pressed == nil && !isDraggingFile
+        if browsing && !focused { return }
+        if focused, onPreviewKey?(event) == true {
             generation += 1
             return
         }
@@ -216,6 +243,7 @@ private final class FolderItemCell: NSTableCellView {
     private typealias C = FolderPanelMetrics
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
+    let enter = FolderButton(symbol: "chevron.right", label: "进入子文件夹")
     let reveal = FolderButton(symbol: "magnifyingglass", label: "在访达中显示")
 
     override init(frame frameRect: NSRect) {
@@ -226,11 +254,17 @@ private final class FolderItemCell: NSTableCellView {
         addSubview(icon)
         addSubview(name)
         addSubview(reveal)
+        enter.refusesFirstResponder = true
+        addSubview(enter)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(_ url: URL) {
+    func configure(_ url: URL, canEnter: Bool) {
+        enter.isHidden = !canEnter
+        enter.toolTip = canEnter ? "进入“\(url.lastPathComponent)”（→）" : nil
+        enter.setAccessibilityLabel(enter.toolTip)
+        needsLayout = true
         // No file reads on the scrolling path. Use the type icon for visible rows only.
         let type = url.hasDirectoryPath ? UTType.folder : (UTType(filenameExtension: url.pathExtension) ?? .data)
         icon.image = NSWorkspace.shared.icon(for: type)
@@ -253,6 +287,8 @@ private final class FolderItemCell: NSTableCellView {
         let left = icon.frame.maxX + C.padding
         reveal.frame = NSRect(x: bounds.width - C.padding - C.button, y: (bounds.height - C.button) / 2,
                               width: C.button, height: C.button)
+        enter.frame = reveal.frame
+        if !enter.isHidden { reveal.frame.origin.x -= C.button }
         name.frame = NSRect(x: left, y: (bounds.height - C.title) / 2,
                             width: max(0, reveal.frame.minX - left - C.padding), height: C.title)
     }

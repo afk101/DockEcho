@@ -48,6 +48,8 @@ final class FolderPreviewView: NSVisualEffectView {
     private let caption = NSTextField(labelWithString: "")
     private let message = NSTextField(labelWithString: "")
     private let keyboard = FolderButton(symbol: "keyboard", label: "用键盘浏览")
+    private let back = FolderButton(symbol: "chevron.left", label: "返回上一级")
+    private let root = FolderButton(symbol: "chevron.left.2", label: "返回起始文件夹")
     let scroll = NSScrollView()
     let table = FolderPreviewTable()
     let fileView = FolderFileView()
@@ -65,6 +67,7 @@ final class FolderPreviewView: NSVisualEffectView {
         title.lineBreakMode = .byTruncatingMiddle
         caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         caption.textColor = .secondaryLabelColor
+        caption.lineBreakMode = .byTruncatingTail
         message.textColor = .secondaryLabelColor
         message.alignment = .center
         fileView.isHidden = true
@@ -75,7 +78,13 @@ final class FolderPreviewView: NSVisualEffectView {
         scroll.hasHorizontalScroller = false
         scroll.documentView = table
         table.onUnavailable = { [weak self] in self?.caption.stringValue = "项目已移走或不可用" }
-        [title, caption, keyboard, message, scroll, fileView].forEach { addSubview($0) }
+        for button in [back, root] {
+            button.target = self
+            button.action = #selector(goBack(_:))
+            button.refusesFirstResponder = true
+            button.isHidden = true
+        }
+        [title, caption, keyboard, back, root, scroll, message, fileView].forEach { addSubview($0) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -101,10 +110,15 @@ final class FolderPreviewView: NSVisualEffectView {
         let inset = 2 * C.padding
         keyboard.frame = NSRect(x: bounds.width - inset - C.button, y: center - C.button / 2,
                                 width: C.button, height: C.button)
-        let labelWidth = max(0, keyboard.frame.minX - inset - C.padding)
+        var textStart = inset
+        for button in [back, root] where !button.isHidden {
+            button.frame = NSRect(x: textStart - C.padding, y: keyboard.frame.minY, width: C.button, height: C.button)
+            textStart += C.button
+        }
+        let labelWidth = max(0, keyboard.frame.minX - textStart - C.padding)
         let baseline = center + (C.caption - C.title) / 2
-        title.frame = NSRect(x: inset, y: baseline, width: labelWidth, height: C.title)
-        caption.frame = NSRect(x: inset, y: baseline - C.caption, width: labelWidth, height: C.caption)
+        title.frame = NSRect(x: textStart, y: baseline, width: labelWidth, height: C.title)
+        caption.frame = NSRect(x: textStart, y: baseline - C.caption, width: labelWidth, height: C.caption)
         message.frame = NSRect(x: C.padding, y: (top + C.padding - C.title) / 2,
                                width: bounds.width - inset, height: C.title)
         scroll.frame = NSRect(x: C.padding, y: C.padding, width: bounds.width - inset, height: max(0, top - C.padding))
@@ -113,20 +127,35 @@ final class FolderPreviewView: NSVisualEffectView {
         table.tableColumns.first?.width = scroll.contentSize.width
     }
 
-    func show(folder: URL, items: [URL]?, sort: FolderSort, previewFiles: Bool = false) {
-        setPreviewing(false)
+    func show(folder: URL, items: [URL]?, sort: FolderSort, previewFiles: Bool = false,
+              level: FolderLevel? = nil, parents: [URL] = [], loading: Bool = false) {
+        let browsing = level != nil || !parents.isEmpty || loading
+        configure(back, label: parents.last.map { "返回“\($0.lastPathComponent)”（←）" })
+        configure(root, label: parents.count > 1 ? "返回起始文件夹“\(parents[0].lastPathComponent)”" : nil)
         let space = previewFiles ? "空格预览，" : ""
-        keyboard.toolTip = "用键盘浏览：方向键选择，\(space)回车打开，⌘ 回车在访达中显示，Esc 关闭"
+        let arrows = browsing ? "↑ ↓ 选择，→ 进入，← 返回，" : "方向键选择，"
+        keyboard.toolTip = "用键盘浏览：\(arrows)\(space)回车打开，⌘ 回车在访达中显示，Esc 关闭"
         table.setAccessibilityHelp(keyboard.toolTip)
         title.stringValue = folder.lastPathComponent
         title.toolTip = folder.path
+        title.setAccessibilityHelp(folder.path)
         caption.stringValue = items.map { "\($0.count) 项 · \(sort.title)" } ?? "文件夹"
-        message.stringValue = items == nil ? "无法读取此文件夹" : "没有可显示的项目"
-        table.replace(with: items ?? [])
-        scroll.isHidden = table.numberOfRows == 0
-        keyboard.isHidden = scroll.isHidden
-        message.isHidden = !scroll.isHidden
-        needsLayout = true
+        message.stringValue = loading ? "正在读取…" : (items == nil ? "无法读取此文件夹" : "没有可显示的项目")
+        table.replace(with: items ?? [], level: level, browsing: browsing)
+        scroll.isHidden = table.numberOfRows == 0 && !browsing
+        message.isHidden = table.numberOfRows > 0
+        setPreviewing(false)
+    }
+
+    private func configure(_ button: FolderButton, label: String?) {
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+        button.isHidden = label == nil
+    }
+
+    @objc private func goBack(_ sender: NSButton) {
+        guard !sender.isHidden, !table.isDraggingFile else { return }
+        table.onNavigate?(sender === back ? .parent : .root)
     }
 
     func setPreviewing(_ visible: Bool) {
@@ -134,6 +163,7 @@ final class FolderPreviewView: NSVisualEffectView {
         fileView.isHidden = !visible
         title.isHidden = visible
         caption.isHidden = visible
+        for button in [back, root] { button.isHidden = visible || button.toolTip == nil }
         keyboard.isHidden = visible || scroll.isHidden
         scroll.alphaValue = visible ? 0 : 1
         needsLayout = true
@@ -143,6 +173,9 @@ final class FolderPreviewView: NSVisualEffectView {
         setPreviewing(false)
         title.stringValue = ""
         title.toolTip = nil
+        title.setAccessibilityHelp(nil)
+        configure(back, label: nil)
+        configure(root, label: nil)
         caption.stringValue = ""
         message.stringValue = ""
         table.replace(with: [])
@@ -162,12 +195,27 @@ final class FolderPreviewView: NSVisualEffectView {
             if !event.isARepeat, table.selectedRow >= 0 { onPreview() }
             return true
         }
-        guard isPreviewing else { return false }
+        // File mode owns both arrows even if decoding failed or the PDF is at its edge.
+        if !isPreviewing { return handleFolderKey(key, repeatKey: event.isARepeat) }
         switch key {
         case kVK_Escape: fileView.onClose?()
         case kVK_LeftArrow, kVK_RightArrow: fileView.turnPage(by: key == kVK_LeftArrow ? -1 : 1)
         case kVK_ANSI_Minus, kVK_ANSI_Equal: fileView.zoom(inward: key == kVK_ANSI_Equal)
         default: return false
+        }
+        return true
+    }
+
+    private func handleFolderKey(_ key: Int, repeatKey: Bool) -> Bool {
+        guard key == kVK_LeftArrow || key == kVK_RightArrow, table.level != nil || !back.isHidden else {
+            return false
+        }
+        if repeatKey { return true }
+        if key == kVK_LeftArrow {
+            goBack(back)
+        } else if table.items.indices.contains(table.selectedRow) {
+            let url = table.items[table.selectedRow]
+            if url.hasDirectoryPath, table.level?.entry(url) != nil { table.onNavigate?(.child(url)) }
         }
         return true
     }
