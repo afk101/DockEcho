@@ -140,9 +140,23 @@ enum WindowLayout {
         case .maximize: return visible
         }
     }
+
+    /// Transfer the relative center between visible frames, then clamp to the destination.
+    static func movedFrame(_ current: NSRect, from: NSRect, to: NSRect) -> NSRect {
+        let w = min(current.width, to.width)
+        let h = min(current.height, to.height)
+        let rx = from.width > 0 ? (current.midX - from.minX) / from.width : 0.5
+        let ry = from.height > 0 ? (current.midY - from.minY) / from.height : 0.5
+        let x = min(max(to.minX + rx * to.width - w / 2, to.minX), to.maxX - w)
+        let y = min(max(to.minY + ry * to.height - h / 2, to.minY), to.maxY - h)
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
 }
 
 enum WindowActions {
+    // Only the latest selection may repeat its raise, even within the same app.
+    private static var focusGeneration: UInt = 0
+
     /// Presses the window's close button. Returns false if it has none.
     @discardableResult
     static func close(_ window: WindowInfo) -> Bool {
@@ -172,8 +186,11 @@ enum WindowActions {
     /// another display, activates its app and raises it above the app's other windows.
     /// Omit the destination to activate the window on its original display.
     static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil) {
+        dispatchPrecondition(condition: .onQueue(.main))
         guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
               let app = NSRunningApplication(processIdentifier: window.pid) else { return }
+        focusGeneration &+= 1
+        let generation = focusGeneration
         if app.isHidden { app.unhide() }
         restore(window)
         if let screen, !window.isFullScreen {
@@ -183,7 +200,8 @@ enum WindowActions {
         raise(window.element)
         // Some apps reorder their windows while they activate: raise once more when that has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard app.isActive, AX.bool(window.element, kAXMinimizedAttribute) == false else { return }
+            guard generation == focusGeneration, app.isActive,
+                  AX.bool(window.element, kAXMinimizedAttribute) == false else { return }
             raise(window.element)
         }
     }
@@ -209,20 +227,15 @@ enum WindowActions {
 
     /// Moves a window to `screen`, keeping its size (shrunk if needed) and its relative place.
     private static func move(_ el: AXUIElement, onto screen: NSScreen) {
-        guard let q = AX.frame(el), AX.isSettable(el, kAXPositionAttribute) else { return }
+        let id = ScreenGeometry.displayID(screen)
+        guard let display = ScreenGeometry.screen(withID: id), let q = AX.frame(el) else { return }
         let current = ScreenGeometry.cocoa(fromQuartz: q)
         let source = ScreenGeometry.screen(for: current)
-        if let source, ScreenGeometry.displayID(source) == ScreenGeometry.displayID(screen) { return }
+        if let source, ScreenGeometry.displayID(source) == id { return }
+        guard AX.isSettable(el, kAXPositionAttribute) else { return }
 
-        let from = source?.visibleFrame ?? screen.visibleFrame
-        let to = screen.visibleFrame
-        let w = min(current.width, to.width)
-        let h = min(current.height, to.height)
-        let rx = from.width > 0 ? (current.midX - from.minX) / from.width : 0.5
-        let ry = from.height > 0 ? (current.midY - from.minY) / from.height : 0.5
-        let x = min(max(to.minX + rx * to.width - w / 2, to.minX), to.maxX - w)
-        let y = min(max(to.minY + ry * to.height - h / 2, to.minY), to.maxY - h)
-        apply(NSRect(x: x, y: y, width: w, height: h), to: el)
+        let to = display.visibleFrame
+        apply(WindowLayout.movedFrame(current, from: source?.visibleFrame ?? to, to: to), to: el)
     }
 
     @discardableResult
