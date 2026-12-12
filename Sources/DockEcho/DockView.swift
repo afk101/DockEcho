@@ -85,6 +85,8 @@ final class IconsView: NSView {
     private var hoverAmount: CGFloat = 0        // 0...1, eased on enter/exit
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
+    private var dropIndex: Int?
+    lazy var fileTray = FileTray.shared
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
     private let driver = FrameDriver()
@@ -98,6 +100,8 @@ final class IconsView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         registerForDraggedTypes([.fileURL])
+        NotificationCenter.default.addObserver(self, selector: #selector(trayChanged(_:)),
+                                               name: FileTrayConstants.itemsChanged, object: nil)
         wantsLayer = true
         layer?.masksToBounds = false
 
@@ -139,6 +143,7 @@ final class IconsView: NSView {
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
                    style: DockStyle = DockStyle()) {
         mouseShortcuts.cancel()
+        highlightDrop(nil)
         self.centerTiles = centerTiles
         self.style = style
         tipBox.backgroundColor = NSColor(white: 0.12, alpha: style.reduceTransparency ? 1 : 0.85).cgColor
@@ -209,9 +214,23 @@ final class IconsView: NSView {
         countLayers[index] = label
     }
 
+    @objc private func trayChanged(_ note: Notification) {
+        guard let index = items.firstIndex(where: { $0.kind == .fileTray }),
+              note.object as? FileTrayStore === fileTray.tray.store,
+              let icon = tileLayers[index] else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        setImage(of: icon, for: items[index])
+        CATransaction.commit()
+    }
+
     private func setImage(of layer: CALayer, for item: DockItem) {
+        var badge = item.kind == .app ? badges[item.id] : nil
+        if item.kind == .fileTray, !fileTray.tray.store.items.isEmpty {
+            badge = String(fileTray.tray.store.items.count)
+        }
         layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,
-                                          scale: layer.contentsScale, badge: item.kind == .app ? badges[item.id] : nil)
+                                          scale: layer.contentsScale, badge: badge)
     }
 
     private func rebuildLayers() {
@@ -237,7 +256,7 @@ final class IconsView: NSView {
             case .spacer:
                 tileLayers.append(nil)
                 dotLayers.append(nil)
-            case .app, .folder, .trash:
+            case .app, .folder, .fileTray, .trash:
                 let icon = CALayer()
                 icon.contentsGravity = .resize
                 icon.minificationFilter = .trilinear
@@ -580,7 +599,7 @@ final class IconsView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        mouseShortcuts.end(event, at: item(at: event), on: window?.screen)
+        mouseShortcuts.end(event, at: item(at: event), on: window?.screen) { fileTray.show(on: $0) }
     }
 
     override func otherMouseDown(with event: NSEvent) {
@@ -593,7 +612,7 @@ final class IconsView: NSView {
 
     override func otherMouseUp(with event: NSEvent) {
         guard event.buttonNumber == MouseShortcutConstants.middleButton else { return super.otherMouseUp(with: event) }
-        mouseShortcuts.end(event, at: item(at: event), on: window?.screen)
+        mouseShortcuts.end(event, at: item(at: event), on: window?.screen) { fileTray.show(on: $0) }
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -606,13 +625,57 @@ final class IconsView: NSView {
         mouseShortcuts.actions.perform(action, for: item, on: window?.screen)
     }
 
-    func trashDropOperation(atWindowPoint point: NSPoint, sourceMask: NSDragOperation,
-                            pasteboard: NSPasteboard) -> NSDragOperation {
-        guard sourceMask.contains(.move), let i = index(at: convert(point, from: nil)),
-              items[i].kind == .trash,
-              pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-        else { return [] }
-        return .move
+    private func activate(_ item: DockItem) {
+        if item.kind == .fileTray { fileTray.show(on: window?.screen) }
+        else { DockActions.activate(item, on: window?.screen) }
+    }
+
+    // MARK: Drag and drop
+
+    var openDroppedFiles: ([URL], URL) -> Void = { urls, app in
+        NSWorkspace.shared.open(urls, withApplicationAt: app,
+                                configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
+        }
+    }
+
+    private func highlightDrop(_ index: Int?) {
+        guard index != dropIndex else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let current = dropIndex, let icon = tileLayers[current] {
+            icon.borderWidth = 0
+            icon.cornerRadius = 0
+        }
+        dropIndex = index
+        if let index, let icon = tileLayers[index] {
+            icon.borderColor = NSColor.controlAccentColor.cgColor
+            icon.borderWidth = FileTrayConstants.dropBorderWidth
+            icon.cornerRadius = icon.bounds.width * FileTrayConstants.dropRadiusFraction
+        }
+        CATransaction.commit()
+    }
+
+    private func dropOperation(_ sender: NSDraggingInfo, on item: DockItem, urls: [URL]? = nil) -> NSDragOperation {
+        let mask = sender.draggingSourceOperationMask
+        let board = sender.draggingPasteboard
+        switch item.kind {
+        case .fileTray:
+            guard fileTray.tray.defaults.fileTrayEnabled else { return [] }
+            return FileDrop.operation(for: mask, pasteboard: board)
+        case .trash:
+            guard mask.contains(.move),
+                  board.canReadObject(forClasses: [NSURL.self], options: FileTrayConstants.fileOptions)
+            else { return [] }
+            return .move
+        case .app:
+            guard UserDefaults.standard.openFilesOnDrop,
+                  Bundle(url: item.url)?.bundleIdentifier == item.id,
+                  !FileDrop.requiresRunConfirmation(appID: item.id, urls: urls ?? FileDrop.urls(from: board))
+            else { return [] }
+            return FileDrop.operation(for: mask, pasteboard: board)
+        default: return []
+        }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -620,18 +683,30 @@ final class IconsView: NSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        trashDropOperation(atWindowPoint: sender.draggingLocation, sourceMask: sender.draggingSourceOperationMask,
-                           pasteboard: sender.draggingPasteboard)
+        let i = index(at: convert(sender.draggingLocation, from: nil))
+        let operation = i.map { dropOperation(sender, on: items[$0]) } ?? []
+        highlightDrop(operation.isEmpty ? nil : i)
+        return operation
     }
 
+    override func draggingExited(_ sender: NSDraggingInfo?) { highlightDrop(nil) }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard draggingUpdated(sender) == .move,
-              let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                  options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty,
-              urls.count == sender.draggingPasteboard.pasteboardItems?.count, urls.allSatisfy(\.isFileURL)
-        else { return false }
-        NSWorkspace.shared.recycle(urls) { _, error in
-            if let error { NSApp.presentError(error) }
+        defer { highlightDrop(nil) }
+        // An app may quit during a drag and shift the Trash under the pointer.
+        guard let i = dropIndex, i == index(at: convert(sender.draggingLocation, from: nil)),
+              let urls = FileDrop.urls(from: sender.draggingPasteboard),
+              !dropOperation(sender, on: items[i], urls: urls).isEmpty else { return false }
+        switch items[i].kind {
+        case .fileTray:
+            return fileTray.tray.store.add(urls)
+        case .trash:
+            NSWorkspace.shared.recycle(urls) { _, error in
+                if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
+            }
+        case .app:
+            openDroppedFiles(urls, items[i].url)
+        default: return false
         }
         return true
     }
@@ -649,6 +724,10 @@ final class IconsView: NSView {
             m.representedObject = item
             menu.addItem(m)
             return m
+        }
+        if item.kind == .fileTray {
+            add("显示文件暂存", #selector(menuOpen(_:)))
+            return menu
         }
         if item.kind == .trash {
             menu.autoenablesItems = false
@@ -725,7 +804,7 @@ final class IconsView: NSView {
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
-        DockActions.activate(item, on: window?.screen)
+        activate(item)
     }
     @objc private func menuEmptyTrash(_ sender: NSMenuItem) {
         guard let item = sender.representedObject as? DockItem, item.kind == .trash else { return }

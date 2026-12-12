@@ -1,0 +1,32 @@
+import AppKit
+
+enum FileDrop {
+    static func localAttributes(of url: URL) -> [FileAttributeKey: Any]? {
+        guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost" else { return nil }
+        return try? FileManager.default.attributesOfItem(atPath: url.path)
+    }
+
+    // A drag is never confirmation to run a file. Refuse the whole batch if any
+    // item is not a verified directory. Do not trust a URL's trailing slash.
+    static func requiresRunConfirmation(appID: String, urls: @autoclosure () -> [URL]?) -> Bool {
+        guard FileTrayConstants.directoryOnlyAppIDs.contains(appID.lowercased()) else { return false }
+        guard let files = urls(), !files.isEmpty else { return true }
+        return files.contains { localAttributes(of: $0)?[.type] as? FileAttributeType != .typeDirectory }
+    }
+
+    // Never negotiate a move when opening files. A source may delete its originals after a move.
+    static func operation(for mask: NSDragOperation, pasteboard: NSPasteboard) -> NSDragOperation {
+        guard pasteboard.canReadObject(forClasses: [NSURL.self], options: FileTrayConstants.fileOptions)
+        else { return [] }
+        if mask.contains(.copy) { return .copy }
+        return mask.intersection(.generic)
+    }
+
+    static func urls(from pasteboard: NSPasteboard) -> [URL]? {
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self],
+                options: FileTrayConstants.fileOptions) as? [URL],
+              !urls.isEmpty, urls.count == pasteboard.pasteboardItems?.count,
+              urls.allSatisfy(\.isFileURL) else { return nil }
+        return urls
+    }
+}

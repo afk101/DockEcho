@@ -1,0 +1,68 @@
+import Foundation
+
+extension UserDefaults {
+    var fileTrayEnabled: Bool {
+        object(forKey: FileTrayConstants.enabledKey) as? Bool ?? FileTrayConstants.enabledDefault
+    }
+
+    var openFilesOnDrop: Bool {
+        object(forKey: FileTrayConstants.openWithDropKey) as? Bool ?? FileTrayConstants.openWithDropDefault
+    }
+}
+
+/// Keep only a reference. A new file at a vacated path must not silently become the drag source.
+struct FileTrayItem: Equatable {
+    let url: URL
+    private let volume: UInt64
+    private let file: UInt64
+
+    init?(_ url: URL) {
+        guard let attributes = FileDrop.localAttributes(of: url),
+              let kind = attributes[.type] as? FileAttributeType, kind == .typeRegular || kind == .typeDirectory,
+              let volume = attributes[.systemNumber] as? UInt64,
+              let file = attributes[.systemFileNumber] as? UInt64 else { return nil }
+        self.url = url.standardizedFileURL
+        self.volume = volume
+        self.file = file
+    }
+
+    var isAvailable: Bool { FileTrayItem(url) == self }
+}
+
+@MainActor
+final class FileTrayStore: NSObject {
+    private(set) var items: [FileTrayItem] = [] {
+        didSet { NotificationCenter.default.post(name: FileTrayConstants.itemsChanged, object: self) }
+    }
+
+    /// Validate the complete batch before changing any existing selection.
+    @discardableResult
+    func add(_ urls: [URL]) -> Bool {
+        let incoming = urls.compactMap(FileTrayItem.init)
+        guard !incoming.isEmpty, incoming.count == urls.count else { return false }
+        var result = items
+        var positions = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.url.path, $0) })
+        for item in incoming {
+            if let index = positions[item.url.path] {
+                result[index] = item
+            } else {
+                positions[item.url.path] = result.count
+                result.append(item)
+            }
+        }
+        if result != items { items = result }
+        return true
+    }
+
+    func dragURLs(at rows: IndexSet) -> [URL]? {
+        guard let last = rows.last, last < items.count else { return nil }
+        let selected = rows.map { items[$0] }
+        return selected.allSatisfy(\.isAvailable) ? selected.map(\.url) : nil
+    }
+
+    func remove(at rows: IndexSet) {
+        items = items.enumerated().compactMap { rows.contains($0) ? nil : $1 }
+    }
+
+    func clear() { items = [] }
+}

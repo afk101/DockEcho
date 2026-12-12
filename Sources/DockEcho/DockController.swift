@@ -438,13 +438,15 @@ final class DockController: ObservableObject {
         refreshBadges()   // badge changes do not change the Dock preferences
         refreshWindowCounts()
         let trashChanged = TrashState.refresh()   // empty <-> full Trash icon
+        let trayEnabled = UserDefaults.standard.fileTrayEnabled
+        let trayChanged = trayEnabled != items.contains { $0.kind == .fileTray }
         let raw = DockSettings.rawSnapshot()
         if !raw.isEqual(lastRaw) {
             lastRaw = raw
             reconcileWindows()
             return
         }
-        if trashChanged { refreshItems() }
+        if trashChanged || trayChanged { refreshItems() }
     }
 
     private func updateCover() {

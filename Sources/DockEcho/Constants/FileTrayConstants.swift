@@ -1,0 +1,28 @@
+import AppKit
+
+enum FileTrayConstants {
+    static let enabledKey = "fileTrayEnabled"
+    static let enabledDefault = false
+    static let itemsChanged = Notification.Name("DockEchoFileTrayItemsChanged")
+    static let openWithDropKey = "openFilesOnDrop"
+    static let openWithDropDefault = true
+    static let directoryOnlyAppIDs: Set<String> = ["com.apple.terminal", "com.googlecode.iterm2"]
+    static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+    static let dropBorderWidth: CGFloat = 2
+    static let dropRadiusFraction: CGFloat = 0.24
+    static let title = "文件暂存"
+    static let itemID = "DockEcho.fileTray"
+    static let symbol = "tray.and.arrow.down"
+    static let iconCanvas: CGFloat = 128
+    static let symbolInset: CGFloat = 0.21
+    static let initialSize = NSSize(width: 436, height: 340)
+    static let minimumSize = NSSize(width: 320, height: 220)
+    static let inset: CGFloat = 14
+    static let gap: CGFloat = 10
+    static let lineGap: CGFloat = 2
+    static let rowHeight: CGFloat = 48
+    static let iconSize: CGFloat = 28
+    static let radius: CGFloat = 10
+    static let columnID = NSUserInterfaceItemIdentifier("trayFiles")
+    static let exportOperation = NSDragOperation.copy
+}

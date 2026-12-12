@@ -1,0 +1,274 @@
+import AppKit
+
+/// Dock copies and the independent command present the same nonactivating panel.
+class FileTray: NSPanel {
+    static let shared = FileTray(store: FileTrayStore(), defaults: .standard)
+    let tray: FileTrayView
+
+    init(store: FileTrayStore, defaults: UserDefaults) {
+        tray = FileTrayView(store: store, defaults: defaults)
+        super.init(contentRect: NSRect(origin: .zero, size: FileTrayConstants.initialSize),
+                   styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        title = FileTrayConstants.title
+        contentView = tray
+        contentMinSize = FileTrayConstants.minimumSize
+        isReleasedWhenClosed = false
+        isRestorable = false
+        isFloatingPanel = true
+        hidesOnDeactivate = false
+        animationBehavior = .none
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        initialFirstResponder = tray.table
+        NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
+                                               name: UserDefaults.didChangeNotification, object: defaults)
+    }
+
+    @objc private func checkEnabled() {
+        if isVisible && !tray.defaults.fileTrayEnabled { hide() }
+    }
+
+    func show(on target: NSScreen?) {
+        guard tray.defaults.fileTrayEnabled else { hide(); return }
+        if let target = target ?? NSScreen.main, !isVisible || screen != target {
+            let area = target.visibleFrame
+            var next = frame
+            next.size.width = min(area.width, next.width)
+            next.size.height = min(area.height, next.height)
+            next.origin = NSPoint(x: area.midX - next.width / 2, y: area.midY - next.height / 2)
+            setFrame(next.integral, display: false)
+        }
+        tray.refresh()
+        makeKeyAndOrderFront(nil)
+        makeFirstResponder(tray.table)
+    }
+
+    func hide() { orderOut(nil) }
+
+    override func cancelOperation(_ sender: Any?) { hide() }
+
+    override func becomeKey() {
+        super.becomeKey()
+        tray.refresh()
+    }
+}
+
+final class FileTrayTable: NSTableView {
+    var canExport: ((IndexSet) -> Bool)?
+
+    // Reject a mixed valid/stale selection as a unit before AppKit asks for individual writers.
+    override func canDragRows(with rowIndexes: IndexSet, at mouseDownPoint: NSPoint) -> Bool {
+        canExport?(rowIndexes) == true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "a" {
+            selectAll(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    private typealias C = FileTrayConstants
+    let store: FileTrayStore
+    let defaults: UserDefaults
+    let table = FileTrayTable()
+    let removeButton = NSButton(title: "移除所选", target: nil, action: #selector(removeSelection))
+    let clearButton = NSButton(title: "清空", target: nil, action: #selector(clearAll))
+    private let count = NSTextField(labelWithString: "")
+    private let scroll = NSScrollView()
+    private let empty = NSStackView()
+
+    init(store: FileTrayStore, defaults: UserDefaults) {
+        self.store = store
+        self.defaults = defaults
+        super.init(frame: NSRect(origin: .zero, size: C.initialSize))
+        registerForDraggedTypes([.fileURL])
+        configureList()
+        configureLayout()
+        NotificationCenter.default.addObserver(self, selector: #selector(contentsChanged),
+                                               name: C.itemsChanged, object: store)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func configureList() {
+        table.headerView = nil
+        table.style = .inset
+        table.backgroundColor = .controlBackgroundColor
+        table.rowHeight = C.rowHeight
+        table.allowsMultipleSelection = true
+        table.setAccessibilityLabel(C.title)
+        table.addTableColumn(NSTableColumn(identifier: C.columnID))
+        table.dataSource = self
+        table.delegate = self
+        table.setDraggingSourceOperationMask(C.exportOperation, forLocal: true)
+        table.setDraggingSourceOperationMask(C.exportOperation, forLocal: false)
+        table.canExport = { [weak self] rows in
+            guard let self, self.defaults.fileTrayEnabled else { return false }
+            guard self.store.dragURLs(at: rows) != nil else { self.refresh(); return false }
+            return true
+        }
+        scroll.hasVerticalScroller = true
+        scroll.backgroundColor = .controlBackgroundColor
+        scroll.autohidesScrollers = true
+        scroll.documentView = table
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = C.radius
+        scroll.layer?.cornerCurve = .continuous
+        scroll.layer?.masksToBounds = true
+    }
+
+    private func configureLayout() {
+        count.font = SettingsWindowFont.label
+        count.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        removeButton.target = self
+        removeButton.keyEquivalent = "\u{7f}"
+        removeButton.keyEquivalentModifierMask = []
+        removeButton.toolTip = "从暂存区移除所选项目（Delete）"
+        clearButton.target = self
+        clearButton.toolTip = "清空暂存区，保留所有原件"
+        let header = NSStackView(views: [count, removeButton, clearButton])
+        header.spacing = C.gap
+        header.distribution = .fill
+        let note = NSTextField(labelWithString: "拖出只会复制。移除或清空不会删除原件。")
+        note.font = .preferredFont(forTextStyle: .callout)
+        note.textColor = .secondaryLabelColor
+        empty.orientation = .vertical
+        empty.spacing = C.gap
+        let symbol = NSImageView()
+        symbol.image = NSImage(systemSymbolName: C.symbol, accessibilityDescription: nil)
+        symbol.symbolConfiguration = .init(pointSize: C.iconSize, weight: .regular)
+        symbol.contentTintColor = .secondaryLabelColor
+        empty.addArrangedSubview(symbol)
+        empty.addArrangedSubview(NSTextField(labelWithString: "拖入文件或文件夹"))
+        for view in [header, scroll, empty, note] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: topAnchor, constant: C.inset),
+            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: C.inset),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -C.inset),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: C.gap),
+            scroll.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            note.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: C.gap),
+            note.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            note.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor),
+            note.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -C.inset)
+        ])
+    }
+
+    @objc private func contentsChanged() {
+        table.deselectAll(nil)
+        refresh()
+    }
+
+    func refresh() {
+        table.reloadData()
+        empty.isHidden = !store.items.isEmpty
+        updateSelection()
+    }
+
+    private func updateSelection() {
+        let selected = table.numberOfSelectedRows
+        count.stringValue = "\(store.items.count) 项" + (selected > 0 ? " · 已选 \(selected) 项" : "")
+        removeButton.isEnabled = selected > 0
+        clearButton.isEnabled = !store.items.isEmpty
+    }
+
+    @objc private func removeSelection() {
+        if defaults.fileTrayEnabled { store.remove(at: table.selectedRowIndexes) }
+    }
+
+    @objc private func clearAll() {
+        if defaults.fileTrayEnabled { store.clear() }
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { store.items.count }
+    func tableViewSelectionDidChange(_ notification: Notification) { updateSelection() }
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard defaults.fileTrayEnabled, store.items.indices.contains(row),
+              let url = store.dragURLs(at: [row])?.first else { return nil }
+        return url as NSURL
+    }
+
+    private func folderLabel(for url: URL) -> String {
+        let parent = url.deletingLastPathComponent()
+        let path = (parent.path as NSString).abbreviatingWithTildeInPath
+        let components = (path as NSString).pathComponents
+        guard components.count > 3 else { return path }
+        let suffix = "/" + components.suffix(2).joined(separator: "/")
+        let tail = suffix + "/" + url.lastPathComponent
+        let ambiguous = store.items.contains { $0.url != url && $0.url.path.hasSuffix(tail) }
+        return ambiguous ? path : "…" + suffix
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let item = store.items[row]
+        let cell = NSTableCellView()
+        let icon = NSImageView()
+        let name = NSTextField(labelWithString: item.url.lastPathComponent)
+        let detail = NSTextField(labelWithString: folderLabel(for: item.url))
+        if item.isAvailable {
+            icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
+        } else {
+            icon.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+            icon.contentTintColor = .systemOrange
+            name.stringValue = "已失效 · " + name.stringValue
+        }
+        cell.toolTip = item.url.path
+        name.setAccessibilityHelp(item.url.path)
+        cell.imageView = icon
+        cell.textField = name
+        name.lineBreakMode = .byTruncatingMiddle
+        detail.lineBreakMode = .byTruncatingHead
+        detail.font = .preferredFont(forTextStyle: .caption1)
+        detail.textColor = .secondaryLabelColor
+        let labels = NSStackView(views: [name, detail])
+        labels.orientation = .vertical
+        labels.alignment = .leading
+        labels.spacing = C.lineGap
+        let line = NSStackView(views: [icon, labels])
+        line.spacing = C.gap
+        line.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(line)
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: C.iconSize),
+            icon.heightAnchor.constraint(equalToConstant: C.iconSize),
+            line.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+            line.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
+    }
+
+    // Register the containing view so a drop also works on the empty state and margins.
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let operation = defaults.fileTrayEnabled && !(sender.draggingSource is FileTrayTable)
+            ? FileDrop.operation(for: sender.draggingSourceOperationMask, pasteboard: sender.draggingPasteboard)
+            : []
+        scroll.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        scroll.layer?.borderWidth = operation.isEmpty ? 0 : C.dropBorderWidth
+        return operation
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { scroll.layer?.borderWidth = 0 }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { draggingExited(sender) }
+        guard !draggingUpdated(sender).isEmpty,
+              let urls = FileDrop.urls(from: sender.draggingPasteboard) else { return false }
+        return store.add(urls)
+    }
+}

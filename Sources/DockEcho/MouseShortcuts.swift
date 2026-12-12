@@ -33,7 +33,7 @@ struct MouseScrollFilter {
     var actions = MouseActions.shared
 
     private var scroll = MouseScrollFilter()
-    private var pressed: (url: URL, gesture: MouseGesture)?
+    private var pressed: (id: String, url: URL, gesture: MouseGesture)?
     private var pending: (url: URL, work: DispatchWorkItem)?
     private static weak var waiting: MouseShortcuts?
 
@@ -55,14 +55,14 @@ struct MouseScrollFilter {
         guard let item else { return }
         if event.type == .otherMouseDown {
             guard item.kind == .app else { return }
-            pressed = (item.url, .middleClick)
+            pressed = (item.id, item.url, .middleClick)
         } else if item.kind == .app, let modifier = modifierGesture(event.modifierFlags) {
-            pressed = (item.url, modifier)
+            pressed = (item.id, item.url, modifier)
         } else if item.kind == .app, event.clickCount > 1,
                   MouseGesture.doubleClick.action(in: defaults) != .off {
-            if second { pressed = (item.url, .doubleClick) }
+            if second { pressed = (item.id, item.url, .doubleClick) }
         } else {
-            pressed = (item.url, .click)
+            pressed = (item.id, item.url, .click)
         }
     }
 
@@ -72,10 +72,11 @@ struct MouseScrollFilter {
         return nil
     }
 
-    func end(_ event: NSEvent, at item: DockItem?, on screen: NSScreen?) {
+    func end(_ event: NSEvent, at item: DockItem?, on screen: NSScreen?, showTray: (NSScreen?) -> Void) {
         guard let press = pressed, (event.type == .otherMouseUp) == (press.gesture == .middleClick) else { return }
         pressed = nil
-        guard let item, press.url == item.url else { return }
+        guard let item, press.id == item.id, press.url == item.url else { return }
+        if item.kind == .fileTray { return showTray(screen) }
         guard item.kind == .app else { return actions.activate(item, screen) }
         guard press.gesture == .click else {
             return actions.perform(press.gesture.action(in: defaults), for: item, on: screen)

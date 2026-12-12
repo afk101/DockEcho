@@ -115,6 +115,7 @@ enum SettingsWindowFont {
     static let title = NSFont.systemFont(
         ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold)
     static let value = NSFont.preferredFont(forTextStyle: .title3)
+    static let label = NSFont.systemFont(ofSize: value.pointSize, weight: .medium)
     static let supporting = NSFont.preferredFont(forTextStyle: .body)
 }
 
@@ -140,6 +141,7 @@ enum SettingsWindowLayout {
     static let rowInset: CGFloat = 16
     static let controlGap: CGFloat = 20
     static let labelGap: CGFloat = 4
+    static let minimumGroupWidth: CGFloat = 348
     static let minimumPickerWidth: CGFloat = 108
 }
 
