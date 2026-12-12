@@ -42,6 +42,10 @@ final class PreviewController {
     private var pendingShow: DispatchWorkItem?
     private var pendingCapture: Task<Void, Never>?
     private var pendingCloseCheck: DispatchWorkItem?
+    private weak var zoomTarget: PreviewTileView?
+    private var zoomDeadline: TimeInterval?
+    private var zoomCapture: Task<Void, Never>?
+    private var zoomPanel: PreviewZoomPanel?
     private var tracker: Timer?
     private var outsideSince: Date?
     private var generation = 0
@@ -66,6 +70,7 @@ final class PreviewController {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         tracker?.invalidate()
         pendingCapture?.cancel()
+        zoomCapture?.cancel()
     }
 
     func requestPermissionsIfNeeded() {
@@ -103,6 +108,7 @@ final class PreviewController {
     }
 
     private func cancelPendingWork() {
+        cancelZoom()
         pendingCapture?.cancel()
         pendingCapture = nil
         pendingCloseCheck?.cancel()
@@ -175,9 +181,15 @@ final class PreviewController {
     private func track() {
         guard panel.isVisible, let t = target else { hideNow(); return }
         // The menu can extend beyond the panel's original tracking region.
-        if panel.content.isTrackingMenu { outsideSince = nil; switchCandidate = nil; return }
+        if panel.content.isTrackingMenu {
+            cancelZoom()
+            outsideSince = nil
+            switchCandidate = nil
+            return
+        }
         let point = mouseLocation()
         if acceptSwitch(at: point, from: t) { return }
+        trackZoom(at: point)
         let zone = panel.frame.union(t.anchor).insetBy(dx: -6, dy: -6)
         if zone.contains(point) {
             outsideSince = nil
@@ -230,6 +242,46 @@ final class PreviewController {
         return enter <= leave
     }
 
+    // MARK: Hover enlargement
+
+    private func zoomTile(at point: NSPoint) -> PreviewTileView? {
+        guard preferences.magnify, panel.isVisible, !panel.content.isTrackingMenu,
+              let tile = panel.content.hitTest(panel.convertPoint(fromScreen: point)) as? PreviewTileView,
+              !tile.info.isMinimized, tile.info.windowID != 0 else { return nil }
+        return tile
+    }
+
+    /// Use the existing tracking timer for dwell, so invalidating it also cancels a pending zoom.
+    private func trackZoom(at point: NSPoint) {
+        guard let tile = zoomTile(at: point) else { cancelZoom(); return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if tile !== zoomTarget {
+            cancelZoom()
+            zoomTarget = tile
+            zoomDeadline = now + PreviewZoomConstants.delay
+            return
+        }
+        guard let deadline = zoomDeadline, now >= deadline else { return }
+        zoomDeadline = nil
+        zoomCapture = Thumbnailer.capture([tile.info.windowID], maxPoints: PreviewZoomConstants.maxSide) {
+            [weak self, weak tile] _, image in
+            guard let self, let tile, self.zoomTarget === tile, self.zoomTile(at: self.mouseLocation()) === tile,
+                  let region = self.placement?.region else { return }
+            let zoom = PreviewZoomPanel()
+            self.zoomPanel = zoom
+            zoom.present(image, beside: tile, in: region, list: self.panel.content.isList)
+        }
+    }
+
+    private func cancelZoom() {
+        zoomTarget = nil
+        zoomDeadline = nil
+        zoomCapture?.cancel()
+        zoomCapture = nil
+        zoomPanel?.clear()
+        zoomPanel = nil
+    }
+
     // MARK: Actions
 
     /// The ordinary click uses the Dock display by default; Option inverts that choice.
@@ -262,6 +314,7 @@ final class PreviewController {
     private func close(_ info: WindowInfo) {
         guard let screen = target?.screen else { return }
         guard WindowActions.close(info) else { NSSound.beep(); return }
+        cancelZoom()
         let size = panel.content.remove(info)
         if panel.content.isEmpty {
             hideNow()

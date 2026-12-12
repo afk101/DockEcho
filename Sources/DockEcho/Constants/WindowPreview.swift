@@ -69,3 +69,10 @@ extension PreviewPanelConstants {
     static let captionOpacity: CGFloat = 0.78
     static let captionHeight: CGFloat = 16
 }
+
+enum PreviewZoomConstants {
+    static let delay: TimeInterval = 0.35
+    static let maxSide: CGFloat = 440
+    static let minimumSide: CGFloat = 144
+    static let margin: CGFloat = 6
+}

@@ -32,6 +32,27 @@ final class WindowPreviewLayoutTests: XCTestCase {
         }
     }
 
+    @MainActor func testZoomFitsOffsetScreenWithoutCoveringClickedTileOrTakingFocus() throws {
+        _ = NSApplication.shared
+        let zoom = PreviewZoomPanel()
+        XCTAssertTrue(zoom.ignoresMouseEvents)
+        XCTAssertFalse(zoom.canBecomeKey || zoom.canBecomeMain)
+        for region in [NSRect(x: -1152, y: -200, width: 1120, height: 720),
+                       NSRect(x: 120, y: 60, width: 320, height: 500)] {
+            let panel = NSRect(x: region.minX, y: region.minY, width: 300, height: region.height)
+            let tile = NSRect(x: region.minX, y: region.minY + 10, width: 260, height: 50)
+            for image in [NSSize(width: 800, height: 600), NSSize(width: 320, height: 820)] {
+                let frame = try XCTUnwrap(PreviewZoomPanel.frame(image: image, anchor: tile, panel: panel,
+                                                                  region: region, minimum: 144))
+                XCTAssertTrue(region.contains(frame))
+                XCTAssertFalse(tile.intersects(frame))
+                if region.width > 1000 { XCTAssertFalse(panel.intersects(frame)) }
+            }
+        }
+        let small = NSRect(x: 0, y: 0, width: 180, height: 130)
+        XCTAssertNil(PreviewZoomPanel.frame(image: small.size, anchor: small, panel: small, region: small, minimum: 160))
+    }
+
     func testAutoFollowsAvailableHeightAndManualSize() {
         func plan(_ height: CGFloat, _ size: PreviewSize, _ mode: PreviewMode = .automatic) -> WindowPreviewLayout {
             WindowPreviewLayout(counts: [2, 1], available: NSSize(width: 800, height: height), mode: mode, size: size)
