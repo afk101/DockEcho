@@ -36,11 +36,12 @@ struct WindowPairAccess {
             ((row[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0) > 0
     }
 
-    func read(_ window: PairWindow) -> CGRect? {
+    /// Pairing always resizes. Recovery may also move an unchanged, fixed-size window.
+    func read(_ window: PairWindow, requiresResize: Bool = true) -> CGRect? {
         let target = window.target
         guard target.pid > 0, target.pid != getpid(), target.pid == window.owner.pid,
               target.windowID != 0, current(window.owner), window.owner.process?.isHidden != true,
-              standard(target.element), windows.canResize(target.element), onDesktop(target)
+              standard(target.element), !requiresResize || windows.canResize(target.element), onDesktop(target)
         else { return nil }
         // Last: verify AX PID, exact membership, ID, role, minimized/full-screen
         // state, movability and frame after the other capability queries.
