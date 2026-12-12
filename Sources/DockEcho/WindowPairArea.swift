@@ -1,0 +1,55 @@
+import AppKit
+
+enum PairSide: String, CaseIterable {
+    case left, right
+}
+
+/// Work in Quartz points throughout. Subtract the shelf from the display, not a
+/// second time from the visible frame if macOS has already reserved that edge.
+struct WindowPairArea: Equatable {
+    let display: MoveDisplay
+    let usable: CGRect
+
+    init?(display: MoveDisplay, reservations: [DockReservation], primaryHeight: CGFloat) {
+        let screen = display.frame
+        var area = display.visible
+        guard display.id != 0, !display.key.isEmpty, !screen.isInfinite,
+              screen.contains(area), !area.isEmpty else { return nil }
+        let cocoa = ScreenGeometry.cocoa(fromQuartz: screen, primaryHeight: primaryHeight)
+        let copies = reservations.filter { $0.screenFrame == cocoa }
+        guard copies.count <= 1 else { return nil }
+        if let copy = copies.first {
+            guard copy.inset.isFinite, copy.inset >= 0,
+                  copy.visibleFrame == ScreenGeometry.cocoa(fromQuartz: area, primaryHeight: primaryHeight)
+            else { return nil }
+            let edge: CGRectEdge
+            switch copy.orientation {
+            case .bottom: edge = .maxYEdge
+            case .left: edge = .minXEdge
+            case .right: edge = .maxXEdge
+            }
+            area = area.intersection(screen.divided(atDistance: ceil(copy.inset), from: edge).remainder)
+        }
+        guard !WindowLayout.left.frame(in: area).isEmpty, !WindowLayout.right.frame(in: area).isEmpty
+        else { return nil }
+        self.display = display
+        usable = area
+    }
+
+    func half(_ side: PairSide) -> CGRect {
+        (side == .left ? WindowLayout.left : .right).frame(in: usable)
+    }
+
+    /// AX cannot set a frame atomically. Each step changes exactly one attribute.
+    /// When neither operation fits first, move to a corner that fits both sizes.
+    func steps(from old: CGRect, to new: CGRect) -> [CGRect] {
+        if old == new { return [] }
+        if old.origin == new.origin || old.size == new.size { return [new] }
+        let moved = CGRect(origin: new.origin, size: old.size)
+        if display.frame.contains(moved) { return [moved, new] }
+        let sized = CGRect(origin: old.origin, size: new.size)
+        if display.frame.contains(sized) { return [sized, new] }
+        let corner = CGPoint(x: min(old.minX, new.minX), y: min(old.minY, new.minY))
+        return [CGRect(origin: corner, size: old.size), CGRect(origin: corner, size: new.size), new]
+    }
+}

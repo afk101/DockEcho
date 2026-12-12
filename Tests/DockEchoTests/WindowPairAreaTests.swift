@@ -1,0 +1,66 @@
+import AppKit
+import XCTest
+@testable import DockEcho
+
+final class WindowPairAreaTests: XCTestCase {
+    private let display = MoveDisplay(id: 2, key: "left",
+        frame: CGRect(x: -1501, y: -300, width: 1501, height: 1000),
+        visible: CGRect(x: -1501, y: -275, width: 1501, height: 930))
+
+    private func copy(_ side: DockOrientation, inset: CGFloat = 77.4) -> DockReservation {
+        DockReservation(screenFrame: ScreenGeometry.cocoa(fromQuartz: display.frame, primaryHeight: 1080),
+                        visibleFrame: ScreenGeometry.cocoa(fromQuartz: display.visible, primaryHeight: 1080),
+                        orientation: side, inset: inset)
+    }
+
+    private func area(_ copies: [DockReservation]) -> WindowPairArea? {
+        WindowPairArea(display: display, reservations: copies, primaryHeight: 1080)
+    }
+
+    func testNegativeAndOddScreenRespectsShelfOnEachEdgeWithoutDoubleSubtraction() throws {
+        let plain = try XCTUnwrap(area([]))
+        XCTAssertEqual(plain.half(.left), CGRect(x: -1501, y: -275, width: 750, height: 930))
+        XCTAssertEqual(plain.half(.right), CGRect(x: -751, y: -275, width: 751, height: 930))
+        XCTAssertEqual(area([copy(.bottom, inset: 30)]), plain)
+        XCTAssertEqual(area([copy(.left)])?.usable, CGRect(x: -1423, y: -275, width: 1423, height: 930))
+        XCTAssertEqual(area([copy(.right)])?.usable, CGRect(x: -1501, y: -275, width: 1423, height: 930))
+        XCTAssertEqual(area([copy(.bottom)])?.usable, CGRect(x: -1501, y: -275, width: 1501, height: 897))
+        let other = DockReservation(screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 1080),
+            visibleFrame: .zero, orientation: .left, inset: 200)
+        XCTAssertEqual(area([other]), plain)
+        for edge in [DockOrientation.left, .right, .bottom] {
+            let area = try XCTUnwrap(area([other, copy(edge)]))
+            XCTAssertEqual(area.half(.left).union(area.half(.right)), area.usable)
+            XCTAssertEqual(area.half(.left).maxX, area.half(.right).minX)
+            XCTAssertFalse(area.half(.left).intersects(area.half(.right)))
+        }
+    }
+
+    func testAmbiguousInvalidOrEmptyReservationIsRejected() {
+        for inset in [CGFloat.nan, -CGFloat.infinity, -1, 1500, 1800] {
+            XCTAssertNil(area([copy(.left, inset: inset)]))
+        }
+        XCTAssertNil(area([copy(.right), copy(.left)]))
+        XCTAssertNil(area([copy(.bottom, inset: 975)]))
+    }
+
+    func testIntermediateFramesStayOnScreenForBothPlacementAndRecovery() throws {
+        let layout = try XCTUnwrap(area([copy(.right)]))
+        let samples = [CGRect(x: -1480, y: 90, width: 1200, height: 460),
+                       CGRect(x: -380, y: 150, width: 340, height: 380),
+                       display.frame, layout.half(.left), layout.half(.right)]
+        for old in samples {
+            for new in samples {
+                var current = old
+                let steps = layout.steps(from: old, to: new)
+                XCTAssertLessThanOrEqual(steps.count, 3)
+                for step in steps {
+                    XCTAssertTrue(display.frame.contains(step))
+                    XCTAssertNotEqual(current.origin == step.origin, current.size == step.size)
+                    current = step
+                }
+                XCTAssertEqual(current, new)
+            }
+        }
+    }
+}
