@@ -19,6 +19,30 @@ private func receiveCopies(_ board: NSPasteboard, in directory: URL) throws -> [
 }
 
 final class FileTrayPanelTests: XCTestCase {
+    @MainActor func testOnlyTraySlotChangesWhenSettingsAreToggled() throws {
+        _ = NSApplication.shared
+        let suite = "DockEcho.TraySlot." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let url = FileManager.default.temporaryDirectory
+        let dock = DockWindow(defaults: defaults)
+        defer { dock.close() }
+        let view = try XCTUnwrap((dock.contentView as? DockRootView)?.icons)
+        XCTAssertTrue(view.defaults === defaults)
+        XCTAssertTrue(view.mouseShortcuts.defaults === defaults)
+        XCTAssertTrue(view.appShortcuts.defaults === defaults)
+        var items = [DockItem(id: "dir", url: url, name: "目录", isRunning: false, kind: .folder),
+                     DockItem(id: "trash", url: url, name: "Trash", isRunning: false, kind: .trash)]
+        XCTAssertFalse(DockModel.syncFileTray(in: &items, defaults: defaults))
+        defaults.set(true, forKey: FileTrayConstants.enabledKey)
+        XCTAssertTrue(DockModel.syncFileTray(in: &items, defaults: defaults))
+        XCTAssertFalse(DockModel.syncFileTray(in: &items, defaults: defaults))
+        XCTAssertEqual(items.map(\.kind), [.folder, .fileTray, .trash])
+        defaults.set(false, forKey: FileTrayConstants.enabledKey)
+        XCTAssertTrue(DockModel.syncFileTray(in: &items, defaults: defaults))
+        XCTAssertEqual(items.map(\.id), ["dir", "trash"])
+    }
+
     @MainActor func testDropOnOneCopyAndCollectFromAnother() throws {
         _ = NSApplication.shared
         let suite = "DockEcho.TrayCopies." + UUID().uuidString

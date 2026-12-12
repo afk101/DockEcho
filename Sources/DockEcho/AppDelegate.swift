@@ -170,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         previewsItem.state = settings.previews.enabled ? .on : .off
         displayItem.state = GeneralPreference.openOnClickedDisplay.value(in: defaults) ? .on : .off
         fitItem.state = GeneralPreference.keepWindowsClearOfDock.value(in: defaults) ? .on : .off
+        controller.refreshFileTray()
         trayItem.isHidden = !defaults.fileTrayEnabled
         toolsItem.isHidden = !tools.isEnabled
     }

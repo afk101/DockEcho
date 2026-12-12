@@ -8,6 +8,7 @@ final class TrashMenuTests: XCTestCase {
     func testTrashHasOnlyOpenAndEmptyActions() throws {
         _ = NSApplication.shared
         let view = IconsView(frame: NSRect(x: 0, y: 0, width: 180, height: 90))
+        view.trashIsFull = { false }
         let item = DockItem(id: "trash", url: URL(fileURLWithPath: "/"), name: "Trash", isRunning: false, kind: .trash)
         view.configure(items: [item], settings: DockSettings())
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 90, y: 35),
@@ -17,6 +18,7 @@ final class TrashMenuTests: XCTestCase {
         XCTAssertEqual(menu.items.first?.title, TrashMenuConstants.open)
         XCTAssertTrue(menu.items[1].isSeparatorItem)
         XCTAssertEqual(menu.items.last?.title, TrashMenuConstants.empty)
+        XCTAssertEqual(menu.items.last?.isEnabled, false)
         XCTAssertEqual(menu.items.compactMap(\.action).map(NSStringFromSelector), ["menuOpen:", "menuEmptyTrash:"])
     }
 

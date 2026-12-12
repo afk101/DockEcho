@@ -13,7 +13,7 @@ final class AppShortcutMenuTests: XCTestCase {
     override func setUpWithError() throws {
         _ = NSApplication.shared
         view = IconsView(frame: NSRect(x: 0, y: 0, width: 180, height: 90))
-        view.appShortcuts.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        view.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         view.appShortcuts.profiles = BrowserProfiles(support: root, managedDirectory: { _ in false })
         view.appShortcuts.open = { [weak self] in self?.received.append(($0, $1)) }
         view.appShortcuts.unavailable = { [weak self] in self?.failures += 1 }
@@ -206,6 +206,20 @@ final class AppShortcutMenuTests: XCTestCase {
         try fm.removeItem(at: state)
         try click("工作（Profile 2）", in: sub)
         XCTAssertEqual(failures, 4)
+        XCTAssertTrue(received.isEmpty)
+    }
+
+    func testMenuInvalidatesTheSamePrivacyObjectAndRespectsPageEdits() throws {
+        let id = "com.tencent.xinWeChat"
+        let privacy = PreviewPrivacy(defaults: view.defaults)
+        var invalidations = 0
+        let subscription = privacy.invalidated.sink { invalidations += 1 }
+        defer { subscription.cancel() }
+        try click("停用窗口预览", in: menu(id, enabled: true))
+        XCTAssertEqual(privacy.rules.excludedApps, [id])
+        privacy.excludeApp(id, false)
+        XCTAssertNotNil(try menu(id).item(withTitle: "停用窗口预览"))
+        XCTAssertEqual(invalidations, 2)
         XCTAssertTrue(received.isEmpty)
     }
 

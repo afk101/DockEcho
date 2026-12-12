@@ -62,6 +62,13 @@ final class IconsView: NSView {
     private(set) var items: [DockItem] = []
     let appShortcuts = AppShortcutMenu()
     let mouseShortcuts = MouseShortcuts()
+    var defaults = UserDefaults.standard {
+        didSet {
+            mouseShortcuts.defaults = defaults
+            appShortcuts.defaults = defaults
+        }
+    }
+    var trashIsFull = FinderTrash.isFull
 
     private var badges: [String: String] = [:]
     private var windowCounts: [String: Int] = [:]
@@ -670,7 +677,7 @@ final class IconsView: NSView {
             else { return [] }
             return .move
         case .app:
-            guard UserDefaults.standard.openFilesOnDrop,
+            guard defaults.openFilesOnDrop,
                   Bundle(url: item.url)?.bundleIdentifier == item.id,
                   !FileDrop.requiresRunConfirmation(appID: item.id, urls: urls ?? FileDrop.urls(from: board))
             else { return [] }
@@ -735,9 +742,7 @@ final class IconsView: NSView {
             add(TrashMenuConstants.open, #selector(menuOpen(_:)))
             menu.addItem(.separator())
             let empty = add(TrashMenuConstants.empty, #selector(menuEmptyTrash(_:)))
-            if let command = FinderTrash.emptyCommand() {
-                empty.isEnabled = AX.bool(command, kAXEnabledAttribute) == true
-            }
+            if let full = trashIsFull() { empty.isEnabled = full }
             return menu
         }
 
@@ -745,7 +750,7 @@ final class IconsView: NSView {
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
-        addRecentProjects(to: menu, for: item)
+        addRecentProjects(to: menu, for: item, defaults: defaults)
         appShortcuts.add(to: menu, for: item)
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {

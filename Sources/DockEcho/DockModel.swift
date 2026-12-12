@@ -65,7 +65,23 @@ enum DockModel {
                         name: FileTrayConstants.title, isRunning: false, kind: .fileTray)
     }
 
-    static func items(settings: DockSettings, applications: [NSRunningApplication] = regularApplications()) -> [DockItem] {
+    /// The tray is not part of the system Dock; changing its visibility needs
+    /// neither an application rescan nor another read of the user's pinned files.
+    @discardableResult
+    static func syncFileTray(in items: inout [DockItem], defaults: UserDefaults) -> Bool {
+        if let index = items.firstIndex(where: { $0.kind == .fileTray }) {
+            guard !defaults.fileTrayEnabled else { return false }
+            items.remove(at: index)
+        } else {
+            guard let index = items.firstIndex(where: { $0.kind == .trash }),
+                  let tray = fileTrayItem(defaults: defaults) else { return false }
+            items.insert(tray, at: index)
+        }
+        return true
+    }
+
+    static func items(settings: DockSettings, applications: [NSRunningApplication] = regularApplications(),
+                      defaults: UserDefaults = .standard) -> [DockItem] {
         let running = applications
             .sorted { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
         let runningIDs = Set(running.compactMap { $0.bundleIdentifier })
@@ -128,9 +144,9 @@ enum DockModel {
                                    name: t.label ?? FileManager.default.displayName(atPath: t.url.path),
                                    isRunning: false, kind: .folder))
         }
-        if let tray = fileTrayItem() { result.append(tray) }
         result.append(DockItem(id: "trash", url: URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"),
                                name: "Trash", isRunning: false, kind: .trash))
+        syncFileTray(in: &result, defaults: defaults)
         return result
     }
 }

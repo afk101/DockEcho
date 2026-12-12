@@ -20,7 +20,7 @@ final class DockWindow: NSPanel {
 
     private let mouseLocation: () -> NSPoint
 
-    init(mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+    init(defaults: UserDefaults = .standard, mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
         self.mouseLocation = mouseLocation
         super.init(contentRect: .zero,
                    styleMask: [.borderless, .nonactivatingPanel],
@@ -34,6 +34,7 @@ final class DockWindow: NSPanel {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         contentView = root
+        root.icons.defaults = defaults
         root.icons.onHoverItem = { [weak self] item, icon, hit in self?.reportHover(item, icon, hit) }
         root.icons.onPress = { [weak self] in self?.onIconClick?() }
     }
@@ -438,15 +439,18 @@ final class DockController: ObservableObject {
         refreshBadges()   // badge changes do not change the Dock preferences
         refreshWindowCounts()
         let trashChanged = TrashState.refresh()   // empty <-> full Trash icon
-        let trayEnabled = UserDefaults.standard.fileTrayEnabled
-        let trayChanged = trayEnabled != items.contains { $0.kind == .fileTray }
         let raw = DockSettings.rawSnapshot()
         if !raw.isEqual(lastRaw) {
             lastRaw = raw
             reconcileWindows()
             return
         }
-        if trashChanged || trayChanged { refreshItems() }
+        if trashChanged { refreshItems() }
+        else { refreshFileTray() }
+    }
+
+    func refreshFileTray() {
+        if DockModel.syncFileTray(in: &items, defaults: defaults) { layoutWindows() }
     }
 
     private func updateCover() {
@@ -469,7 +473,7 @@ final class DockController: ObservableObject {
     }
 
     private func updateItems() {
-        items = DockModel.items(settings: settings, applications: regularApplications)
+        items = DockModel.items(settings: settings, applications: regularApplications, defaults: defaults)
     }
 
     /// Recreates every copy from scratch (menu: Refresh Dock).
@@ -504,7 +508,7 @@ final class DockController: ObservableObject {
             guard wanted.contains(id) else { continue }
             let isNew = windows[id] == nil
             if isNew {
-                let window = DockWindow()
+                let window = DockWindow(defaults: defaults)
                 window.updateBadges(badgeLabels)
                 window.updateWindowCounts(windowCounts)
                 window.onHover = { [weak self] target in self?.onHover?(target) }
