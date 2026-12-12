@@ -17,7 +17,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
             return window
         }
         func descendants(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(descendants) }
-        let controller = FolderPreviewController(defaults: defaults)
+        let controller = FolderPreviewController(defaults: defaults, privacy: PreviewPrivacy(defaults: defaults))
         let window = page(controller.preferences)
         let controls = descendants(try XCTUnwrap(window.contentView))
         let switches = controls.compactMap { $0 as? NSSwitch }

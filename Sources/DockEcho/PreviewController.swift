@@ -81,6 +81,22 @@ final class PreviewController {
         if !Permissions.screenRecording { Permissions.requestScreenRecording() }
     }
 
+    /// Only one presenter can own the pointer. Do not replace a tracking
+    /// window menu; the copy may not send a second event for the same slot.
+    @MainActor func routeHover(_ hover: DockHover, folders: FolderPreviewController) {
+        panel.content.afterMenu = nil
+        if case .folder(_, let target) = hover, panel.content.isTrackingMenu {
+            folders.hideNow()
+            panel.content.afterMenu = { [weak self, weak folders] in
+                guard let self, let folders, (target.hitArea ?? target.anchor).contains(self.mouseLocation()) else { return }
+                self.routeHover(hover, folders: folders)
+            }
+            return
+        }
+        self.hover(hover)
+        folders.hover(hover)
+    }
+
     func hover(_ hover: DockHover) {
         work.cancelShow()
         guard isEnabled, !panel.content.isTrackingMenu else { return }

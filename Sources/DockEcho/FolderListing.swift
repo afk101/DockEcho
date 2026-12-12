@@ -22,15 +22,18 @@ enum FolderListing {
         case .modified: keys = [.contentModificationDateKey, .creationDateKey]
         case .name: keys = []
         }
+        try Task.checkCancellation()
         let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys),
                                                               options: showHidden ? [] : .skipsHiddenFiles)
         // Gather metadata once. Do not perform file access from the sort comparator.
-        let entries = urls.map { url -> (url: URL, name: String, date: Date) in
+        let entries = try urls.map { url -> (url: URL, name: String, date: Date) in
+            try Task.checkCancellation()
             let values = keys.isEmpty ? nil : try? url.resourceValues(forKeys: keys)
             let timestamp = date(for: sort, added: values?.addedToDirectoryDate, created: values?.creationDate,
                                  modified: values?.contentModificationDate)
             return (url, url.lastPathComponent, timestamp)
         }
+        try Task.checkCancellation()
         return entries.sorted {
             if $0.date != $1.date { return $0.date > $1.date }
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -67,13 +70,14 @@ final class FolderListingLoader {
 
     /// Multiple volumes may be slow independently; never queue B behind a stalled A.
     func load(_ folder: URL, sortedBy sort: FolderSort, showHidden: Bool,
-              completion: @escaping (Result<[URL]?, Error>) -> Void) -> DispatchWorkItem {
-        let task = DispatchWorkItem {
+              completion: @escaping (Result<[URL]?, Error>) -> Void) -> Task<Void, Never> {
+        Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return }
             let result = Result { try self.list(folder, sort, showHidden) }
-            DispatchQueue.main.async { completion(result) }
+            await MainActor.run {
+                if !Task.isCancelled { completion(result) }
+            }
         }
-        DispatchQueue.global(qos: .userInitiated).async(execute: task)
-        return task
     }
 
     private func list(_ folder: URL, _ sort: FolderSort, _ showHidden: Bool) throws -> [URL]? {
@@ -81,6 +85,7 @@ final class FolderListingLoader {
         var url = folder
         url.removeAllCachedResourceValues()
         let info = try url.resourceValues(forKeys: [.contentModificationDateKey, .isReadableKey])
+        try Task.checkCancellation()
         guard let modified = info.contentModificationDate, info.isReadable == true else {
             return try read(url, sort, showHidden)
         }
@@ -88,7 +93,9 @@ final class FolderListingLoader {
            modified == saved.modified, ProcessInfo.processInfo.systemUptime < saved.expires {
             return saved.items
         }
+        try Task.checkCancellation()
         let items = try read(url, sort, showHidden)
+        try Task.checkCancellation()
         if let items, items.count <= FolderPreviewCache.maximumItems {
             cache.setObject(Snapshot(sort, showHidden, modified, items), forKey: url as NSURL)
         }

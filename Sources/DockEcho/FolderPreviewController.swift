@@ -1,8 +1,9 @@
 import AppKit
+import Combine
 
 @MainActor
 final class FolderPreviewController {
-    typealias Load = (URL, FolderSort, Bool, @escaping (Result<[URL]?, Error>) -> Void) -> DispatchWorkItem
+    typealias Load = (URL, FolderSort, Bool, @escaping (Result<[URL]?, Error>) -> Void) -> Task<Void, Never>
     private typealias C = FolderPanelMetrics
     let preferences: FolderPreviewPreferences
     private let panel = FolderPreviewPanel()
@@ -12,11 +13,14 @@ final class FolderPreviewController {
     private var target: HoverTarget?
     private var folder: URL?
     private var pending: DispatchWorkItem?
+    private var reading: Task<Void, Never>?
+    private let privacy: PreviewPrivacy
+    private var invalidation: AnyCancellable?
     private var generation = 0
     private var tracker: Timer?
     private var outsideSince: TimeInterval?
 
-    init(defaults: UserDefaults = .standard, load: @escaping Load = FolderListingLoader().load,
+    init(defaults: UserDefaults = .standard, privacy: PreviewPrivacy, load: @escaping Load = FolderListingLoader().load,
          present: @escaping @MainActor (FolderPreviewPanel) -> Void = { $0.orderFrontRegardless() },
          perform: @escaping @MainActor (FolderCommand, URL) -> Bool = { command, url in
              switch command {
@@ -26,9 +30,11 @@ final class FolderPreviewController {
          },
          mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
         preferences = FolderPreviewPreferences(defaults: defaults)
+        self.privacy = privacy
         self.load = load
         self.present = present
         self.mouseLocation = mouseLocation
+        invalidation = privacy.invalidated.sink { [weak self] in self?.hideNow() }
         preferences.onChange = { [weak self] in self?.hideNow() }
         panel.content.table.onDismiss = { [weak self] in self?.hideNow() }
         panel.content.table.onCommand = { [weak self] command, url in
@@ -39,6 +45,7 @@ final class FolderPreviewController {
 
     deinit {
         pending?.cancel()
+        reading?.cancel()
         tracker?.invalidate()
     }
 
@@ -49,7 +56,7 @@ final class FolderPreviewController {
             // Before presentation, leaving cancels the read. Afterwards allow travel into the list.
             if tracker == nil { hideNow() }
         case .folder(let url, let next):
-            guard preferences.enabled, url.isFileURL else { hideNow(); return }
+            guard preferences.enabled, url.isFileURL, allows(next) else { hideNow(); return }
             if folder == url, next.sameIcon(as: target), next.orientation == target?.orientation {
                 target = next
                 if tracker != nil { place(count: panel.content.table.numberOfRows) }
@@ -70,6 +77,8 @@ final class FolderPreviewController {
         generation += 1
         pending?.cancel()
         pending = nil
+        reading?.cancel()
+        reading = nil
         target = nil
         folder = nil
         outsideSince = nil
@@ -79,11 +88,18 @@ final class FolderPreviewController {
         panel.content.clear()
     }
 
+    private func allows(_ target: HoverTarget, frame: NSRect? = nil) -> Bool {
+        privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen), frame: frame)
+    }
+
     private func beginReading(_ url: URL, generation current: Int) {
         guard generation == current, preferences.enabled else { return }
-        pending = load(url, preferences.sort, preferences.showHidden) { [weak self] result in
+        guard let target, allows(target) else { hideNow(); return }
+        pending = nil
+        reading = load(url, preferences.sort, preferences.showHidden) { [weak self] result in
             guard let self, self.generation == current, self.preferences.enabled else { return }
-            self.pending = nil
+            self.reading = nil
+            guard self.allows(target) else { self.hideNow(); return }
             switch result {
             case .success(nil): self.hideNow()  // pinned document or package
             case .success(let items): self.show(url, items: items)
@@ -102,13 +118,15 @@ final class FolderPreviewController {
         }
         tracker = timer
         RunLoop.main.add(timer, forMode: .common)
+        guard allows(target, frame: panel.frame) else { hideNow(); return }
         present(panel)
     }
 
     @discardableResult
     private func place(count: Int) -> Bool {
         guard let target, let frame = FolderPreviewPanel.frame(visible: target.screen.visibleFrame,
-            anchor: target.anchor, edge: target.orientation, count: count) else { hideNow(); return false }
+            anchor: target.anchor, edge: target.orientation, count: count),
+              allows(target, frame: frame) else { hideNow(); return false }
         panel.setFrame(frame, display: false)
         return true
     }

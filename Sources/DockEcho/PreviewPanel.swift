@@ -27,6 +27,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     var onSelect: ((WindowInfo, Bool) -> Void)?
     var onCommand: ((WindowInfo, PreviewCommand) -> Void)?
     private weak var activeMenu: NSMenu?
+    var afterMenu: (() -> Void)?
     var isTrackingMenu: Bool { activeMenu != nil }
     var isEmpty: Bool { groups.isEmpty }
     var windows: [WindowInfo] { groups.joined().map(\.info) }
@@ -65,9 +66,15 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) { activeMenu = menu }
-    func menuDidClose(_ menu: NSMenu) { activeMenu = nil }
+    func menuDidClose(_ menu: NSMenu) {
+        activeMenu = nil
+        let resume = afterMenu
+        afterMenu = nil
+        resume?()
+    }
 
     func clear() {
+        afterMenu = nil
         activeMenu?.cancelTrackingWithoutAnimation()
         activeMenu = nil
         header.stringValue = ""

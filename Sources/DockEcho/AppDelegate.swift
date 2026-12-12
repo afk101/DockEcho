@@ -4,7 +4,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: DockController!
     private let previews = PreviewController()
-    private let folderPreviews = FolderPreviewController()
+    private lazy var folderPreviews = FolderPreviewController(privacy: previews.privacy)
     private var assistant: PermissionsAssistant?
     private lazy var settingsWindow = DockEchoSettingsWindow()
     private let realDock = RealDockWatcher()
@@ -46,8 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Only copies emit .folder. Both presenters must see a switch even if one is disabled.
     private func routeHover(_ hover: DockHover) {
-        previews.hover(hover)
-        folderPreviews.hover(hover)
+        previews.routeHover(hover, folders: folderPreviews)
     }
 
     // MARK: Menu

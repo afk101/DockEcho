@@ -11,6 +11,53 @@ extension FolderPreviewTests {
         return defaults
     }
 
+    @MainActor func testPrivacyStopsPendingReadsAndClearsDeliveredContents() throws {
+        _ = NSApplication.shared
+        let defaults = try folderDefaults()
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let key = ScreenGeometry.displayKey(screen)
+        let anchor = NSRect(x: screen.frame.midX, y: screen.frame.minY, width: 50, height: 50)
+        let target = HoverTarget(bundleID: "下载", anchor: anchor, screen: screen, orientation: .bottom)
+        let folder = try makeFolder()
+        let file = folder.appendingPathComponent("sample.txt")
+        var received = [(Result<[URL]?, Error>) -> Void]()
+        var presented = [FolderPreviewPanel]()
+        let privacy = PreviewPrivacy(defaults: defaults)
+        var current: Task<Void, Never>?
+        let controller = FolderPreviewController(defaults: defaults, privacy: privacy, load: { _, _, _, finish in
+            received.append(finish)
+            let task = Task { try? await Task.sleep(nanoseconds: 5_000_000_000); return }
+            current = task
+            return task
+        }, present: { presented.append($0) }, mouseLocation: { NSPoint(x: anchor.midX, y: anchor.midY) })
+        controller.preferences.enabled = true
+        controller.preferences.delay = 0
+        func hover() {
+            controller.hover(.folder(folder, target))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+        }
+        privacy.paused = true
+        hover()
+        XCTAssertTrue(received.isEmpty)
+        privacy.paused = false
+        controller.hover(.away)
+        hover()
+        let late = try XCTUnwrap(received.last)
+        privacy.excludeDisplay(key, true)
+        XCTAssertTrue(try XCTUnwrap(current).isCancelled)
+        privacy.excludeDisplay(key, false)
+        late(.success([file]))
+        XCTAssertTrue(presented.isEmpty, "Unpausing must not re-admit an old listing")
+        controller.hover(.other)
+        hover()
+        try XCTUnwrap(received.last)(.success([file]))
+        let panel = try XCTUnwrap(presented.last)
+        XCTAssertEqual(panel.content.table.items, [file])
+        privacy.paused = true
+        XCTAssertTrue(panel.content.table.items.isEmpty)
+        XCTAssertFalse(panel.isVisible)
+    }
+
     @MainActor func testLateResultsCannotFollowSwitchExitOrDisable() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)
@@ -23,12 +70,12 @@ extension FolderPreviewTests {
         var completions = [(Result<[URL]?, Error>) -> Void]()
         var shown = [FolderPreviewPanel]()
         var started: XCTestExpectation?
-        let controller = FolderPreviewController(defaults: defaults, load: { _, sort, hidden, finish in
+        let controller = FolderPreviewController(defaults: defaults, privacy: PreviewPrivacy(defaults: defaults), load: { _, sort, hidden, finish in
             XCTAssertEqual(sort, .modified)
             XCTAssertTrue(hidden)
             completions.append(finish)
             started?.fulfill()
-            return DispatchWorkItem {}
+            return Task {}
         }, present: { shown.append($0) }, perform: { _, _ in XCTFail("unexpected action"); return false },
            mouseLocation: { pointer })
         let preferences = controller.preferences
@@ -121,7 +168,7 @@ extension FolderPreviewTests {
         var shown: XCTestExpectation?
         var action: XCTestExpectation?
         var commands: [FolderCommand] = []
-        let controller = FolderPreviewController(defaults: defaults, present: {
+        let controller = FolderPreviewController(defaults: defaults, privacy: PreviewPrivacy(defaults: defaults), present: {
             panel = $0
             shown?.fulfill()
         }, perform: { command, url in
