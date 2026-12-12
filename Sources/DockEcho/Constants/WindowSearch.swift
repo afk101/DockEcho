@@ -6,6 +6,7 @@ enum WindowSearchDefaults {
     static let enabledByDefault = false
     static let frontOnlyByDefault = false
     static let menuTitle = "搜索窗口…"
+    static let elementTimeout: Float = 0.2
 }
 
 extension UserDefaults {

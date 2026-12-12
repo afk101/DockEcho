@@ -70,6 +70,15 @@ struct WindowInfo {
 }
 
 enum WindowList {
+    /// Shared window eligibility, without looking up an ID or reading a title.
+    static func listedSize(_ w: AXUIElement) -> CGSize? {
+        guard AX.string(w, kAXRoleAttribute) == kAXWindowRole else { return nil }
+        let subrole = AX.string(w, kAXSubroleAttribute)
+        guard subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole,
+              let size = AX.size(w), size.width >= 60, size.height >= 40 else { return nil }
+        return size
+    }
+
     /// Standard windows and dialogs of an app, minimized ones included.
     /// The Accessibility API only exposes the windows of the current Space.
     static func windows(of app: NSRunningApplication) -> [WindowInfo] {
@@ -77,10 +86,7 @@ enum WindowList {
         var candidates: [(id: CGWindowID, bounds: CGRect)]?   // loaded only if needed
         var used = Set<CGWindowID>()
         return AX.windows(of: pid).compactMap { w in
-            guard AX.string(w, kAXRoleAttribute) == kAXWindowRole else { return nil }
-            let subrole = AX.string(w, kAXSubroleAttribute)
-            guard subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole,
-                  let size = AX.size(w), size.width >= 60, size.height >= 40 else { return nil }
+            guard listedSize(w) != nil else { return nil }
             let minimized = AX.bool(w, kAXMinimizedAttribute) ?? false
 
             // The window id comes from a private call; if it gives nothing, match the window

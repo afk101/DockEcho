@@ -6,6 +6,10 @@ enum ScreenGeometry {
     private static var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
 
     static func cocoa(fromQuartz r: CGRect) -> NSRect {
+        cocoa(fromQuartz: r, primaryHeight: primaryHeight)
+    }
+
+    static func cocoa(fromQuartz r: CGRect, primaryHeight: CGFloat) -> NSRect {
         NSRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
     }
 
