@@ -3,6 +3,26 @@ import XCTest
 @testable import DockEcho
 
 @MainActor final class PresentationPanelTests: XCTestCase {
+    func testNativePickerTrackingCancelsOnEntry() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let settings = DockEchoSettings.isolated(f.defaults)
+        let host = settings.isolatedHost().app
+        defer { host.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let status = host.startCommands()
+        let picker = TrackingMenu(title: "机密组-731")
+        let start = NSMenu.didBeginTrackingNotification
+        NotificationCenter.default.post(name: start, object: picker)
+        settings.privacy.presentationProtected = true
+        XCTAssertEqual(picker.cancellations, 1)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: picker)
+        settings.privacy.presentationProtected = false
+        settings.privacy.presentationProtected = true
+        XCTAssertEqual(picker.cancellations, 1)
+        XCTAssertEqual(status.item(withTitle: "演示保护")?.state, .on)
+    }
+
     func testStatusCommandHidesEveryPanelAndDoesNotRestoreOldContent() throws {
         _ = NSApplication.shared
         let f = ShortcutFixture()
@@ -144,4 +164,10 @@ import XCTest
         XCTAssertEqual(try h.loaded().rows.map(\.result.window.title), ["跨屏别名-731"])
         XCTAssertTrue(h.focused.isEmpty)
     }
+}
+
+/// Exercise the application's tracking notification and cancellation path without showing a menu.
+private final class TrackingMenu: NSMenu {
+    var cancellations = 0
+    override func cancelTrackingWithoutAnimation() { cancellations += 1 }
 }

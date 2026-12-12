@@ -38,6 +38,57 @@ final class ProjectMenuTests: XCTestCase {
     }
 
     @MainActor
+    func testPresentationRetiresCurrentProjectsAndLatePathErrorAcrossReentry() throws {
+        let finder = try app(TrashMenuConstants.finderID)
+        let pinned = try folder("固定-731")
+        let recent = try folder("最近-731")
+        let row = [ProjectBookmarkLayout.finderBookmark: try bookmark(recent)]
+        defaults.set(true, forKey: ProjectMenuPreference.pinningKey)
+        defaults.set(true, forKey: ProjectMenuPreference.recentPrefix + finder.id)
+        defaults.set(true, forKey: LaunchGroupDefaults.enabledKey)
+        defaults.set(true, forKey: ToolPreferences.enabledKey)
+        let projects = try XCTUnwrap(AppProjects(app: finder, defaults: defaults))
+        XCTAssertTrue(projects.pin(pinned))
+        let icons = IconsView(frame: NSRect(x: 0, y: 0, width: 180, height: 90))
+        icons.defaults = defaults
+        var reads = 0, errors = [String]()
+        var sent = [(Error?) -> Void]()
+        icons.projectHistory = ProjectHistory(home: root, systemMajor: 26) { _, _ in reads += 1; return [row] }
+        icons.projectReceiver = ProjectReceiver(open: { _, _, reply in sent.append(reply) },
+                                                report: { _, reason in errors.append(reason) })
+        icons.configure(items: [finder], settings: DockSettings())
+        let right = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 90, y: 35),
+            modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let original = try XCTUnwrap(icons.menu(for: right))
+        XCTAssertEqual(original.items.compactMap(\.toolTip), [pinned.path, recent.path])
+        let pin = try XCTUnwrap(original.item(withTitle: "从最近使用中固定")?.submenu)
+        let unpin = try XCTUnwrap(original.item(withTitle: "取消固定")?.submenu)
+        let stale = try XCTUnwrap(unpin.items.first)
+        XCTAssertEqual(stale.title, "固定-731")
+        original.performActionForItem(at: original.index(of: try XCTUnwrap(original.item(withTitle: "最近-731"))))
+        XCTAssertEqual(sent.count, 1)
+        let privacy = PreviewPrivacy(defaults: defaults)
+        privacy.presentationProtected = true
+        XCTAssertTrue(original.items.isEmpty && pin.items.isEmpty && unpin.items.isEmpty)
+        XCTAssertTrue(stale.title.isEmpty && stale.toolTip == nil && stale.representedObject == nil && stale.action == nil)
+        let safe = try XCTUnwrap(icons.menu(for: right))
+        XCTAssertEqual(safe.items.filter { !$0.isSeparatorItem }.map(\.title), [finder.name, "Open", "Show in Finder"])
+        XCTAssertEqual(reads, 1)
+        XCTAssertTrue(safe.items.compactMap(\.toolTip).isEmpty)
+        privacy.presentationProtected = false
+        try XCTUnwrap(sent.first)(CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: recent.path]))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        XCTAssertTrue(errors.isEmpty)
+        XCTAssertTrue(original.items.isEmpty && unpin.items.isEmpty && pin.items.isEmpty)
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(projects.pinned.map(\.url.path), [pinned.path])
+        let fresh = try XCTUnwrap(icons.menu(for: right))
+        XCTAssertEqual(fresh.items.compactMap(\.toolTip), [pinned.path, recent.path])
+        XCTAssertEqual(reads, 2)
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    @MainActor
     func testPinsPersistPerApplicationAndCanBeRemovedWhenOffline() throws {
         // Make the test app portable so its recent projects never come from the login account.
         _ = try folder("code-portable-data")

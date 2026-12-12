@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let mainMenu = NSMenu()
     private let presentationItem = NSMenuItem(title: PreviewPrivacyKeys.presentationTitle, action: nil, keyEquivalent: "")
     private var presentationObservation: AnyCancellable?
+    private weak var trackingMenu: NSMenu?
     private let runningMenu = NSMenu(title: DisplayPreferenceConstants.runningMenuTitle)
     var runningCommands = RunningAppCommand.current
     private let primaryItem = NSMenuItem(title: GeneralPreference.includePrimaryScreen.title, action: nil, keyEquivalent: "")
@@ -112,7 +113,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoOpenWindowSearchRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
                                                name: UserDefaults.didChangeNotification, object: controller.defaults)
-        presentationObservation = settings.privacy.presentationChanged.sink { [weak self] _ in self?.refreshCommands() }
+        NotificationCenter.default.addObserver(self, selector: #selector(menuTracking(_:)),
+                                               name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuTracking(_:)),
+                                               name: NSMenu.didEndTrackingNotification, object: nil)
+        presentationObservation = settings.privacy.presentationChanged.sink { [weak self] protected in
+            if protected { self?.dismissTransientUI() }
+            self?.refreshCommands()
+        }
         settings.system.shortcuts.start()
 
         mainMenu.delegate = self
@@ -186,6 +194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard commandsStarted else { return }
         settings.system.shortcuts.stop()
         presentationObservation = nil
+        NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSMenu.didEndTrackingNotification, object: nil)
         if !controller.defaults.presentationProtected { controller.panels.launchPanel.close() }
         windowSearch.dismiss()
         windowPins.reset()
@@ -212,6 +222,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func configure(_ item: NSMenuItem, _ action: Selector) {
         item.action = action
         item.target = self
+    }
+
+    @objc private func menuTracking(_ note: Notification) {
+        guard let menu = note.object as? NSMenu else { return }
+        if note.name == NSMenu.didBeginTrackingNotification { trackingMenu = menu }
+        else if trackingMenu === menu { trackingMenu = nil }
+    }
+
+    /// Includes the native group picker, file importers and path-bearing errors.
+    /// NSApp only owns DockEcho windows. Do not touch another process or return a selection.
+    private func dismissTransientUI() {
+        trackingMenu?.cancelTrackingWithoutAnimation()
+        let modal = NSApp.modalWindow
+        for panel in NSApp.windows.compactMap({ $0 as? NSOpenPanel }) where panel.isVisible {
+            panel.cancel(nil)
+        }
+        if let modal, !(modal is NSOpenPanel), modal === NSApp.modalWindow {
+            NSApp.abortModal()
+            modal.orderOut(nil)
+        }
     }
 
     @objc private func refreshCommands() {

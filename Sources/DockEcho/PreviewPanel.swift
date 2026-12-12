@@ -75,7 +75,8 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
 
     func clear() {
         afterMenu = nil
-        activeMenu?.cancelTrackingWithoutAnimation()
+        activeMenu?.discardPrivateItems()
+        groups.joined().forEach { $0.retire() }
         activeMenu = nil
         header.stringValue = ""
         header.toolTip = nil

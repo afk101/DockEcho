@@ -69,6 +69,18 @@ final class PreviewTileView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    func retire() {
+        onSelect = nil
+        onCommand = nil
+        pinMenu = nil
+        menuDelegate = nil
+        toolTip = nil
+        setAccessibilityLabel(nil)
+        title.stringValue = ""
+        caption.stringValue = ""
+        thumb.image = nil
+    }
+
     func setThumbnail(_ image: CGImage) {
         guard !isList, !info.isMinimized else { return }
         thumb.image = NSImage(cgImage: image, size: .zero)

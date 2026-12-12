@@ -29,7 +29,7 @@ extension IconsView {
 
     func addRecentProjects(to menu: NSMenu, for item: DockItem, defaults: UserDefaults = .standard,
                            history: ProjectHistory = .current, receiver: ProjectReceiver = ProjectReceiver()) {
-        guard let collection = AppProjects(app: item, defaults: defaults) else { return }
+        guard !defaults.presentationProtected, let collection = AppProjects(app: item, defaults: defaults) else { return }
         let pins = collection.pinned
         let recent = collection.recent(excluding: pins, history: history)
         let titles = ProjectTarget.menuTitles(for: pins + recent)
@@ -74,7 +74,9 @@ extension IconsView {
     }
 
     @objc private func choosePinnedProject(_ sender: NSMenuItem) {
-        guard let collection = sender.representedObject as? AppProjects else { return }
+        guard let collection = sender.representedObject as? AppProjects,
+              !collection.defaults.presentationProtected else { return }
+        let request = PresentationRequest(defaults: collection.defaults)
         let panel = NSOpenPanel()
         panel.prompt = "固定"
         panel.canChooseDirectories = !collection.isXcode
@@ -91,7 +93,7 @@ extension IconsView {
         }
         NSApp.activate(ignoringOtherApps: true)
         panel.begin { response in
-            guard response == .OK else { return }
+            guard request.isCurrent, response == .OK else { return }
             let skipped = panel.urls.filter { !collection.pin($0) }
             if !skipped.isEmpty {
                 ProjectReceiver().report("未能固定以下项目", skipped.map(\.path).joined(separator: "\n"))
@@ -100,19 +102,22 @@ extension IconsView {
     }
 
     @objc private func pinProject(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? ProjectAction else { return }
+        guard let action = sender.representedObject as? ProjectAction,
+              !action.collection.defaults.presentationProtected else { return }
         if !action.isCurrent || !action.collection.pin(action.project.url) {
             action.receiver.report("项目已不可用", action.project.url.path)
         }
     }
 
     @objc private func unpinProject(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? ProjectAction else { return }
+        guard let action = sender.representedObject as? ProjectAction,
+              !action.collection.defaults.presentationProtected else { return }
         action.collection.unpin(action.project)
     }
 
     @objc private func menuOpenProject(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? ProjectAction else { return }
+        guard let action = sender.representedObject as? ProjectAction,
+              !action.collection.defaults.presentationProtected else { return }
         guard action.isCurrent else {
             action.receiver.report("项目已不可用", action.project.url.path)
             return
@@ -122,8 +127,10 @@ extension IconsView {
             action.receiver.report("应用已不可用", app.url.path)
             return
         }
+        let request = PresentationRequest(defaults: action.collection.defaults)
         action.receiver.open(action.project.url, action.collection.application) { error in
             if let error { DispatchQueue.main.async {
+                guard request.isCurrent else { return }
                 action.receiver.report("未能用 \(app.name) 打开项目", error.localizedDescription)
             } }
         }

@@ -131,6 +131,44 @@ final class AppShortcutMenuTests: XCTestCase {
         return state
     }
 
+    func testPresentationClearsNativeProfileMenusAndCancelsDirectorySelection() throws {
+        let prefs = view.defaults
+        let privacy = PreviewPrivacy(defaults: prefs)
+        prefs.set(true, forKey: AppShortcutConstants.profilesKey)
+        var reads = [String]()
+        view.appShortcuts.profiles.managedDirectory = { reads.append($0); return false }
+        var selected: ((URL) -> Void)?
+        view.appShortcuts.chooseDirectory = { selected = $0 }
+        try click("在文件夹中打开…", in: menu(AppShortcutConstants.terminal, enabled: true))
+        let browsers = [(AppShortcutConstants.chrome, "Google/Chrome"), (AppShortcutConstants.edge, "Microsoft Edge")]
+        var retained = [NSMenu]()
+        for (id, path) in browsers {
+            _ = try makeProfiles(path)
+            let parent = try menu(id)
+            let sub = try XCTUnwrap(parent.item(withTitle: "使用个人资料")?.submenu)
+            XCTAssertTrue(sub.items.contains { $0.title == "工作（Profile 2）" })
+            retained.append(sub)
+        }
+        XCTAssertEqual(reads.count, 2)
+        privacy.presentationProtected = true
+        XCTAssertTrue(retained.allSatisfy { $0.items.isEmpty })
+        XCTAssertNil(try menu(AppShortcutConstants.terminal).item(withTitle: "在文件夹中打开…"))
+        for (id, _) in browsers {
+            let safe = try menu(id)
+            XCTAssertNil(safe.item(withTitle: "使用个人资料"))
+            XCTAssertNotNil(safe.item(withTitle: "新建窗口"))
+            XCTAssertNotNil(safe.item(withTitle: "Open"))
+        }
+        XCTAssertEqual(reads.count, 2)
+        privacy.presentationProtected = false
+        try XCTUnwrap(selected)(root)
+        XCTAssertTrue(received.isEmpty)
+        XCTAssertTrue(retained.allSatisfy { $0.items.isEmpty })
+        XCTAssertEqual(reads.count, 2)
+        XCTAssertNotNil(try menu(AppShortcutConstants.chrome).item(withTitle: "使用个人资料"))
+        XCTAssertEqual(reads.count, 3)
+    }
+
     func testProfileSelectionIsSeparateAndSendsTheDirectoryNotDisplayName() throws {
         for (id, path) in [("com.google.Chrome", "Google/Chrome"), ("com.microsoft.edgemac", "Microsoft Edge")] {
             _ = try makeProfiles(path)

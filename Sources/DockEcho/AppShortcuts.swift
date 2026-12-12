@@ -72,9 +72,9 @@ enum AppLaunch: Equatable {
     func perform(in application: URL) {
         let config = NSWorkspace.OpenConfiguration()
         config.allowsRunningApplicationSubstitution = false
-        let completion: (NSRunningApplication?, Error?) -> Void = { _, error in
-            if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
-        }
+        let request = PresentationRequest()
+        if !request.isCurrent { config.promptsUserIfNeeded = false }
+        let completion: (NSRunningApplication?, Error?) -> Void = { _, error in request.report(error) }
         switch self {
         case .arguments(let arguments):
             // LaunchServices ignores arguments for an already-running process. Chromium and
@@ -138,7 +138,8 @@ final class AppShortcutMenu: NSObject {
     }
 
     private var showsProfiles: Bool {
-        defaults.object(forKey: AppShortcutConstants.profilesKey) as? Bool ?? AppShortcutConstants.profilesDefault
+        !defaults.presentationProtected &&
+            (defaults.object(forKey: AppShortcutConstants.profilesKey) as? Bool ?? AppShortcutConstants.profilesDefault)
     }
 
     func add(to menu: NSMenu, for item: DockItem) {
@@ -163,9 +164,12 @@ final class AppShortcutMenu: NSObject {
             let title = chrome ? "新建无痕窗口" : "新建 InPrivate 窗口"
             add(title, to: menu) { self.launch(.browserWindow(options: [option]), for: item) }
             addProfiles(to: menu, for: item)
-        } else if item.id == AppShortcutConstants.terminal || item.id == AppShortcutConstants.iTerm {
+        } else if !defaults.presentationProtected,
+                  item.id == AppShortcutConstants.terminal || item.id == AppShortcutConstants.iTerm {
             add("在文件夹中打开…", to: menu) {
-                self.chooseDirectory { self.launch(.open($0), for: item) }
+                guard !self.defaults.presentationProtected else { return }
+                let request = PresentationRequest(defaults: self.defaults)
+                self.chooseDirectory { if request.isCurrent { self.launch(.open($0), for: item) } }
             }
         }
     }
@@ -193,6 +197,7 @@ final class AppShortcutMenu: NSObject {
                 guard AppLaunch.matches(item), self.hide(item) else { return self.unavailable() }
             }
         }
+        guard !defaults.presentationProtected else { return }
         let key = AppShortcutConstants.excludedPreviewsKey
         let excluded = defaults.stringArray(forKey: key)?.contains(item.id) == true
         add(excluded ? "恢复窗口预览" : "停用窗口预览", to: menu) {

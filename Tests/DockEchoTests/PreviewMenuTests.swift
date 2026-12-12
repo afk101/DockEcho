@@ -31,6 +31,35 @@ final class PreviewMenuTests: XCTestCase {
         }
     }
 
+    @MainActor func testPresentationClearsTrackingMenuAndRetainedThumbnail() throws {
+        let host = try PinHost()
+        defer { host.stop() }
+        let work = PreviewWork(privacy: host.privacy)
+        let preview = PreviewPanel().content
+        let info = WindowInfo(element: AXUIElementCreateApplication(-1), windowID: 731, pid: -1,
+                              title: "私人窗口-731", isMinimized: false)
+        _ = preview.show(appName: "样本", groups: [PreviewGroup(label: "样本屏幕", windows: [info])],
+                         placeholder: NSImage(size: NSSize(width: 16, height: 16)),
+                         available: NSSize(width: 420, height: 360), mode: .thumbnails, size: .medium)
+        let scroll = try XCTUnwrap(preview.subviews.compactMap { $0 as? NSScrollView }.first)
+        let tile = try XCTUnwrap(scroll.documentView?.subviews.compactMap { $0 as? PreviewTileView }.first)
+        let thumb = try XCTUnwrap(tile.subviews.compactMap { $0 as? NSImageView }.first)
+        XCTAssertNotNil(thumb.image)
+        let commands = tile.windowMenu()
+        preview.menuWillOpen(commands)
+        preview.afterMenu = { XCTFail("must not resume the previous hover") }
+        work.clearPanel = preview.clear
+        host.privacy.presentationProtected = true
+        XCTAssertNil(tile.toolTip)
+        XCTAssertNil(thumb.image)
+        XCTAssertTrue(preview.isEmpty && commands.items.isEmpty)
+        XCTAssertFalse(preview.isTrackingMenu)
+        host.privacy.presentationProtected = false
+        preview.menuDidClose(commands)
+        XCTAssertTrue(tile.windowMenu().items.isEmpty)
+        XCTAssertTrue(preview.isEmpty && commands.items.isEmpty)
+    }
+
     @MainActor func testHitTestingAndModifiersOnGridAndScrolledList() throws {
         _ = NSApplication.shared
         let panel = PreviewPanel()

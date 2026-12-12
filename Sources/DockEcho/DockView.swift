@@ -61,6 +61,8 @@ final class IconsView: NSView {
     private(set) var metrics = DockMetrics(settings: DockSettings())
     private(set) var items: [DockItem] = []
     let appShortcuts = AppShortcutMenu()
+    var projectHistory = ProjectHistory.current
+    var projectReceiver = ProjectReceiver()
     let mouseShortcuts = MouseShortcuts()
     var defaults: UserDefaults {
         get { panels.defaults }
@@ -654,9 +656,8 @@ final class IconsView: NSView {
     // MARK: Drag and drop
 
     var openDroppedFiles: ([URL], ApplicationTarget) -> Void = { urls, app in
-        app.open(urls) { error in
-            if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
-        }
+        let request = PresentationRequest()
+        app.open(urls, completion: request.report)
     }
 
     private func highlightDrop(_ index: Int?) {
@@ -756,9 +757,8 @@ final class IconsView: NSView {
         case .fileTray:
             return fileTray.tray.store.add(urls)
         case .trash:
-            NSWorkspace.shared.recycle(urls) { _, error in
-                if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
-            }
+            let request = PresentationRequest(defaults: defaults)
+            NSWorkspace.shared.recycle(urls) { _, error in request.report(error) }
         case .app:
             // Bundle(url:) may cache a previous installation even after an update.
             guard let selected = dropApplication, selected == ApplicationTarget(items[i]) else { return false }
@@ -773,7 +773,9 @@ final class IconsView: NSView {
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
         let item = items[i]
+        if defaults.presentationProtected, item.kind != .app && item.kind != .trash { return nil }
         let menu = NSMenu()
+        defer { menu.retireOnPresentation(defaults) }
         @discardableResult
         func add(_ t: String, _ sel: Selector) -> NSMenuItem {
             let m = NSMenuItem(title: t, action: sel, keyEquivalent: "")
@@ -799,7 +801,7 @@ final class IconsView: NSView {
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
-        addRecentProjects(to: menu, for: item, defaults: defaults)
+        addRecentProjects(to: menu, for: item, defaults: defaults, history: projectHistory, receiver: projectReceiver)
         appShortcuts.add(to: menu, for: item)
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {

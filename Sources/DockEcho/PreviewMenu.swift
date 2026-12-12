@@ -23,6 +23,7 @@ extension PreviewTileView {
     func windowMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        guard let menuDelegate else { return menu }
         menu.delegate = menuDelegate
         let element = info.element
         let live = AX.string(element, kAXRoleAttribute) == kAXWindowRole
