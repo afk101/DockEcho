@@ -118,7 +118,10 @@ struct DisplaySettingsPage: View {
 
     @ViewBuilder
     private func displayRows(_ profile: Binding<DisplayPreferences>) -> some View {
-        SettingsToggle("在此屏幕显示副本", detail: "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
+        let overlap = profile.wrappedValue.hideOnOverlap
+        SettingsToggle("在此屏幕显示副本", detail: overlap
+            ? "系统程序坞移到这里时，只显示系统程序坞。"
+            : "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
         Divider()
         SettingsRow("运行应用", detail: "固定图标保留。其他应用可从菜单栏的“\(DisplayPreferenceConstants.runningMenuTitle)”打开。") {
             Picker("运行应用", selection: profile.runningItems) {
@@ -141,7 +144,7 @@ struct DisplaySettingsPage: View {
             .frame(width: DisplayPreferenceConstants.controlWidth)
         }
         Divider()
-        SettingsRow("自动隐藏") {
+        SettingsRow("自动隐藏", detail: overlap ? "关闭下方选项后恢复。" : nil) {
             Picker("自动隐藏", selection: profile.autohide) {
                 Text("跟随系统").tag(Bool?.none)
                 Text("开启").tag(Bool?.some(true))
@@ -149,7 +152,14 @@ struct DisplaySettingsPage: View {
             }
             .labelsHidden().pickerStyle(.segmented)
             .frame(width: DisplayPreferenceConstants.controlWidth)
+            .disabled(overlap)
         }
+        Divider()
+        SettingsToggle("窗口重叠时隐藏", detail: """
+            窗口挡住副本时收起，移开后恢复。指向屏幕边缘可临时唤出。
+            本屏暂停“自动隐藏”和“为程序坞留出空间”。
+            演示保护期间副本保持可见。“暂时隐藏所有副本”优先。
+            """, isOn: profile.hideOnOverlap)
         Divider()
         sizeRow("图标大小", value: profile.tileSize, range: DisplayPreferenceConstants.iconSizes,
                 automatic: "跟随系统", fallback: controller.settings.tileSize)

@@ -37,12 +37,12 @@ private final class MovingDock: DockMonitoring, DockCovering {
 }
 
 @MainActor
-private final class OverlapFixture {
-    let suite = UUID().uuidString
+final class OverlapFixture {
+    let suite: String
     let defaults: UserDefaults
     let privacy: PreviewPrivacy
     let host: DockController
-    let dock = MovingDock()
+    fileprivate let dock = MovingDock()
     let main: NSScreen
     let left: NSScreen
     let right: NSScreen
@@ -51,8 +51,9 @@ private final class OverlapFixture {
                         name: "备忘录", isRunning: true, kind: .app)
     var copies: [CGDirectDisplayID: DockWindow] = [:]
 
-    init() throws {
+    init(suite: String = UUID().uuidString, reopening: Bool = false) throws {
         _ = NSApplication.shared
+        self.suite = suite
         main = try XCTUnwrap(NSScreen.screens.first)
         left = SampleScreen(0xBA01, main.frame.offsetBy(dx: -main.frame.width, dy: 100))
         right = SampleScreen(0xBA02, main.frame.offsetBy(dx: main.frame.width, dy: 0))
@@ -67,7 +68,7 @@ private final class OverlapFixture {
             self?.copies[window.displayID] = window
         }
         host.connectedScreens = { [unowned self] in self.screens }
-        prohibit()
+        if reopening { sample([left], covering: left) } else { prohibit() }
         host.observeDisplayPreferences()
         apply()
     }
@@ -113,9 +114,9 @@ private final class OverlapFixture {
         }
     }
 
-    func close() {
+    func close(clear: Bool = true) {
         host.copiesHidden = true
-        defaults.removePersistentDomain(forName: suite)
+        if clear { defaults.removePersistentDomain(forName: suite) }
     }
 }
 
