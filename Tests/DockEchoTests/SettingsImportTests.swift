@@ -2,6 +2,12 @@ import AppKit
 import XCTest
 @testable import DockEcho
 
+private final class ManagedPreviewDomain: UserDefaults {
+    override func set(_ value: Any?, forKey key: String) {
+        if key != PreviewDefaults.mode { super.set(value, forKey: key) }
+    }
+}
+
 @MainActor
 final class SettingsImportTests: XCTestCase {
     private let sourceName = "DockEcho.Transfer.Out." + UUID().uuidString
@@ -166,6 +172,35 @@ final class SettingsImportTests: XCTestCase {
         XCTAssertTrue(manager.choices.isEmpty)
         XCTAssertTrue(registrar.callbacks.isEmpty)
         XCTAssertEqual(registrar.attempts, 1)
+    }
+
+    func testChangedRawValuesCannotHideBehindTheSameEffectiveDefault() throws {
+        _ = NSApplication.shared
+        let target = DockEchoSettings.isolated(destination)
+        source.set("maximize", forKey: MouseGesture.middleClick.rawValue)
+        source.set("title", forKey: PreviewDefaults.sort)
+        let plan = SettingsImport(archive: SettingsArchive(defaults: source), settings: target)
+        plan.select(Set(plan.differences.map(\.id)), on: true)
+        destination.set("futureAction", forKey: MouseGesture.middleClick.rawValue)
+        plan.confirm()
+        XCTAssertEqual(plan.results?[MouseGesture.middleClick.rawValue], .stale)
+        XCTAssertEqual(destination.string(forKey: MouseGesture.middleClick.rawValue), "futureAction")
+        XCTAssertEqual(target.previews.sort, .system)
+    }
+
+    func testRejectedWindowPreferenceCannotLeakIntoLiveModel() throws {
+        _ = NSApplication.shared
+        let managed = try XCTUnwrap(ManagedPreviewDomain(suiteName: destinationName))
+        let settings = DockEchoSettings.isolated(managed)
+        source.set("list", forKey: PreviewDefaults.mode)
+        source.set("name", forKey: FolderPreviewDefaults.sort)
+        let plan = SettingsImport(archive: SettingsArchive(defaults: source), settings: settings)
+        plan.select(Set(plan.differences.map(\.id)), on: true)
+        plan.confirm()
+        XCTAssertEqual(plan.results?[PreviewDefaults.mode], .failed)
+        XCTAssertEqual(plan.results?[FolderPreviewDefaults.sort], .applied)
+        XCTAssertEqual(settings.previews.mode, PreviewPreferences(defaults: managed).mode)
+        XCTAssertEqual(settings.folders.sort, .name)
     }
 
     func testFutureLocalAppearanceFieldsAreNotDestroyed() throws {

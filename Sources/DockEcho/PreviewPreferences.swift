@@ -14,16 +14,16 @@ final class PreviewPreferences: ObservableObject {
             onEnabledChange?(enabled)
         }
     }
-    @Published var delay: TimeInterval { didSet { defaults.set(delay, forKey: Key.delay) } }
-    @Published var skipSingle: Bool { didSet { defaults.set(skipSingle, forKey: Key.skipSingle) } }
-    @Published var mode: PreviewMode { didSet { defaults.set(mode.rawValue, forKey: Key.mode) } }
-    @Published var size: PreviewSize { didSet { defaults.set(size.rawValue, forKey: Key.size) } }
-    @Published var sort: PreviewSort { didSet { defaults.set(sort.rawValue, forKey: Key.sort) } }
+    @Published var delay: TimeInterval { didSet { defaults.savePreviewValue(delay, forKey: Key.delay) } }
+    @Published var skipSingle: Bool { didSet { defaults.savePreviewValue(skipSingle, forKey: Key.skipSingle) } }
+    @Published var mode: PreviewMode { didSet { defaults.savePreviewValue(mode.rawValue, forKey: Key.mode) } }
+    @Published var size: PreviewSize { didSet { defaults.savePreviewValue(size.rawValue, forKey: Key.size) } }
+    @Published var sort: PreviewSort { didSet { defaults.savePreviewValue(sort.rawValue, forKey: Key.sort) } }
     @Published var magnify: Bool { didSet { defaults.set(magnify, forKey: Key.magnify) } }
-    @Published var originalFirst: Bool { didSet { defaults.set(originalFirst, forKey: Key.originalFirst) } }
+    @Published var originalFirst: Bool { didSet { defaults.savePreviewValue(originalFirst, forKey: Key.originalFirst) } }
 
     @Published var pairEnabled: Bool { didSet { defaults.set(pairEnabled, forKey: Key.pairEnabled) } }
-    @Published var pairSide: PairSide { didSet { defaults.set(pairSide.rawValue, forKey: Key.pairSide) } }
+    @Published var pairSide: PairSide { didSet { defaults.savePreviewValue(pairSide.rawValue, forKey: Key.pairSide) } }
 
     @Published var windowPinsEnabled: Bool {
         didSet { defaults.set(windowPinsEnabled, forKey: WindowPinDefaults.enabled) }
@@ -54,4 +54,12 @@ final class PreviewPreferences: ObservableObject {
     }
 
     func useOriginalDisplay(option: Bool) -> Bool { originalFirst != option }
+}
+
+extension UserDefaults {
+    /// Import verifies storage first. Publishing that value to a live model must
+    /// not perform a second write or notify every defaults observer again.
+    func savePreviewValue<Value: Equatable>(_ value: Value, forKey key: String) {
+        if object(forKey: key) as? Value != value { set(value, forKey: key) }
+    }
 }

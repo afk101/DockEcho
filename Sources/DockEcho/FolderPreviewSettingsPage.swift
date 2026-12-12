@@ -24,8 +24,8 @@ final class FolderPreviewPreferences: ObservableObject {
         sort = defaults.string(forKey: Key.sort).flatMap(FolderSort.init) ?? Key.defaultSort
     }
 
-    private func save(_ value: Any, for key: String) {
-        defaults.set(value, forKey: key)
+    private func save<Value: Equatable>(_ value: Value, for key: String) {
+        defaults.savePreviewValue(value, forKey: key)
         onChange?()
     }
 }

@@ -2,6 +2,10 @@ import Combine
 import Foundation
 
 extension PortableSetting {
+    var storageKey: String {
+        group == .appearance ? DisplayPreferenceConstants.appearanceKey : id
+    }
+
     var group: TransferGroup {
         switch self {
         case .theme, .opacity, .radius, .counts: return .appearance
@@ -16,8 +20,17 @@ extension PortableSetting {
 struct TransferChange: Identifiable {
     let incoming: PortableSetting
     let current: PortableSetting?
+    let original: NSObject?
     var id: String { incoming.id }
     var differs: Bool { incoming != current }
+
+    // A newer writer's unknown value may look identical to a missing key
+    // after the preference model applies its fallback.
+    func isCurrent(in defaults: UserDefaults) -> Bool {
+        let stored = defaults.object(forKey: incoming.storageKey) as? NSObject
+        guard let original, let stored else { return original == nil && stored == nil }
+        return CFGetTypeID(original) == CFGetTypeID(stored) && original.isEqual(stored)
+    }
 }
 
 /// One immutable file selection, never a path reopened when the user confirms.
@@ -26,7 +39,6 @@ final class SettingsImport: ObservableObject {
     private let settings: DockEchoSettings
     private let request: PresentationRequest
     private let baseline: [PortableSetting]
-    private let rawAppearance: Data?
     private var defaults: UserDefaults { settings.controller.defaults }
     private var active = true
     private var submitted = false
@@ -42,9 +54,9 @@ final class SettingsImport: ObservableObject {
         let defaults = settings.controller.defaults
         let local = PortableSetting.snapshot(defaults)
         baseline = local
-        rawAppearance = defaults.data(forKey: DisplayPreferenceConstants.appearanceKey)
         rows = archive.items.map { item in
-            TransferChange(incoming: item, current: local.first { $0.id == item.id })
+            TransferChange(incoming: item, current: local.first { $0.id == item.id },
+                           original: defaults.object(forKey: item.storageKey) as? NSObject)
         }
     }
 
@@ -64,7 +76,7 @@ final class SettingsImport: ObservableObject {
     func confirm() {
         guard current, !submitted, !selected.isEmpty else { return }
         submitted = true
-        let fresh = baseline == PortableSetting.snapshot(defaults)
+        let fresh = baseline == PortableSetting.snapshot(defaults) && rows.allSatisfy { $0.isCurrent(in: defaults) }
         let chosen = differences.filter { selected.contains($0.id) }
         let appearance = chosen.filter { $0.incoming.group == .appearance }
         var report: [String: TransferResult] = [:]
@@ -89,7 +101,7 @@ final class SettingsImport: ObservableObject {
     // overwrite fields that this version cannot preserve.
     private func saveAppearance(_ fields: [TransferChange]) -> TransferResult {
         let key = DisplayPreferenceConstants.appearanceKey
-        guard rawAppearance == defaults.data(forKey: key) else { return .stale }
+        guard fields.first?.isCurrent(in: defaults) == true else { return .stale }
         var appearance = DockAppearance.load(defaults: defaults)
         if let raw = defaults.object(forKey: key) {
             guard let data = raw as? Data,
@@ -113,26 +125,31 @@ final class SettingsImport: ObservableObject {
     }
 
     private func save(_ row: TransferChange, chosen: [TransferChange]) -> TransferResult {
-        guard PortableSetting.snapshot(defaults).first(where: { $0.id == row.id }) == row.current
-        else { return .stale }
+        guard row.isCurrent(in: defaults) else { return .stale }
         let windows = settings.previews
+        // Only publish confirmed values. A managed preference can reject a write.
+        func store<T: Equatable>(_ raw: T, publish: () -> Void = {}) -> TransferResult {
+            defaults.set(raw, forKey: row.incoming.storageKey)
+            guard defaults.object(forKey: row.incoming.storageKey) as? T == raw else { return .failed }
+            publish()
+            return .applied
+        }
         switch row.incoming {
-        case .gesture(let gesture, let value): defaults.set(value.rawValue, forKey: gesture.rawValue)
-        case .delay(let value): windows.delay = value
-        case .skipSingle(let value): windows.skipSingle = value
-        case .mode(let value): windows.mode = value
-        case .size(let value): windows.size = value
-        case .sort(let value): windows.sort = value
-        case .originalFirst(let value): windows.originalFirst = value
-        case .side(let value): windows.pairSide = value
-        case .folderDelay(let value): settings.folders.delay = value
-        case .folderSort(let value): settings.folders.sort = value
-        case .dragDelay(let value): defaults.set(value, forKey: DragWindowDefaults.delay)
+        case .gesture(_, let value): return store(value.rawValue)
+        case .delay(let value): return store(value) { windows.delay = value }
+        case .skipSingle(let value): return store(value) { windows.skipSingle = value }
+        case .mode(let value): return store(value.rawValue) { windows.mode = value }
+        case .size(let value): return store(value.rawValue) { windows.size = value }
+        case .sort(let value): return store(value.rawValue) { windows.sort = value }
+        case .originalFirst(let value): return store(value) { windows.originalFirst = value }
+        case .side(let value): return store(value.rawValue) { windows.pairSide = value }
+        case .folderDelay(let value): return store(value) { settings.folders.delay = value }
+        case .folderSort(let value): return store(value.rawValue) { settings.folders.sort = value }
+        case .dragDelay(let value): return store(value)
         case .shortcut(let action, let choice):
             return saveShortcut(action, choice, chosen: chosen)
         case .theme, .opacity, .radius, .counts: return .failed
         }
-        return PortableSetting.snapshot(defaults).contains(row.incoming) ? .applied : .failed
     }
 
     private func saveShortcut(_ action: ShortcutAction, _ choice: ShortcutPreference,
