@@ -4,13 +4,17 @@ struct ShortcutKey: Codable, Hashable {
     let code: UInt16
     let modifiers: UInt32
 
+    init?(code: UInt16, modifiers: UInt32) {
+        self.code = code
+        self.modifiers = modifiers
+        guard isValid else { return nil }
+    }
+
     init?(code: UInt16, flags: NSEvent.ModifierFlags) {
         guard !flags.contains(.function) else { return nil }
-        self.code = code
-        modifiers = ShortcutConstants.modifiers.reduce(0) {
+        self.init(code: code, modifiers: ShortcutConstants.modifiers.reduce(0) {
             flags.contains($1.flag) ? $0 | $1.mask : $0
-        }
-        guard isValid else { return nil }
+        })
     }
 
     // Check decoded preferences by the same rules as new recordings.

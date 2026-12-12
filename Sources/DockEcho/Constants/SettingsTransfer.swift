@@ -1,0 +1,27 @@
+import Foundation
+
+enum TransferFormat {
+    static let signature = "DockEcho"
+    static let version = 1
+    static let maximumBytes = 16 * 1024
+    static let chunkSize = 4096
+    static let fileName = "DockEcho-设置.json"
+    static let theme = "theme"
+    static let opacity = "opacity"
+    static let radius = "cornerRadius"
+    static let counts = "showsWindowCounts"
+
+    // New gestures and shortcuts must be reviewed before joining this file format.
+    static let gestures: [MouseGesture] = [.click, .activeClick, .doubleClick, .middleClick, .optionClick,
+                                            .commandClick, .scrollUp, .scrollDown]
+    static let shortcuts: [ShortcutAction] = [.toggleCopies, .openFileTray, .openWindowSearch]
+}
+
+enum TransferError: String, Error {
+    case invalid = "文件损坏或设置值无效。请重新导出。"
+    case version = "不支持此文件版本。请使用相同版本的 DockEcho。"
+    case field = "文件含未知或重复的设置。请检查文件来源。"
+    case oversized = "文件超过 16 KiB。请使用 DockEcho 导出的设置文件。"
+    case local = "请选择本机已下载的普通文件，不要选择链接。"
+    case save = "未能保存。请在本机选择可写目录，并使用新文件名。"
+}
