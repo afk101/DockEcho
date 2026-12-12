@@ -10,4 +10,15 @@ enum FileTrayConstants {
     static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
     static let dropBorderWidth: CGFloat = 2
     static let dropRadiusFraction: CGFloat = 0.24
+    static let title = "文件暂存"
+    static let initialSize = NSSize(width: 436, height: 340)
+    static let minimumSize = NSSize(width: 320, height: 220)
+    static let inset: CGFloat = 14
+    static let gap: CGFloat = 10
+    static let lineGap: CGFloat = 2
+    static let rowHeight: CGFloat = 48
+    static let iconSize: CGFloat = 28
+    static let radius: CGFloat = 10
+    static let columnID = NSUserInterfaceItemIdentifier("trayFiles")
+    static let exportOperation = NSDragOperation.copy
 }
