@@ -3,7 +3,7 @@ import XCTest
 @testable import DockEcho
 
 /// Exercise presentation and layout without taking focus from the user's current app.
-private final class OffscreenTray: FileTray {
+final class OffscreenTray: FileTray {
     var presentations = 0
     override func makeKeyAndOrderFront(_ sender: Any?) { presentations += 1 }
 }

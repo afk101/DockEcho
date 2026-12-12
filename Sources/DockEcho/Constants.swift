@@ -70,9 +70,13 @@ struct GeneralPreference {
     let title: String
     let detail: String
 
+    func value(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? defaultValue
+    }
+
     static let includePrimaryScreen = Self(
-        key: "includePrimaryScreen", defaultValue: false, title: "在所有屏幕显示程序坞副本",
-        detail: "关闭时，系统程序坞所在的屏幕不显示副本。")
+        key: "includePrimaryScreen", defaultValue: false, title: "在系统程序坞所在的屏幕显示副本",
+        detail: "即使开启，单独停用的屏幕也不会显示副本。")
     static let openOnClickedDisplay = Self(
         key: "openOnClickedDisplay", defaultValue: false, title: "在点击图标的屏幕打开应用",
         detail: "如果这块屏幕没有该应用的窗口，就将主窗口移过来。")

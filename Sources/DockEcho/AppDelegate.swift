@@ -2,36 +2,55 @@ import AppKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private var controller: DockController!
-    private let previews = PreviewController()
+    private lazy var previews = PreviewController()
     private lazy var folderPreviews = FolderPreviewController(privacy: previews.privacy)
     private var assistant: PermissionsAssistant?
-    private let shortcuts = DockEchoShortcuts()
-    private lazy var settingsWindow = DockEchoSettingsWindow(settings: DockEchoSettings(
-        controller: controller, previews: previews.preferences, privacy: previews.privacy,
+    private lazy var settings = DockEchoSettings(
+        controller: DockController(realDock: realDock), previews: previews.preferences, privacy: previews.privacy,
         folders: folderPreviews.preferences,
         system: SystemSettingsGroups(login: LoginItemSettings(service: .system),
-                                     updates: ReleaseSettings(), shortcuts: shortcuts),
+                                     updates: ReleaseSettings(), shortcuts: DockEchoShortcuts()),
         setMoveEnabled: { WindowMover.isEnabled = $0 }
-    ))
+    )
+    private var controller: DockController { settings.controller }
+    private lazy var settingsWindow = DockEchoSettingsWindow(settings: settings)
+    private let tools: ToolPanel
+    private let showTray: (NSScreen?) -> Void
+    private let permissionState: () -> (accessibility: Bool, recording: Bool)
+    private let notifications: NotificationCenter
+    private var commandsStarted = false
     private let realDock = RealDockWatcher()
     private let fitter = WindowFitter()
     private var statusItem: NSStatusItem!
 
     // Main menu
     private let mainMenu = NSMenu()
-    private let primaryItem = NSMenuItem(title: "Also Show on the Display with the Real Dock", action: nil, keyEquivalent: "")
-    private let previewsItem = NSMenuItem(title: "Show Window Previews", action: nil, keyEquivalent: "")
-    private let displayItem = NSMenuItem(title: "Open Apps on DockEcho's Display", action: nil, keyEquivalent: "")
-    private let fitItem = NSMenuItem(title: "Keep Windows Clear of the Copies", action: nil, keyEquivalent: "")
+    private let primaryItem = NSMenuItem(title: GeneralPreference.includePrimaryScreen.title, action: nil, keyEquivalent: "")
+    private let previewsItem = NSMenuItem(title: GeneralPreference.showWindowPreviews.title, action: nil, keyEquivalent: "")
+    private let displayItem = NSMenuItem(title: GeneralPreference.openOnClickedDisplay.title, action: nil, keyEquivalent: "")
+    private let fitItem = NSMenuItem(title: GeneralPreference.keepWindowsClearOfDock.title, action: nil, keyEquivalent: "")
     private let accessItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let accessibilityItem = NSMenuItem(title: "Accessibility…", action: nil, keyEquivalent: "")
     private let screenRecordingItem = NSMenuItem(title: "Screen Recording…", action: nil, keyEquivalent: "")
 
+    private let trayItem = NSMenuItem(title: FileTrayConstants.menuTitle, action: nil, keyEquivalent: "")
+    private let toolsItem = NSMenuItem(title: ToolLayout.menuTitle, action: nil, keyEquivalent: "")
+
+    init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
+         tools: ToolPanel? = nil, showTray: @escaping @MainActor (NSScreen?) -> Void = { FileTray.shared.show(on: $0) },
+         permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
+        self.notifications = notifications
+        self.tools = tools ?? .shared
+        self.showTray = showTray
+        self.permissionState = permissionState
+        super.init()
+        if let settings { self.settings = settings }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !commandsStarted else { return }
         NSApp.applicationIconImage = Logo.image(size: 512)
 
-        controller = DockController(realDock: realDock)
         controller.onHover = { [weak self] hover in self?.routeHover(hover) }
         controller.onIconClick = { [weak self] in
             self?.previews.hideNow()
@@ -48,7 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Missing permissions are explained in a window rather than with bare system prompts.
         if PermissionsAssistant.shouldShowAtLaunch { showPermissionsAssistant() }
 
-        buildMenu()
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "DockEcho")
+        statusItem.menu = startCommands()
     }
 
     // Only copies emit .folder. Both presenters must see a switch even if one is disabled.
@@ -58,14 +79,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Menu
 
-    private func buildMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "DockEcho")
+    /// Register receivers before the first saved key can fire. Reusing the settings
+    /// window never adds observers or creates another menu.
+    func startCommands() -> NSMenu {
+        guard !commandsStarted else { return mainMenu }
+        commandsStarted = true
+        notifications.addObserver(self, selector: #selector(toggleCopies),
+                                  name: .dockEchoToggleCopiesRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(openTrayOnPointerDisplay(_:)),
+                                  name: .dockEchoOpenFileTrayRequested, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
+                                               name: UserDefaults.didChangeNotification, object: controller.defaults)
+        settings.system.shortcuts.start()
 
         mainMenu.delegate = self
         add(mainMenu, "About DockEcho…", #selector(showAbout))
         mainMenu.addItem(.separator())
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
+        configure(trayItem, #selector(openTray))
+        mainMenu.addItem(trayItem)
+        configure(toolsItem, #selector(openTools))
+        mainMenu.addItem(toolsItem)
+        mainMenu.addItem(.separator())
         add(mainMenu, "Dock Settings…", #selector(openDockSettings), key: ",")
         add(mainMenu, "Refresh Dock", #selector(refresh), key: "r")
         configure(primaryItem, #selector(togglePrimary))
@@ -103,7 +138,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.addItem(.separator())
         add(mainMenu, "Copy Diagnostics", #selector(copyDiagnostics))
         add(mainMenu, "Quit DockEcho", #selector(quit), key: "q")
-        statusItem.menu = mainMenu
+        refreshCommands()
+        return mainMenu
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        guard commandsStarted else { return }
+        settings.system.shortcuts.stop()
+        notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
+        mainMenu.removeAllItems()
+        commandsStarted = false
     }
 
     @discardableResult
@@ -118,18 +164,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
     }
 
+    @objc private func refreshCommands() {
+        let defaults = controller.defaults
+        primaryItem.state = controller.includePrimaryScreen ? .on : .off
+        previewsItem.state = settings.previews.enabled ? .on : .off
+        displayItem.state = GeneralPreference.openOnClickedDisplay.value(in: defaults) ? .on : .off
+        fitItem.state = GeneralPreference.keepWindowsClearOfDock.value(in: defaults) ? .on : .off
+        trayItem.isHidden = !defaults.fileTrayEnabled
+        toolsItem.isHidden = !tools.isEnabled
+    }
+
     /// Refreshes checkmarks every time the menu opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === mainMenu else { return }
-        primaryItem.state = controller.includePrimaryScreen ? .on : .off
-        previewsItem.state = previews.isEnabled ? .on : .off
-        displayItem.state = WindowMover.isEnabled ? .on : .off
-        fitItem.state = WindowFitter.isEnabled ? .on : .off
+        refreshCommands()
+        let access = permissionState()
         accessItem.title = "⚠️ Grant \(Permissions.accessibilityName) Access…"
-        accessItem.isHidden = !((WindowMover.isEnabled || WindowFitter.isEnabled || previews.isEnabled) && !Permissions.accessibility)
+        accessItem.isHidden = access.accessibility || [displayItem, fitItem, previewsItem].allSatisfy { $0.state == .off }
         accessibilityItem.title = "\(Permissions.accessibilityName)…"
-        accessibilityItem.state = Permissions.accessibility ? .on : .off
-        screenRecordingItem.state = Permissions.screenRecording ? .on : .off
+        accessibilityItem.state = access.accessibility ? .on : .off
+        screenRecordingItem.state = access.recording ? .on : .off
     }
 
     // MARK: Actions
@@ -137,9 +191,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showDockEchoSettings() { settingsWindow.show() }
 
     @objc private func togglePrimary() { controller.includePrimaryScreen.toggle() }
-    @objc private func togglePreviews() { previews.isEnabled.toggle() }
-    @objc private func toggleDisplay() { WindowMover.isEnabled.toggle() }
-    @objc private func toggleFit() { WindowFitter.isEnabled.toggle() }
+    @objc private func togglePreviews() { settings.previews.enabled.toggle() }
+    @objc private func toggleDisplay() {
+        settings.setMoveEnabled(!GeneralPreference.openOnClickedDisplay.value(in: controller.defaults))
+    }
+    @objc private func toggleFit() {
+        let preference = GeneralPreference.keepWindowsClearOfDock
+        controller.defaults.set(!preference.value(in: controller.defaults), forKey: preference.key)
+    }
+
+    @objc private func toggleCopies() { controller.copiesHidden.toggle() }
+
+    @objc private func openTrayOnPointerDisplay(_ note: Notification) {
+        guard controller.defaults.fileTrayEnabled,
+              let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
+              let screen = ScreenGeometry.screen(withID: id) else { return }
+        showTray(screen)
+    }
+
+    @objc private func openTray() {
+        guard controller.defaults.fileTrayEnabled else { return }
+        showTray(NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
+    }
+
+    @objc private func openTools() { tools.show() }
 
     @objc private func showPermissionsAssistant() {
         if let assistant {

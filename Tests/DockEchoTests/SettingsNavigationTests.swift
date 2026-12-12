@@ -3,19 +3,19 @@ import XCTest
 @testable import DockEcho
 
 extension DockEchoSettings {
-    @MainActor static func isolated(_ defaults: UserDefaults) -> Self {
+    @MainActor static func isolated(_ defaults: UserDefaults, shortcuts: DockEchoShortcuts? = nil) -> Self {
         let dock = SampleDock(id: CGMainDisplayID())
         let controller = DockController(realDock: dock, defaults: defaults, cover: dock) { _ in }
         let login = LoginItemService(status: { .disabled }, setEnabled: { _ in XCTFail("login") },
                                      openSettings: { XCTFail("settings"); return false })
         let updates = ReleaseSettings(lookup: { XCTFail("unexpected update"); return .unavailable },
                                       open: { _ in XCTFail("open"); return false })
-        let shortcuts = DockEchoShortcuts(defaults: defaults, registrar: TestShortcutRegistrar(),
+        let manager = shortcuts ?? DockEchoShortcuts(defaults: defaults, registrar: TestShortcutRegistrar(),
                                           notifications: NotificationCenter(), pointerDisplay: { nil })
         return Self(controller: controller, previews: PreviewPreferences(defaults: defaults),
                     privacy: PreviewPrivacy(defaults: defaults), folders: FolderPreviewPreferences(defaults: defaults),
                     system: SystemSettingsGroups(login: LoginItemSettings(service: login),
-                                                 updates: updates, shortcuts: shortcuts),
+                                                 updates: updates, shortcuts: manager),
                     setMoveEnabled: { defaults.set($0, forKey: GeneralPreference.openOnClickedDisplay.key) })
     }
 }

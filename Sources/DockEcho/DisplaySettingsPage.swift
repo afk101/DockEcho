@@ -117,7 +117,7 @@ struct DisplaySettingsPage: View {
 
     @ViewBuilder
     private func displayRows(_ profile: Binding<DisplayPreferences>) -> some View {
-        SettingsToggle("在此屏幕显示副本", detail: "系统程序坞所在的屏幕还需在“通用”中开启“在所有屏幕显示程序坞副本”。", isOn: profile.isEnabled)
+        SettingsToggle("在此屏幕显示副本", detail: "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
         Divider()
         SettingsRow("位置") {
             Picker("位置", selection: profile.orientation) {

@@ -727,7 +727,7 @@ final class IconsView: NSView {
             return m
         }
         if item.kind == .fileTray {
-            add("显示文件暂存", #selector(menuOpen(_:)))
+            add(FileTrayConstants.menuTitle, #selector(menuOpen(_:)))
             return menu
         }
         if item.kind == .trash {

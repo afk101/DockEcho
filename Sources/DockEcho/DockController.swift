@@ -264,7 +264,7 @@ final class DockController: ObservableObject {
 
     /// By default the display showing the real Dock gets no copy.
     var includePrimaryScreen: Bool {
-        get { defaults.bool(forKey: Self.includePrimaryKey) }
+        get { GeneralPreference.includePrimaryScreen.value(in: defaults) }
         set {
             defaults.set(newValue, forKey: Self.includePrimaryKey)
             realDock.trackBounds(newValue)

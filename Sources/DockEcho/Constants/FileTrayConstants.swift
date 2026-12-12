@@ -11,6 +11,7 @@ enum FileTrayConstants {
     static let dropBorderWidth: CGFloat = 2
     static let dropRadiusFraction: CGFloat = 0.24
     static let title = "文件暂存"
+    static let menuTitle = "显示文件暂存"
     static let itemID = "DockEcho.fileTray"
     static let symbol = "tray.and.arrow.down"
     static let iconCanvas: CGFloat = 128

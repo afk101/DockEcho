@@ -17,7 +17,7 @@ final class WindowFitter {
     private static let enabledKey = GeneralPreference.keepWindowsClearOfDock.key
 
     static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? GeneralPreference.keepWindowsClearOfDock.defaultValue }
+        get { GeneralPreference.keepWindowsClearOfDock.value(in: .standard) }
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 

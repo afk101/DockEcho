@@ -31,7 +31,7 @@ enum WindowMover {
 
     /// Menu bar option, off by default (the real Dock never moves windows).
     static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: enabledKey) }
+        get { GeneralPreference.openOnClickedDisplay.value(in: .standard) }
         set {
             UserDefaults.standard.set(newValue, forKey: enabledKey)
             if newValue { _ = isAllowed }      // ask for the permission right away
