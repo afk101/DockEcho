@@ -3,22 +3,38 @@ import SwiftUI
 /// Created only on request. Releasing the content on close stops the clock and any visible tools.
 @MainActor
 final class ToolPanel: NSObject, NSWindowDelegate {
-    static let shared = ToolPanel()
+    static let shared = ToolPanel(defaults: .standard, viewport: { screen in
+        let target = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+            ?? NSScreen.main
+        return target?.visibleFrame
+    }, present: { panel in
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    })
+    private let defaults: UserDefaults
+    private let viewport: (NSScreen?) -> NSRect?
+    private let present: (NSPanel) -> Void
     private var panel: NSPanel?
+    private var bounds = NSRect.zero
+    private var contentHeight = ToolLayout.initialHeight
+
+    init(defaults: UserDefaults, viewport: @escaping (NSScreen?) -> NSRect?,
+         present: @escaping (NSPanel) -> Void) {
+        self.defaults = defaults
+        self.viewport = viewport
+        self.present = present
+    }
+
+    var isEnabled: Bool { defaults.bool(forKey: ToolPreferences.enabledKey) }
 
     func show(on screen: NSScreen? = nil) {
-        guard UserDefaults.standard.bool(forKey: ToolPreferences.enabledKey),
-              let target = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-                ?? NSScreen.main else { return }
+        guard isEnabled, let target = viewport(screen), !target.isEmpty else { return }
         let window = panel ?? makePanel()
         panel = window
-        if !window.isVisible || window.screen != target {
-            let visible = target.visibleFrame
-            window.setFrameOrigin(NSPoint(x: visible.midX - window.frame.width / 2,
-                                          y: visible.midY - window.frame.height / 2))
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        let center = !window.isVisible || bounds != target
+        bounds = target
+        layout(window, center: center)
+        present(window)
     }
 
     private func makePanel() -> NSPanel {
@@ -28,59 +44,101 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
         window.level = .floating
+        window.animationBehavior = .none
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        let view = NSHostingView(rootView: ToolsContent())
-        window.contentView = view
-        window.setContentSize(view.fittingSize)
+        let content = ToolsContent(close: { [weak self] in self?.close() }) { [weak self, weak window] height in
+            guard let self, let window, window === self.panel, height > 0 else { return }
+            self.contentHeight = ceil(height)
+            self.layout(window, center: false)
+        }
+        window.contentView = NSHostingView(rootView: content.defaultAppStorage(defaults))
         return window
+    }
+
+    /// Keep the title bar stationary when a tool changes height. Scroll instead of leaving the screen.
+    private func layout(_ window: NSPanel, center: Bool) {
+        let size = NSSize(width: ToolLayout.panelWidth, height: contentHeight)
+        let ideal = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        let width = min(ideal.width, bounds.width)
+        let height = min(ideal.height, bounds.height)
+        let x = center ? bounds.midX - width / 2 : window.frame.minX
+        let y = center ? bounds.midY - height / 2 : window.frame.maxY - height
+        let frame = NSRect(x: min(max(bounds.minX, x), bounds.maxX - width),
+                           y: min(max(bounds.minY, y), bounds.maxY - height),
+                           width: width, height: height)
+        if frame != window.frame { window.setFrame(frame, display: true, animate: false) }
     }
 
     func close() { panel?.close() }
 
     func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === panel else { return }
         panel = nil
+        window.contentView = nil
+        contentHeight = ToolLayout.initialHeight
     }
 }
 
-private struct ToolsContent: View {
-    @AppStorage(ToolPreferences.enabledKey) private var enabled = false
+struct ToolsContent: View {
+    @AppStorage(ToolPreferences.enabledKey) private var enabled = ToolPreferences.enabled
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
+    let close: () -> Void
+    let resize: (CGFloat) -> Void
 
     var body: some View {
-        VStack(spacing: ToolLayout.gap) {
-            if clock {
-                LocalClock()
-            } else {
-                Text("在 DockEcho 设置中选择要显示的小工具。")
-                    .foregroundStyle(.secondary)
-                    .padding()
+        ScrollView {
+            VStack(alignment: .leading, spacing: ToolLayout.gap) {
+                if clock { LocalClock() }
+                if !clock {
+                    Text("在 DockEcho 设置中选择要显示的小工具。")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding()
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(ToolLayout.margin)
+            .background(GeometryReader { geometry in
+                Color.clear.onAppear { resize(geometry.size.height) }
+                    .onChange(of: geometry.size.height, perform: resize)
+            })
         }
-        .padding(ToolLayout.margin)
-        .frame(width: ToolLayout.panelWidth)
-        .onExitCommand { ToolPanel.shared.close() }
-        .onChange(of: enabled) { if !$0 { ToolPanel.shared.close() } }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onExitCommand(perform: close)
+        .onChange(of: enabled) { if !$0 { close() } }
     }
 }
 
-private struct LocalClock: View {
-    @AppStorage(ToolPreferences.secondsKey) private var seconds = false
+struct LocalClock: View {
+    @AppStorage(ToolPreferences.secondsKey) private var seconds = ToolPreferences.showsSeconds
+
+    static func labels(at date: Date, seconds: Bool, locale: Locale = .autoupdatingCurrent,
+                       timeZone: TimeZone = .autoupdatingCurrent) -> (time: String, day: String) {
+        let time = Date.FormatStyle(date: .omitted, time: seconds ? .standard : .shortened,
+                                    locale: locale, timeZone: timeZone)
+        let day = Date.FormatStyle(locale: locale, timeZone: timeZone).month().day().weekday()
+        return (time.format(date), day.format(date))
+    }
 
     var body: some View {
         let start = Calendar.current.dateInterval(of: .minute, for: Date())?.start ?? Date()
         TimelineView(.periodic(from: start, by: seconds ? 1 : 60)) { time in
-            HStack(alignment: .center) {
-                Text(time.date, format: Date.FormatStyle(date: .omitted, time: seconds ? .standard : .shortened))
+            let labels = Self.labels(at: time.date, seconds: seconds)
+            HStack {
+                Text(labels.time)
                     .font(.system(size: ToolLayout.clockSize, weight: .medium, design: .rounded))
-                    .monospacedDigit()
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(ToolLayout.clockScale)
                 Spacer()
-                Text(time.date, format: .dateTime.month().day().weekday().locale(ToolLayout.locale))
+                Text(labels.day)
                     .font(.headline)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .combine)
             .padding(ToolLayout.margin)
-            .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: ToolLayout.radius))
+            .background(Color.accentColor.opacity(ToolLayout.tintOpacity),
+                        in: RoundedRectangle(cornerRadius: ToolLayout.radius, style: .continuous))
         }
     }
 }

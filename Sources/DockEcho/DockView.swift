@@ -88,6 +88,7 @@ final class IconsView: NSView {
     /// The item under the pointer (nil when none), its drawn rect for placement, and its hover area for tracking.
     var onHoverItem: ((DockItem?, NSRect, NSRect) -> Void)?
     var onPress: (() -> Void)?
+    lazy var toolPanel = ToolPanel.shared
     private var reportedIndex: Int?
     private var reportedArea = NSRect.zero
 
@@ -597,7 +598,7 @@ final class IconsView: NSView {
             add("Show in Finder", #selector(menuReveal(_:)))
         }
         if item.kind == .app, item.id == TrashMenuConstants.finderID,
-           UserDefaults.standard.bool(forKey: ToolPreferences.enabledKey) {
+           toolPanel.isEnabled {
             add(ToolLayout.menuTitle, #selector(menuTools))
         }
         if item.kind == .app && item.isRunning && item.id != "com.apple.finder" {
@@ -652,7 +653,7 @@ final class IconsView: NSView {
         alert.runModal()
     }
 
-    @objc private func menuTools() { ToolPanel.shared.show(on: window?.screen) }
+    @objc private func menuTools() { toolPanel.show(on: window?.screen) }
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
