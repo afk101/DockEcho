@@ -49,6 +49,12 @@ Typed values save on Return or when editing ends; invalid entries leave the last
 The next right-click uses this limit. Pinned items are separate and still appear at zero. **Dock Settings…** (⌘,)
 still opens the macOS Desktop & Dock pane.
 
+Enable **最近项目 → 项目启动组** to group local projects, Finder folders, files and apps.
+Choose the exact app for a project or file. Open **项目启动组…** from the menu bar or
+right-click Finder in a copy. Switching groups never launches anything. Choose **打开这组**
+for checked resources, **打开** for one resource, or **只重试失败项** to retry only checked failures.
+See [verification and screenshots](.scratch/dockecho-suite/launch-groups/README.md).
+
 Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 
 ## Multiple displays (fixed in 1.2)

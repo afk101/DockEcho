@@ -1,0 +1,73 @@
+# Project launch groups / 2 of 17 / #90 7654987293
+Local time: Asia/Shanghai (UTC+08:00)
+macOS 26.5 arm64
+Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+base 546c9f37b3c9fc6102df3ebf7429e5123eacdc2c
+product 592b896b273cd297489b83481302e15d778ec5d1
+probe 8c98fd960c7f9dd347aa996936ee0f2774f868d5
+
+Before: LaunchGroupMenuTests/testMenuBarEntryIsOptInAndIndependentOfToolsAndPins
+XCTUnwrap failed: expected non-nil value of type "NSMenuItem"
+
+swift test list: 197 registered
+Omitted (foreground): DockEchoTests.CustomLimitWindowTests/testCommitOnEndEditingAndInvalidDraftsKeepTheLastLimit
+
+focused
+Test Suite 'Selected tests' passed at 2026-12-13 00:14:49.645.
+	 Executed 47 tests, with 0 failures (0 unexpected) in 15.336 (15.344) seconds
+New cases: 12
+DockEchoTests.LaunchGroupMenuTests/testMenuBarEntryIsOptInAndIndependentOfToolsAndPins
+DockEchoTests.LaunchGroupMenuTests/testStatusAndFinderShareOnePanelNoLaunchOnSelectionAndRetryOnlyMissingFile
+DockEchoTests.LaunchGroupSettingsTests/testLongGroupAndDuplicateNamesInLightAndCompactDarkEditor
+DockEchoTests.LaunchGroupSettingsTests/testNewEditEndPickRemoveAndColdReopenUsingNativeControls
+DockEchoTests.LaunchGroupStoreTests/testChangingReceiverDoesNotAcceptAReplacementDocumentOrStaleReply
+DockEchoTests.LaunchGroupStoreTests/testCreateRenameSelectDeleteAndColdReloadDoNotOpenOrAlterPins
+DockEchoTests.LaunchGroupStoreTests/testOnlyFailuresRetryAndOnlyExplicitSingleCanOpenUnchecked
+DockEchoTests.LaunchGroupStoreTests/testUnreadableCatalogCannotBeAccidentallyOverwritten
+DockEchoTests.LaunchTargetTests/testCallbackRejectsDifferentCopyWrongIDErrorsAndChangeInFlight
+DockEchoTests.LaunchTargetTests/testEachKindRoundTripsAndRequestsOnlyItsExactInstallation
+DockEchoTests.LaunchTargetTests/testRejectedSelectionsIncludeRemoteLinksScriptsAndTerminalDelivery
+DockEchoTests.LaunchTargetTests/testRejectsReplacedFilesPackagesAndExecutablesBeforeDelivery
+
+full-debug
+Test Suite 'Selected tests' passed at 2026-12-13 00:15:19.449.
+	 Executed 196 tests, with 0 failures (0 unexpected) in 29.159 (29.184) seconds
+
+full-release
+Test Suite 'Selected tests' passed at 2026-12-13 00:16:36.583.
+	 Executed 196 tests, with 0 failures (0 unexpected) in 29.088 (29.112) seconds
+
+swift build -c release -j 4
+Build complete! (15.84s)
+.build/release/DockEcho: Mach-O 64-bit executable arm64
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+
+bash .scratch/dockecho-suite/launch-groups/check.sh
+Delivery boundary: independent sample processes, proxy for Finder. No Launch Services dispatch.
+save pid=78062 groups=2 rows=5 checked=4 selected=另一组
+reopen pid=78063 group=书展布置 menu+copy presentations=2 receipts=0
+received pid=78065 id=org.dockecho.sample.editor app=工作/编辑器.app proxy=false resource=书展.code-workspace marker={"folders":[{"path":"海报"}]}
+received pid=78066 id=com.apple.finder app=/System/Library/CoreServices/Finder.app proxy=true resource=海报 marker=海报样本
+received pid=78067 id=org.dockecho.sample.editor app=工作/编辑器.app proxy=false resource=提纲.txt marker=原始提纲
+received pid=78068 id=org.dockecho.sample.calendar app=日历.app proxy=false resource=- marker=app-only
+received pid=78069 id=org.dockecho.sample.editor app=工作/编辑器.app proxy=false resource=书展.code-workspace marker={"folders":[{"path":"海报"}]}
+received pid=78070 id=com.apple.finder app=/System/Library/CoreServices/Finder.app proxy=true resource=海报 marker=海报样本
+received pid=78071 id=org.dockecho.sample.calendar app=日历.app proxy=false resource=- marker=app-only
+received pid=78072 id=org.dockecho.sample.editor app=工作/编辑器.app proxy=false resource=提纲.txt marker=原始提纲
+PASS first=4 missing=3 failure=提纲.txt retry=1 unchecked=0 wrong-copy=0 disabled=closed
+
+NSView.cacheDisplay (width x height, SHA-256)
+panel-compact.png 320x244 ff8fb928a249c52e9fa024410f7a37e6fee2014eccedaf1c03fed737640f503b
+panel-dark.png 344x484 ff65fa152a2365113d6ee543059a5df1c57bb8c64a12dcfe50a2debaca1f9f55
+panel-light.png 446x394 9a67facf2fc72210904b958a5d3839d4a94fb553f9ba8654ec00b6e5b2be4c5d
+settings-dark.png 372x481 9063841ffbc84f5148a435c3ae28cc7413d24f0d2bceb76dd3e566b7cf45f964
+settings-light.png 552x466 ce11eab791e1ba8d22b09750a0434fb888479ed54cc074b7cf7d498444a92f93
