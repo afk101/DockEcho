@@ -537,6 +537,13 @@ final class IconsView: NSView {
 
     // MARK: Drag and drop
 
+    var openDroppedFiles: ([URL], URL) -> Void = { urls, app in
+        NSWorkspace.shared.open(urls, withApplicationAt: app,
+                                configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
+        }
+    }
+
     private func highlightDrop(_ index: Int?) {
         guard index != dropIndex else { return }
         CATransaction.begin()
@@ -554,7 +561,7 @@ final class IconsView: NSView {
         CATransaction.commit()
     }
 
-    private func dropOperation(_ sender: NSDraggingInfo, on item: DockItem) -> NSDragOperation {
+    private func dropOperation(_ sender: NSDraggingInfo, on item: DockItem, urls: [URL]? = nil) -> NSDragOperation {
         let mask = sender.draggingSourceOperationMask
         let board = sender.draggingPasteboard
         switch item.kind {
@@ -565,7 +572,10 @@ final class IconsView: NSView {
             return .move
         case .app:
             guard UserDefaults.standard.object(forKey: FileTrayConstants.openWithDropKey) as? Bool
-                    ?? FileTrayConstants.openWithDropDefault else { return [] }
+                    ?? FileTrayConstants.openWithDropDefault,
+                  Bundle(url: item.url)?.bundleIdentifier == item.id,
+                  !FileDrop.requiresRunConfirmation(appID: item.id, urls: urls ?? FileDrop.urls(from: board))
+            else { return [] }
             return FileDrop.operation(for: mask, pasteboard: board)
         default: return []
         }
@@ -588,18 +598,15 @@ final class IconsView: NSView {
         defer { highlightDrop(nil) }
         // An app may quit during a drag and shift the Trash under the pointer.
         guard let i = dropIndex, i == index(at: convert(sender.draggingLocation, from: nil)),
-              !dropOperation(sender, on: items[i]).isEmpty,
-              let urls = FileDrop.urls(from: sender.draggingPasteboard) else { return false }
+              let urls = FileDrop.urls(from: sender.draggingPasteboard),
+              !dropOperation(sender, on: items[i], urls: urls).isEmpty else { return false }
         switch items[i].kind {
         case .trash:
             NSWorkspace.shared.recycle(urls) { _, error in
                 if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
             }
         case .app:
-            NSWorkspace.shared.open(urls, withApplicationAt: items[i].url,
-                                    configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
-            }
+            openDroppedFiles(urls, items[i].url)
         default: return false
         }
         return true
