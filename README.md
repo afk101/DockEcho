@@ -6,6 +6,12 @@ and shows window previews above the icons of the real Dock and of every copy.
 
 *Imagined by Daniel Glazman, created by Anthropic Claude.*
 
+[中文设置指南](docs/settings.md) · [十页实绘和本机构建验收](.scratch/dockecho-suite/integration/README.md)
+
+This checkout integrates the new settings locally. Its existing version number is unchanged;
+this is not a new published release. For a local build without installation or launch, run
+`SIGN_IDENTITY=- ./build.sh`. The archive and validation steps are in the acceptance notes.
+
 ## Build
 Requirements: macOS 12.3+, Xcode 15+ or the matching Command Line Tools (`xcode-select --install`).
 
@@ -20,15 +26,21 @@ Screen Recording) to the app and to where it is launched from. Launched from the
 folder, the app is replaced at every build; a downloaded copy may even be run by macOS from a
 hidden temporary location (Gatekeeper's "app translocation"). In both cases the permissions
 can look granted in System Settings and still not work, and the window previews stay empty.
-From `/Applications`, they hold.
+A stable location and signing identity help keep the permissions valid.
 
-A menu bar icon gives access to: About, DockEcho Settings…, Dock Settings… (opens System Settings > Desktop & Dock), Refresh Dock, Also Show on the Display with the Real Dock, Open Apps on DockEcho's Display, Keep Windows Clear of the Copies, Show Window Previews, Permissions, Copy Diagnostics, Quit.
+From the menu bar, choose **DockEcho 设置…**. Its Chinese sidebar covers general options,
+recent projects, app shortcuts, window previews, privacy, displays and appearance, files and
+tray, mouse actions, system and keyboard shortcuts, and tools. The four general settings
+also appear in the menu, alongside About, Dock Settings…, Refresh Dock, Permissions,
+Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appear in the menu.
+The update check and optional weather searches contact GitHub and Open-Meteo only on request.
+Music controls use Apple Events only when clicked and may require Automation permission.
 
-**DockEcho Settings…** saves the maximum number of recent projects for the stable release of
-Visual Studio Code. Choose a preset (0–7, 10, 15, or 20), or type a whole number from 0 to
+**最近项目** sets a per-app limit. Stable Visual Studio Code is enabled by default;
+Cursor, Xcode, Finder and pinned items are opt-in. Choose a preset (0–7, 10, 15, or 20), or type a whole number from 0 to
 500. The default is 5; 0 hides the list and skips reading history. Presets save immediately.
 Typed values save on Return or when editing ends; invalid entries leave the last limit in place.
-The next right-click on the stable VS Code icon uses the saved limit. **Dock Settings…** (⌘,)
+The next right-click uses this limit. Pinned items are separate and still appear at zero. **Dock Settings…** (⌘,)
 still opens the macOS Desktop & Dock pane.
 
 Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
@@ -37,7 +49,7 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 - One copy per display, identified by its display ID: plugging, unplugging or rearranging
   displays keeps the existing copies, adds or removes only what changed, and is applied once
   macOS has finished reconfiguring (a first pass after 0.3 s, a second after 1.5 s).
-- The display without a copy is the one that currently shows the real Dock. macOS moves the
+- By default the display without a copy is the one that currently shows the real Dock. macOS moves the
   real Dock to another display when you push the pointer against its bottom edge; DockEcho
   follows it (through the Accessibility API, checked every second). Without Accessibility
   access, the primary display is assumed.
@@ -46,7 +58,7 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 
 ## Windows under a copy
 macOS keeps filled, zoomed and tiled windows clear of the real Dock only: on the other
-displays, they end up under DockEcho's copy. **Keep Windows Clear of the Copies** (menu, on by
+displays, they end up under DockEcho's copy. **为程序坞留出空间** (Keep Windows Clear of the Copies, on by
 default) shortens the windows of the active app that are snapped to the Dock's edge of a
 display with a copy, so they stop at the copy's shelf. Windows placed by hand elsewhere are
 left alone, as is everything while a mouse button is down (drag, live resize) and while the
@@ -55,24 +67,29 @@ Dock auto-hides. Needs Accessibility access.
 ## Clicking an icon in a copy
 - Running apps are activated through LaunchServices, like the real Dock (which also sends the
   app a "reopen"): since macOS 14, `NSRunningApplication.activate()` is ignored when called from
-  an app that is not active, and DockEcho never is.
-- **Open Apps on DockEcho's Display** (menu, off by default): when the app has no window on the
+  an app that is not active, and DockEcho usually runs in the background.
+- **在点击图标的屏幕打开应用** (Open Apps on DockEcho's Display, off by default): when the app has no window on the
   display whose copy was clicked, its main window is moved and centered there (shrunk if
   needed); if it already has one there, that window is raised. For an app being launched,
   DockEcho waits up to 15 s for its first window. Needs Accessibility access; the menu shows
   a "Grant … Access" item when the permission is missing.
 
 ## Window previews (new in 1.2)
-Hover an app's icon, in the real Dock or in any copy: after 0.3 s its windows appear above
-the icon as thumbnails (beside it when the Dock is on the left or right).
-- Click a thumbnail to bring that window to the front **on the display of the Dock you used**:
+Hover an app's icon in the real Dock or a copy. By default its windows appear after 0.3 s
+above the icon (beside a vertical Dock). Automatic layout switches to a list for many
+windows or little space. You can adjust the delay, sort order, size and layout.
+- By default, click a thumbnail to bring that window to the front **on the display of the Dock you used**:
   DockEcho un-minimizes it, moves it there if it is on another display (keeping its size
-  and relative position), activates its app and raises it.
+  and relative position), activates its app and raises it. Option-click keeps it on its original
+  display. You can reverse this preference. Right-click for more window actions.
 - Hover a thumbnail to show its close button. If the app asks to save first, the window is
   brought forward on that same display so the dialog can be seen.
-- Moving to another icon switches the previews at once; clicking elsewhere or leaving the
-  icon and the previews for a quarter of a second hides them.
-- Toggle with **Show Window Previews** in the menu.
+- Moving along the Dock switches previews. When you head towards the preview panel, a brief
+  grace period helps avoid switching to a neighboring icon. Click elsewhere or leave both
+  the icon and the preview to dismiss it.
+- Toggle **显示窗口预览** in the menu. To also pause folder previews, use **预览隐私**.
+  Exclusions can cover an app or a display. Mirror detection does not cover every third-party
+  sharing tool; pause all previews before sharing if in doubt.
 
 Permissions:
 - **Accessibility** (called **Device Control and Data Access** since macOS 27) (required): lists, raises, moves and closes windows, and watches the
@@ -121,7 +138,8 @@ Limits:
 ## Staying in sync with the main Dock
 The `com.apple.dock` preferences are watched continuously (notification + a check every second):
 any change made in System Settings > Desktop & Dock, or to the pinned apps of the real Dock,
-is applied to every copy within about a second.
+is applied to every copy within about a second. Per-display overrides of size, position and
+auto-hide take precedence until reset.
 
 Supported settings:
 - Icon size (`tilesize`), magnification (`magnification`, `largesize`)
@@ -135,7 +153,9 @@ Supported settings:
 - Pinned apps, spacers (`spacer-tile`), folders/files (`persistent-others`), Trash
 
 Not supported (no public API or too complex): minimized windows in the Dock, minimize effect,
-stacks (fan/grid), custom Dock tile artwork, drag and drop except for moving Finder files and folders to the Trash.
+stacks (fan/grid) or custom Dock tile artwork. On copies you can optionally hover a pinned
+folder to browse one level, drop files onto apps, or share a temporary file tray across displays.
+The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
 
 ## Notes
 - Animations: each icon is a Core Animation layer driven by the display's refresh
@@ -150,4 +170,5 @@ stacks (fan/grid), custom Dock tile artwork, drag and drop except for moving Fin
   If neither check is available, it keeps the last known icon (empty at startup).
 - Window Layouts (versions 1.1 to 1.2.1) has been removed. Layouts it saved can be deleted:
   `~/Library/Application Support/DockEcho/layouts.json`.
-- To start at login: System Settings > General > Login Items > add /Applications/DockEcho.app.
+- For login at startup, see **系统与快捷键**. On macOS 13 or newer you can request it in the
+  app and approve it in System Settings if required. On macOS 12, use Users & Groups > Login Items.
