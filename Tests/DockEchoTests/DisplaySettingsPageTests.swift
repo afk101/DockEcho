@@ -17,6 +17,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let first = model.edit(a)
         first.orientation.wrappedValue = .left
         first.tileSize.wrappedValue = 32
+        first.runningItems.wrappedValue = .local
         first.isEnabled.wrappedValue = false
         model.select(b)
         let second = model.edit(b)
@@ -29,8 +30,9 @@ final class DisplaySettingsPageTests: XCTestCase {
         XCTAssertEqual(model.profile, DisplayPreferences(orientation: .right, autohide: true, tileSize: 72))
         model.refresh([a])
         second.tileSize.wrappedValue = 128
+        second.runningItems.wrappedValue = .mirror
         XCTAssertEqual(model.selected, a)
-        XCTAssertEqual(model.profile, DisplayPreferences(isEnabled: false, orientation: .left, tileSize: 32))
+        XCTAssertEqual(model.profile, DisplayPreferences(isEnabled: false, orientation: .left, tileSize: 32, runningItems: .local))
         model.refresh([])
         XCTAssertNil(model.selected)
         model.refresh([a, b])
@@ -101,7 +103,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let segments = try controls(NSSegmentedControl.self, in: first)
         let switches = try controls(NSSwitch.self, in: first)
         let sliders = try controls(NSSlider.self, in: first)
-        XCTAssertEqual(segments.map(\.selectedSegment), [0, 0, 0])
+        XCTAssertEqual(segments.map(\.selectedSegment), [0, 0, 0, 0])
         XCTAssertEqual(switches.map(\.state), [.off, .on, .off])
         XCTAssertEqual(sliders.map(\.isEnabled), [true, true, true])
         let temporary = try XCTUnwrap(switches.first)
@@ -114,7 +116,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         XCTAssertTrue(DisplayPreferences.load(for: b.id, defaults: defaults).isEnabled)
         enabled.state = .on
         XCTAssertTrue(enabled.sendAction(enabled.action, to: enabled.target))
-        for (control, selection) in zip(segments, [1, 2, 2]) {
+        for (control, selection) in zip(segments, [1, 1, 2, 2]) {
             control.selectedSegment = selection
             XCTAssertTrue(control.sendAction(control.action, to: control.target))
         }
@@ -122,16 +124,18 @@ final class DisplaySettingsPageTests: XCTestCase {
             control.doubleValue = control.minValue + fraction * (control.maxValue - control.minValue)
             XCTAssertTrue(control.sendAction(control.action, to: control.target))
         }
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: defaults).runningItems, .local)
+        XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: defaults).runningItems, .mirror)
         let countSwitch = try XCTUnwrap(switches.last)
         countSwitch.state = .on
         XCTAssertTrue(countSwitch.sendAction(countSwitch.action, to: countSwitch.target))
         first.close()
 
         let again = try open()
-        XCTAssertEqual(try controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [1, 2, 2])
+        XCTAssertEqual(try controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [1, 1, 2, 2])
         XCTAssertEqual(try controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
-        XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, autohide: false, tileSize: 72))
+        XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, autohide: false, tileSize: 72, runningItems: .local))
         XCTAssertEqual(model.appearance, DockAppearance(theme: .dark, opacity: 0.75, cornerRadius: 18, showsWindowCounts: true))
         // Use the same two bindings as the reset buttons, not a direct write to the preference domain.
         model.edit(a).wrappedValue = DisplayPreferences()
@@ -139,7 +143,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         again.close()
 
         let restored = try open()
-        XCTAssertEqual(try controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0])
+        XCTAssertEqual(try controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0, 0])
         XCTAssertEqual(try controls(NSSwitch.self, in: restored).map(\.state), [.off, .on, .off])
         XCTAssertEqual(try controls(NSSlider.self, in: restored).map(\.isEnabled), [false, true, false])
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + a.id))

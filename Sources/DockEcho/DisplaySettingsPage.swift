@@ -119,6 +119,16 @@ struct DisplaySettingsPage: View {
     private func displayRows(_ profile: Binding<DisplayPreferences>) -> some View {
         SettingsToggle("在此屏幕显示副本", detail: "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
         Divider()
+        SettingsRow("运行应用", detail: "固定图标保留。其他应用可从菜单栏的“\(DisplayPreferenceConstants.runningMenuTitle)”打开。") {
+            Picker("运行应用", selection: profile.runningItems) {
+                Text("镜像全部").tag(RunningItemMode.mirror)
+                Text("本屏运行项").tag(RunningItemMode.local)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+            .accessibilityHint("本屏模式只显示在此屏幕有可见窗口的未固定应用。")
+        }
+        Divider()
         SettingsRow("位置") {
             Picker("位置", selection: profile.orientation) {
                 Text("跟随系统").tag(DockOrientation?.none)
@@ -177,7 +187,7 @@ struct DisplaySettingsPage: View {
             sizeRow("圆角", value: preferences.cornerRadius, range: DisplayPreferenceConstants.cornerRadii,
                     automatic: "自动", fallback: DockMetrics(settings: model.profile.applying(to: controller.settings)).cornerRadius)
             Divider()
-            SettingsToggle("显示窗口数量", detail: "左下角显示当前桌面的窗口数，不含最小化窗口。右上角保留通知角标。",
+            SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，右上角保留通知。",
                            isOn: preferences.showsWindowCounts)
             Divider()
             resetButton("恢复默认外观", disabled: model.appearance == DockAppearance()) {
