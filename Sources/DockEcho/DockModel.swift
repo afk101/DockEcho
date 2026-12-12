@@ -161,7 +161,7 @@ enum DockModel {
 
         // 3. Folders / files (persistent-others), then the Trash
         addDivider(.separator)
-        for entry in entries("persistent-others") {
+        for entry in defaults.presentationProtected ? [] : entries("persistent-others") {
             guard let t = tile(entry) else { continue }
             result.append(DockItem(id: t.url.path, url: t.url,
                                    name: t.label ?? FileManager.default.displayName(atPath: t.url.path),

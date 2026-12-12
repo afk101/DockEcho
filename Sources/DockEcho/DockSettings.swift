@@ -38,10 +38,10 @@ struct DockSettings: Equatable {
     }
 
     /// Raw snapshot of every relevant key: used to detect changes.
-    static func rawSnapshot() -> NSDictionary {
+    static func rawSnapshot(includeFiles: Bool = true) -> NSDictionary {
         CFPreferencesAppSynchronize(appID)
         let d = NSMutableDictionary()
-        for k in keys {
+        for k in keys where includeFiles || k != "persistent-others" {
             if let v = value(k) { d[k] = v }
         }
         return d

@@ -171,6 +171,7 @@ final class IconsView: NSView {
         scales = Array(repeating: 1, count: newItems.count)
         anchor = nil
         tipIndex = nil
+        tipText.string = nil
         // Do not publish an old local point while the window and its subviews change size.
         // Keep the last reported index so a pointer now outside can still send .away.
         hoverPoint = nil
@@ -191,7 +192,8 @@ final class IconsView: NSView {
     }
 
     /// Swap only the changed icon bitmaps; keep hover, magnification and bounce intact.
-    func updateBadges(_ labels: [String: String]) {
+    func updateBadges(_ values: [String: String]) {
+        let labels = defaults.presentationProtected ? [:] : values
         let old = badges
         badges = labels
         CATransaction.begin()
@@ -202,7 +204,8 @@ final class IconsView: NSView {
         CATransaction.commit()
     }
 
-    func updateWindowCounts(_ counts: [String: Int]) {
+    func updateWindowCounts(_ values: [String: Int]) {
+        let counts = defaults.presentationProtected ? [:] : values
         guard counts != windowCounts else { return }
         let previous = windowCounts
         windowCounts = counts
@@ -242,7 +245,7 @@ final class IconsView: NSView {
 
     private func setImage(of layer: CALayer, for item: DockItem) {
         var badge = item.kind == .app ? badges[item.id] : nil
-        if item.kind == .fileTray, !fileTray.tray.store.items.isEmpty {
+        if item.kind == .fileTray, !defaults.presentationProtected, !fileTray.tray.store.items.isEmpty {
             badge = String(fileTray.tray.store.items.count)
         }
         layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,

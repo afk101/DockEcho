@@ -62,8 +62,11 @@ final class DockWindow: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    func update(items newItems: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
+    func update(items source: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
                 centerTiles: Bool = false, style: DockStyle = DockStyle()) {
+        // A pinned file can disclose its contents through the icon alone. Keep the source intact.
+        let newItems = root.icons.defaults.presentationProtected
+            ? source.filter { $0.kind != .folder && $0.kind != .fileTray && $0.kind != .windowPins } : source
         items = newItems
         reduceMotion = style.reduceMotion
         screenFrame = screen.frame
@@ -108,6 +111,8 @@ final class DockWindow: NSPanel {
             root.icons.resumeHover(atWindowPoint: convertPoint(fromScreen: mouseLocation()))
         }
     }
+
+    func resetHover() { root.icons.resetHover() }
 
     func updateBadges(_ labels: [String: String]) {
         root.icons.updateBadges(labels)
@@ -265,7 +270,7 @@ final class DockController: ObservableObject {
     private let realDock: DockMonitoring
     private let cover: DockCovering
     private let privacy: PreviewPrivacy
-    private var privacyObservation: AnyCancellable?
+    private var privacyObservers = Set<AnyCancellable>()
     private let present: @MainActor (DockWindow) -> Void
     private var badgeLabels: [String: String] = [:]
     private var windowSample = DockWindowSample()
@@ -287,7 +292,10 @@ final class DockController: ObservableObject {
         self.present = present
         panels.dragWindows = DragWindowController(defaults: defaults, privacy: self.privacy)
         panels.dragWindows?.onBegin = { [weak self] in self?.dismissPreviews() }
-        privacyObservation = self.privacy.invalidated.sink { [weak self] in self?.dockBoundsChanged() }
+        self.privacy.invalidated.sink { [weak self] in self?.dockBoundsChanged() }.store(in: &privacyObservers)
+        self.privacy.presentationChanged.sink { [weak self] protected in
+            self?.presentationChanged(protected)
+        }.store(in: &privacyObservers)
         self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
     }
 
@@ -353,8 +361,8 @@ final class DockController: ObservableObject {
     }
 
     func start() {
-        TrashState.refresh()
-        lastRaw = DockSettings.rawSnapshot()
+        if !privacy.presentationProtected { TrashState.refresh() }
+        lastRaw = DockSettings.rawSnapshot(includeFiles: !privacy.presentationProtected)
         refreshBadges()
         observeRunningApplications()
         reconcileWindows()
@@ -441,7 +449,23 @@ final class DockController: ObservableObject {
         }
     }
 
-    private func refreshBadges() {
+    private func presentationChanged(_ protected: Bool) {
+        // A relayout normally resumes a hover. This transition must require a fresh pointer event.
+        hoverSource = nil
+        windows.values.forEach { $0.resetHover() }
+        if protected {
+            badgeLabels = [:]
+            windows.values.forEach { $0.updateBadges([:]) }
+        } else if prefsTimer != nil {
+            // A refresh during protection deliberately omitted persistent-others.
+            items = modelItems(for: settings)
+        }
+        updateWindowSampling()
+        layoutWindows()
+    }
+
+    func refreshBadges() {
+        guard !privacy.presentationProtected else { return }
         let labels = realDock.badgeLabels()
         guard labels != badgeLabels else { return }
         badgeLabels = labels
@@ -454,8 +478,8 @@ final class DockController: ObservableObject {
     }
 
     private func updateWindowSampling() {
-        let local = windows.keys.contains { profiles[$0]?.preferences.runningItems == .local }
-        let enabled = local || (style.appearance.showsWindowCounts && !windows.isEmpty)
+        let local = !privacy.presentationProtected && windows.keys.contains { profiles[$0]?.preferences.runningItems == .local }
+        let enabled = local || (!privacy.presentationProtected && style.appearance.showsWindowCounts && !windows.isEmpty)
         // Include screens without a copy so their windows cannot be attributed to another screen.
         let displays = local ? MoveDisplay.connected() : []
         guard enabled != countingWindows || displays != sampleDisplays else { return }
@@ -472,12 +496,15 @@ final class DockController: ObservableObject {
 
     /// Use one background snapshot per refresh for all displays. Never sample when disabled.
     func refreshWindowCounts() {
-        guard countingWindows, !changingScreens, countRefresh == nil else { return }
+        guard countingWindows, !privacy.presentationProtected, !changingScreens, countRefresh == nil else { return }
         var owners: [pid_t: String] = [:]
         for app in regularApplications { owners[app.processIdentifier] = app.bundleIdentifier }
         countRefresh = Task { [weak self, owners, sampleDisplays, readWindows] in
             guard !Task.isCancelled else { return }
-            let counts = await Task.detached(priority: .utility) { readWindows(owners, sampleDisplays) }.value
+            let sample = Task.detached(priority: .utility) {
+                Task.isCancelled ? nil : readWindows(owners, sampleDisplays)
+            }
+            let counts = await withTaskCancellationHandler { await sample.value } onCancel: { sample.cancel() }
             guard !Task.isCancelled, let self else { return }
             self.countRefresh = nil
             if self.windowSample.receive(counts) { self.layoutWindows(sampleOnly: true) }
@@ -488,8 +515,8 @@ final class DockController: ObservableObject {
     @objc func checkPreferences() {
         refreshBadges()   // badge changes do not change the Dock preferences
         refreshWindowCounts()
-        let trashChanged = TrashState.refresh()   // empty <-> full Trash icon
-        let raw = DockSettings.rawSnapshot()
+        let trashChanged = !privacy.presentationProtected && TrashState.refresh()   // empty <-> full Trash icon
+        let raw = DockSettings.rawSnapshot(includeFiles: !privacy.presentationProtected)
         if !raw.isEqual(lastRaw) {
             lastRaw = raw
             reconcileWindows()
@@ -534,7 +561,7 @@ final class DockController: ObservableObject {
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
-        guard panels.dragWindows?.active != true else { return }
+        guard !privacy.presentationProtected, panels.dragWindows?.active != true else { return }
         switch hover {
         case .app, .folder:
             if let hoverSource, hoverSource !== source { dismissPreviews() }
