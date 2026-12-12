@@ -41,8 +41,8 @@ final class DockEchoShortcuts: ObservableObject {
         observer = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshAvailability() }
-        trayEnabled = defaults.fileTrayEnabled
-        searchEnabled = defaults.windowSearchEnabled
+        trayEnabled = defaults.fileTrayAvailable
+        searchEnabled = defaults.windowSearchEnabled && !defaults.presentationProtected
         for action in ShortcutAction.allCases {
             guard let data = defaults.data(forKey: action.rawValue),
                   let choice = try? JSONDecoder().decode(ShortcutPreference.self, from: data),
@@ -62,7 +62,7 @@ final class DockEchoShortcuts: ObservableObject {
 
     func refreshAvailability() {
         refreshFileTray()
-        let enabled = defaults.windowSearchEnabled
+        let enabled = defaults.windowSearchEnabled && !defaults.presentationProtected
         guard observer != nil, searchEnabled != enabled else { return }
         searchEnabled = enabled
         if !enabled && recording == .openWindowSearch { cancelRecording() }
@@ -70,7 +70,7 @@ final class DockEchoShortcuts: ObservableObject {
     }
 
     func refreshFileTray() {
-        let enabled = defaults.fileTrayEnabled
+        let enabled = defaults.fileTrayAvailable
         guard observer != nil, trayEnabled != enabled else { return }
         trayEnabled = enabled
         if !enabled && recording == .openFileTray { cancelRecording() }

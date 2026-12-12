@@ -683,7 +683,7 @@ final class IconsView: NSView {
         let board = sender.draggingPasteboard
         switch item.kind {
         case .fileTray:
-            guard fileTray.tray.defaults.fileTrayEnabled else { return [] }
+            guard !defaults.presentationProtected, fileTray.tray.defaults.fileTrayAvailable else { return [] }
             return FileDrop.operation(for: mask, pasteboard: board)
         case .trash:
             guard mask.contains(.move),
@@ -806,7 +806,7 @@ final class IconsView: NSView {
             add("Show in Finder", #selector(menuReveal(_:)))
         }
         if item.kind == .app, item.id == TrashMenuConstants.finderID {
-            if panels.launchGroups.enabled { add(LaunchGroupDefaults.menuTitle, #selector(menuGroups)) }
+            if defaults.launchGroupsAvailable { add(LaunchGroupDefaults.menuTitle, #selector(menuGroups)) }
             if toolPanel.isEnabled { add(ToolLayout.menuTitle, #selector(menuTools)) }
         }
         if item.kind == .app && item.isRunning && item.id != "com.apple.finder" {
@@ -818,7 +818,10 @@ final class IconsView: NSView {
 
     @objc private func menuTools() { toolPanel.show(on: window?.screen) }
 
-    @objc private func menuGroups() { panels.launchPanel.show(on: window?.screen) }
+    @objc private func menuGroups() {
+        guard defaults.launchGroupsAvailable else { return }
+        panels.launchPanel.show(on: window?.screen)
+    }
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }

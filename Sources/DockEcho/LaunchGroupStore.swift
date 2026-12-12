@@ -1,6 +1,12 @@
 import AppKit
 import Combine
 
+extension UserDefaults {
+    var launchGroupsAvailable: Bool {
+        !presentationProtected && (object(forKey: LaunchGroupDefaults.enabledKey) as? Bool ?? LaunchGroupDefaults.enabled)
+    }
+}
+
 struct LaunchGroup: Codable, Equatable, Identifiable {
     struct Entry: Codable, Equatable, Identifiable {
         var id = UUID()
@@ -41,7 +47,8 @@ final class LaunchGroupStore: ObservableObject {
         }
     }
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
+    private var protection: AnyCancellable?
     private let submit: ApplicationTarget.Submit
     private var last: (group: UUID, action: Action, time: TimeInterval)?
     private var selectionIndex: Int? { groups.firstIndex { $0.id == catalog.selection } }
@@ -54,11 +61,17 @@ final class LaunchGroupStore: ObservableObject {
     private(set) var unreadable = false
     var groups: [LaunchGroup] { catalog.groups }
     var selected: LaunchGroup? { selectionIndex.map { groups[$0] } }
-    var enabled: Bool { defaults.object(forKey: LaunchGroupDefaults.enabledKey) as? Bool ?? LaunchGroupDefaults.enabled }
+    var enabled: Bool { defaults.launchGroupsAvailable }
 
     init(defaults: UserDefaults, submit: @escaping ApplicationTarget.Submit = ApplicationTarget.workspace) {
         self.defaults = defaults
         self.submit = submit
+        protection = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .sink { [weak self] _ in
+                guard let self, self.defaults.presentationProtected else { return }
+                self.status.removeAll()
+                self.last = nil
+            }
         guard let stored = defaults.object(forKey: LaunchGroupDefaults.catalogKey) else { return }
         guard let data = stored as? Data, let loaded = try? JSONDecoder().decode(Catalog.self, from: data),
               loaded.isValid else { unreadable = true; return }
@@ -86,7 +99,7 @@ final class LaunchGroupStore: ObservableObject {
     @discardableResult
     func rename(_ id: UUID, to proposed: String) -> Bool {
         let name = proposed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let index = groups.firstIndex(where: { $0.id == id }), !name.isEmpty,
+        guard !defaults.presentationProtected, let index = groups.firstIndex(where: { $0.id == id }), !name.isEmpty,
               !name.contains(where: \.isNewline), !groups.contains(where: { $0.id != id && $0.name == name })
         else { return false }
         if groups[index].name != name { catalog.groups[index].name = name }
@@ -94,7 +107,7 @@ final class LaunchGroupStore: ObservableObject {
     }
 
     func delete(_ id: UUID) {
-        guard let group = selected, group.id == id else { return }
+        guard !defaults.presentationProtected, let group = selected, group.id == id else { return }
         let remaining = groups.filter { $0.id != id }
         catalog = Catalog(groups: remaining, selection: remaining.first?.id)
         for entry in group.entries { status[entry.id] = nil }
@@ -108,13 +121,13 @@ final class LaunchGroupStore: ObservableObject {
     }
 
     func remove(_ id: UUID) {
-        guard let i = selectionIndex, groups[i].entries.contains(where: { $0.id == id }) else { return }
+        guard !defaults.presentationProtected, let i = selectionIndex, groups[i].entries.contains(where: { $0.id == id }) else { return }
         catalog.groups[i].entries.removeAll { $0.id == id }
         status[id] = nil
     }
 
     func setChecked(_ value: Bool, for id: UUID) {
-        guard let i = selectionIndex, let j = groups[i].entries.firstIndex(where: { $0.id == id }) else { return }
+        guard !defaults.presentationProtected, let i = selectionIndex, let j = groups[i].entries.firstIndex(where: { $0.id == id }) else { return }
         catalog.groups[i].entries[j].checked = value
     }
 
@@ -146,14 +159,28 @@ final class LaunchGroupStore: ObservableObject {
         last = (group, action, now)
         let batch = UUID()
         for item in items { status[item.id] = .opening(batch) }
+        // Launch Services can reply after entry *and* exit. Retire the batch before
+        // rechecking local document or installation identities, not just before drawing.
         for item in items {
-            item.target.open(submit: submit) { [weak self] issue in
+            guard enabled, status[item.id] == .opening(batch) else { break }
+            item.target.open(submit: currentSubmission(item.id, batch: batch)) { [weak self] issue in
                 DispatchQueue.main.async { self?.finish(item.id, batch: batch, issue: issue) }
             }
         }
         let ids = items.map(\.id)
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchGroupDefaults.callbackTimeout) { [weak self] in
             for id in ids { self?.finish(id, batch: batch, issue: .timeout) }
+        }
+    }
+
+    private func currentSubmission(_ id: UUID, batch: UUID) -> ApplicationTarget.Submit {
+        { [weak self, submit] urls, app, config, reply in
+            submit(urls, app, config) { actual, identifier, error in
+                DispatchQueue.main.async {
+                    guard self?.status[id] == .opening(batch) else { return }
+                    reply(actual, identifier, error)
+                }
+            }
         }
     }
 

@@ -26,6 +26,13 @@ final class LaunchGroupPanel: NSObject, NSWindowDelegate {
     }) {
         self.store = store
         self.present = present
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
+                                               name: UserDefaults.didChangeNotification, object: store.defaults)
+    }
+
+    @objc private func checkEnabled() {
+        if !store.enabled { close() }
     }
 
     func show(on screen: NSScreen? = nil) {

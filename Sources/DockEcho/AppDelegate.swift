@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -32,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Main menu
     private let mainMenu = NSMenu()
+    private let presentationItem = NSMenuItem(title: PreviewPrivacyKeys.presentationTitle, action: nil, keyEquivalent: "")
+    private var presentationObservation: AnyCancellable?
     private let runningMenu = NSMenu(title: DisplayPreferenceConstants.runningMenuTitle)
     var runningCommands = RunningAppCommand.current
     private let primaryItem = NSMenuItem(title: GeneralPreference.includePrimaryScreen.title, action: nil, keyEquivalent: "")
@@ -86,7 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if PermissionsAssistant.shouldShowAtLaunch { showPermissionsAssistant() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "DockEcho")
         statusItem.menu = startCommands()
     }
 
@@ -110,11 +112,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoOpenWindowSearchRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
                                                name: UserDefaults.didChangeNotification, object: controller.defaults)
+        presentationObservation = settings.privacy.presentationChanged.sink { [weak self] _ in self?.refreshCommands() }
         settings.system.shortcuts.start()
 
         mainMenu.delegate = self
         add(mainMenu, "About DockEcho…", #selector(showAbout))
         mainMenu.addItem(.separator())
+        configure(presentationItem, #selector(togglePresentation))
+        mainMenu.addItem(presentationItem)
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
@@ -180,7 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard commandsStarted else { return }
         settings.system.shortcuts.stop()
-        controller.panels.launchPanel.close()
+        presentationObservation = nil
+        if !controller.defaults.presentationProtected { controller.panels.launchPanel.close() }
         windowSearch.dismiss()
         windowPins.reset()
         controller.panels.windowPins = nil
@@ -210,18 +216,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func refreshCommands() {
         let defaults = controller.defaults
+        let protected = defaults.presentationProtected
+        presentationItem.state = protected ? .on : .off
+        statusItem?.button?.image = NSImage(systemSymbolName: protected ? "shield.fill" : "dock.rectangle",
+                                           accessibilityDescription: protected ? "DockEcho，演示保护已开启" : "DockEcho")
         primaryItem.state = controller.includePrimaryScreen ? .on : .off
         previewsItem.state = settings.previews.enabled ? .on : .off
         displayItem.state = GeneralPreference.openOnClickedDisplay.value(in: defaults) ? .on : .off
         fitItem.state = GeneralPreference.keepWindowsClearOfDock.value(in: defaults) ? .on : .off
         controller.refreshAccessoryItems()
-        pinsItem.isHidden = !defaults.windowPinsEnabled
+        pinsItem.isHidden = protected || !defaults.windowPinsEnabled
         settings.system.shortcuts.refreshAvailability()
         windowSearch.settingsChanged()
-        searchItem.isHidden = !defaults.windowSearchEnabled || settings.privacy.rules.paused || settings.privacy.rules.invalidLists
-        trayItem.isHidden = !defaults.fileTrayEnabled
-        groupsItem.isHidden = !controller.panels.launchGroups.enabled
-        if groupsItem.isHidden { controller.panels.launchPanel.close() }
+        searchItem.isHidden = !defaults.windowSearchEnabled || settings.privacy.rules.blocksPreviews
+        trayItem.isHidden = !defaults.fileTrayAvailable
+        groupsItem.isHidden = !defaults.launchGroupsAvailable
         toolsItem.isHidden = !controller.panels.tools.isEnabled
     }
 
@@ -294,6 +303,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showDockEchoSettings() { settingsWindow.show() }
 
+    @objc private func togglePresentation() { settings.privacy.presentationProtected.toggle() }
+
     @objc private func togglePrimary() { controller.includePrimaryScreen.toggle() }
     @objc private func togglePreviews() { settings.previews.enabled.toggle() }
     @objc private func toggleDisplay() {
@@ -307,38 +318,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleCopies() { controller.copiesHidden.toggle() }
 
     @objc private func openWindowPins() {
-        guard commandsStarted, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+        guard commandsStarted, !controller.defaults.presentationProtected,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         else { return }
         windowPins.show(on: screen)
     }
 
     @objc private func searchWindows() {
-        guard commandsStarted, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+        guard commandsStarted, !controller.defaults.presentationProtected,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         else { return }
         windowSearch.show(on: screen)
     }
 
     @objc private func searchOnPointerDisplay(_ note: Notification) {
-        guard commandsStarted, let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
+        guard commandsStarted, !controller.defaults.presentationProtected,
+              let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
               let screen = ScreenGeometry.screen(withID: id) else { return }
         windowSearch.show(on: screen)
     }
 
     @objc private func openTrayOnPointerDisplay(_ note: Notification) {
-        guard controller.defaults.fileTrayEnabled,
+        guard controller.defaults.fileTrayAvailable,
               let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
               let screen = ScreenGeometry.screen(withID: id) else { return }
         controller.panels.fileTray.show(on: screen)
     }
 
     @objc private func openTray() {
-        guard controller.defaults.fileTrayEnabled else { return }
+        guard controller.defaults.fileTrayAvailable else { return }
         controller.panels.fileTray.show(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
     }
 
     @objc private func openTools() { controller.panels.tools.show() }
 
-    @objc private func openGroups() { controller.panels.launchPanel.show() }
+    @objc private func openGroups() {
+        guard controller.defaults.launchGroupsAvailable else { return }
+        controller.panels.launchPanel.show()
+    }
 
     @objc private func showPermissionsAssistant() { showAssistant(requesting: nil) }
 

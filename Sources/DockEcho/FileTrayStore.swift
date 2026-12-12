@@ -5,6 +5,8 @@ extension UserDefaults {
         object(forKey: FileTrayConstants.enabledKey) as? Bool ?? FileTrayConstants.enabledDefault
     }
 
+    var fileTrayAvailable: Bool { fileTrayEnabled && !presentationProtected }
+
     var openFilesOnDrop: Bool {
         object(forKey: FileTrayConstants.openWithDropKey) as? Bool ?? FileTrayConstants.openWithDropDefault
     }

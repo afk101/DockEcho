@@ -65,7 +65,7 @@ final class WindowSearchCommandsTests: XCTestCase {
     }
 
     func testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen() throws {
-        for cause in ["pause", "exclude", "disable"] {
+        for cause in ["pause", "exclude", "disable", "presentation"] {
             let host = try SearchHost()
             defer { host.stop() }
             let blocked = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
@@ -89,6 +89,11 @@ final class WindowSearchCommandsTests: XCTestCase {
             try first.typeSearch("日程")
             XCTAssertEqual(first.table.numberOfRows, 1)
             switch cause {
+            case "presentation":
+                host.privacy.presentationProtected = true
+                XCTAssertTrue(host.item.isHidden)
+                XCTAssertNil(host.f.registrar.callbacks[host.f.first])
+                key()
             case "pause": host.privacy.paused = true
             case "exclude": host.privacy.excludeApp("org.sample.editor", true)
             default:
@@ -101,6 +106,7 @@ final class WindowSearchCommandsTests: XCTestCase {
             XCTAssertTrue(first.query.stringValue.isEmpty)
             XCTAssertEqual(first.table.numberOfRows, 0)
             host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+            host.privacy.presentationProtected = false
             host.privacy.paused = false
             host.privacy.excludeApp("org.sample.editor", false)
             host.f.defaults.set(true, forKey: WindowSearchDefaults.enabled)

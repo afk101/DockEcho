@@ -242,6 +242,7 @@ final class DragWindowControllerTests: XCTestCase {
     func testInvalidationAndCancellationScrubThePanelAndOldSelection() throws {
         let cancel: [(DragFixture, DragWindowList) -> Void] = [
             { f, _ in f.defaults.set(false, forKey: DragWindowDefaults.enabled) },
+            { f, _ in f.privacy.presentationProtected = true },
             { f, _ in f.privacy.paused = true },
             { f, _ in f.privacy.excludeApp(f.models.app.bundleID, true) },
             { f, _ in f.privacy.excludeDisplay(ScreenGeometry.displayKey(f.screen), true) },

@@ -25,11 +25,16 @@ class FileTray: NSPanel {
     }
 
     @objc private func checkEnabled() {
-        if isVisible && !tray.defaults.fileTrayEnabled { hide() }
+        if tray.defaults.presentationProtected {
+            hide()
+            tray.isHidden = true
+            tray.refresh()
+        } else if isVisible && !tray.defaults.fileTrayEnabled { hide() }
     }
 
     func show(on target: NSScreen?) {
-        guard tray.defaults.fileTrayEnabled else { hide(); return }
+        guard tray.defaults.fileTrayAvailable else { hide(); return }
+        tray.isHidden = false
         if let target = target ?? NSScreen.main, !isVisible || screen != target {
             let area = target.visibleFrame
             var next = frame
@@ -109,7 +114,7 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.setDraggingSourceOperationMask(C.exportOperation, forLocal: true)
         table.setDraggingSourceOperationMask(C.exportOperation, forLocal: false)
         table.canExport = { [weak self] rows in
-            guard let self, self.defaults.fileTrayEnabled else { return false }
+            guard let self, self.available else { return false }
             guard self.store.dragURLs(at: rows) != nil else { self.refresh(); return false }
             return true
         }
@@ -171,13 +176,21 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         refresh()
     }
 
+    private var available: Bool { !isHidden && defaults.fileTrayAvailable }
+
     func refresh() {
         table.reloadData()
-        empty.isHidden = !store.items.isEmpty
+        empty.isHidden = !available || !store.items.isEmpty
         updateSelection()
     }
 
     private func updateSelection() {
+        guard available else {
+            count.stringValue = ""
+            removeButton.isEnabled = false
+            clearButton.isEnabled = false
+            return
+        }
         let selected = table.numberOfSelectedRows
         count.stringValue = "\(store.items.count) 项" + (selected > 0 ? " · 已选 \(selected) 项" : "")
         removeButton.isEnabled = selected > 0
@@ -185,18 +198,18 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     @objc private func removeSelection() {
-        if defaults.fileTrayEnabled { store.remove(at: table.selectedRowIndexes) }
+        if available { store.remove(at: table.selectedRowIndexes) }
     }
 
     @objc private func clearAll() {
-        if defaults.fileTrayEnabled { store.clear() }
+        if available { store.clear() }
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { store.items.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { available ? store.items.count : 0 }
     func tableViewSelectionDidChange(_ notification: Notification) { updateSelection() }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard defaults.fileTrayEnabled, store.items.indices.contains(row),
+        guard available, store.items.indices.contains(row),
               let url = store.dragURLs(at: [row])?.first else { return nil }
         return url as NSURL
     }
@@ -213,6 +226,7 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard available, store.items.indices.contains(row) else { return nil }
         let item = store.items[row]
         let cell = NSTableCellView()
         let icon = NSImageView()
@@ -255,7 +269,7 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let operation = defaults.fileTrayEnabled && !(sender.draggingSource is FileTrayTable)
+        let operation = available && !(sender.draggingSource is FileTrayTable)
             ? FileDrop.operation(for: sender.draggingSourceOperationMask, pasteboard: sender.draggingPasteboard)
             : []
         scroll.layer?.borderColor = NSColor.controlAccentColor.cgColor

@@ -28,9 +28,16 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         self.defaults = defaults
         self.viewport = viewport
         self.present = present
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
+                                               name: UserDefaults.didChangeNotification, object: defaults)
     }
 
-    var isEnabled: Bool { defaults.bool(forKey: ToolPreferences.enabledKey) }
+    @objc private func checkEnabled() {
+        if !isEnabled { close() }
+    }
+
+    var isEnabled: Bool { !defaults.presentationProtected && defaults.bool(forKey: ToolPreferences.enabledKey) }
 
     func show(on screen: NSScreen? = nil) {
         guard isEnabled, let target = viewport(screen), !target.isEmpty else { return }
