@@ -4,8 +4,12 @@ import AppKit
 class FileTray: NSPanel {
     static let shared = FileTray(store: FileTrayStore(), defaults: .standard)
     let tray: FileTrayView
+    private let publish: TrayCopyJob.Publish
+    private var review: TrayCopyView?
+    private var batch: TrayCopyBatch?
 
-    init(store: FileTrayStore, defaults: UserDefaults) {
+    init(store: FileTrayStore, defaults: UserDefaults, publish: @escaping TrayCopyJob.Publish = TrayCopyJob.publish) {
+        self.publish = publish
         tray = FileTrayView(store: store, defaults: defaults)
         super.init(contentRect: NSRect(origin: .zero, size: FileTrayConstants.initialSize),
                    styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
@@ -20,11 +24,20 @@ class FileTray: NSPanel {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         initialFirstResponder = tray.table
+        autorecalculatesKeyViewLoop = true
+        tray.copyButton.target = self
+        tray.copyButton.action = #selector(reviewCopy)
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged),
+                                               name: FileTrayConstants.itemsChanged, object: store)
+        NotificationCenter.default.addObserver(self, selector: #selector(endReview),
+                                               name: NSWindow.willCloseNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
                                                name: UserDefaults.didChangeNotification, object: defaults)
     }
 
     @objc private func checkEnabled() {
+        if !tray.defaults.canCopyFromTray || review?.catalogChanged == true { endReview() }
+        tray.updateSelection()
         if tray.defaults.presentationProtected {
             hide()
             tray.isHidden = true
@@ -45,12 +58,52 @@ class FileTray: NSPanel {
         }
         tray.refresh()
         makeKeyAndOrderFront(nil)
-        makeFirstResponder(tray.table)
+        makeFirstResponder(review?.table ?? tray.table)
     }
 
-    func hide() { orderOut(nil) }
+    @objc private func reviewCopy() {
+        let rows = tray.table.selectedRowIndexes
+        guard contentView === tray, !tray.isHidden, tray.defaults.canCopyFromTray,
+              batch?.running != true, let last = rows.last, last < tray.store.items.count else { return }
+        let work = TrayCopyBatch(defaults: tray.defaults, publish: publish)
+        let page = TrayCopyView(sources: rows.map { tray.store.items[$0] }, defaults: tray.defaults, batch: work)
+        page.back = { [weak self] in self?.endReview() }
+        work.didFinish = { [weak self] in
+            guard let self else { return }
+            self.tray.waitingForCopy = false
+            if self.review == nil { self.batch = nil }
+        }
+        batch = work
+        review = page
+        title = TrayCopyDefaults.title
+        contentView = page
+        makeFirstResponder(page.table)
+    }
 
-    override func cancelOperation(_ sender: Any?) { hide() }
+    @objc private func selectionChanged() {
+        if batch?.jobs.isEmpty == true { endReview() }
+    }
+
+    @objc private func endReview() {
+        guard let page = review else { return }
+        page.retire()
+        review = nil
+        title = FileTrayConstants.title
+        contentView = tray
+        // After dismissal a previously submitted OS call may still be completing.
+        tray.waitingForCopy = batch?.running == true
+        if !tray.waitingForCopy { batch = nil }
+        if tray.defaults.fileTrayAvailable { makeFirstResponder(tray.table) }
+    }
+
+    func hide() {
+        orderOut(nil)
+        endReview()
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if let review { review.cancelOrBack() } else { hide() }
+    }
 
     override func becomeKey() {
         super.becomeKey()
@@ -82,7 +135,10 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     let defaults: UserDefaults
     let table = FileTrayTable()
     let removeButton = NSButton(title: "移除所选", target: nil, action: #selector(removeSelection))
+    let copyButton = NSButton(title: TrayCopyDefaults.action, target: nil, action: nil)
+    var waitingForCopy = false { didSet { updateSelection() } }
     let clearButton = NSButton(title: "清空", target: nil, action: #selector(clearAll))
+    private let note = NSTextField(labelWithString: "")
     private let count = NSTextField(labelWithString: "")
     private let scroll = NSScrollView()
     private let empty = NSStackView()
@@ -140,7 +196,14 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let header = NSStackView(views: [count, removeButton, clearButton])
         header.spacing = C.gap
         header.distribution = .fill
-        let note = NSTextField(labelWithString: "拖出只会复制。移除或清空不会删除原件。")
+        copyButton.toolTip = "选择常用目录并确认复制（⇧⌘C）"
+        copyButton.keyEquivalent = "c"
+        copyButton.keyEquivalentModifierMask = [.command, .shift]
+        note.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        note.lineBreakMode = .byTruncatingTail
+        let footer = NSStackView(views: [note, copyButton])
+        footer.spacing = C.gap
+        footer.distribution = .fill
         note.font = .preferredFont(forTextStyle: .callout)
         note.textColor = .secondaryLabelColor
         empty.orientation = .vertical
@@ -151,7 +214,7 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         symbol.contentTintColor = .secondaryLabelColor
         empty.addArrangedSubview(symbol)
         empty.addArrangedSubview(NSTextField(labelWithString: "拖入文件或文件夹"))
-        for view in [header, scroll, empty, note] {
+        for view in [header, scroll, empty, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -164,10 +227,10 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             scroll.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-            note.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: C.gap),
-            note.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            note.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor),
-            note.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -C.inset)
+            footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: C.gap),
+            footer.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -C.inset)
         ])
     }
 
@@ -184,7 +247,11 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         updateSelection()
     }
 
-    private func updateSelection() {
+    func updateSelection() {
+        copyButton.isHidden = !available || !defaults.trayCopyEnabled
+        copyButton.isEnabled = !copyButton.isHidden && table.numberOfSelectedRows > 0 && !waitingForCopy
+        note.stringValue = copyButton.isHidden ? "拖出只会复制。移除或清空不会删除原件。"
+            : waitingForCopy ? "正在结束上次复制…" : "拖出只复制，清空不删原件。"
         guard available else {
             count.stringValue = ""
             removeButton.isEnabled = false

@@ -22,10 +22,14 @@ extension LaunchGroupUI {
         let dest = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent(".build/tray-copy-7657895576")
         try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
-        let bitmap = try XCTUnwrap(root.bitmapImageRepForCachingDisplay(in: root.bounds))
-        root.effectiveAppearance.performAsCurrentDrawingAppearance {
-            root.cacheDisplay(in: root.bounds, to: bitmap)
-            root.cacheDisplay(in: root.bounds, to: bitmap)
+        // A titled NSPanel draws its system background and frame above the transparent content.
+        let view = window is FileTray ? try XCTUnwrap(root.superview) : root
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            view.cacheDisplay(in: view.bounds, to: bitmap)
         }
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             .write(to: dest.appendingPathComponent(name + ".png"))
@@ -124,7 +128,9 @@ extension LaunchGroupUI {
         _ = NSApplication.shared
         let f = try TrayCopyFixture()
         f.defaults.set(true, forKey: TrayCopyDefaults.enabledKey)
-        let record = try PropertyListEncoder().encode([TrayCopyFolder(f.folder("内部目录"))])
+        f.defaults.set(true, forKey: FileTrayConstants.enabledKey)
+        let record = try PropertyListEncoder().encode([TrayCopyFolder(f.folder("春季项目/设计组/交付")),
+                                                      TrayCopyFolder(f.folder("春季项目/文案组/交付"))])
         f.defaults.set(record, forKey: TrayCopyDefaults.foldersKey)
         let existing = NSApp.windows
         let settings = DockEchoSettings.isolated(f.defaults)
@@ -139,6 +145,16 @@ extension LaunchGroupUI {
         sidebar.selectRowIndexes([page], byExtendingSelection: false)
         ui.settle()
         let button = try XCTUnwrap(ui.controls(NSButton.self).first { $0.title == "移除" })
+        for compact in [false, true] {
+            window.appearance = NSAppearance(named: compact ? .darkAqua : .aqua)
+            window.setContentSize(compact ? SettingsWindowLayout.minimumSize : SettingsWindowLayout.size)
+            ui.settle()
+            let buttons = ui.controls(NSButton.self).filter { $0.title == "移除" }
+            let last = try XCTUnwrap(buttons.last)
+            last.scrollToVisible(last.bounds.insetBy(dx: 0, dy: -SettingsWindowLayout.margin))
+            ui.settle()
+            try ui.captureCopy(compact ? "page-compact" : "page-light")
+        }
         settings.privacy.presentationProtected = true
         XCTAssertNil(button.window)
         sidebar.selectRowIndexes([page], byExtendingSelection: false)

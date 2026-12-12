@@ -36,4 +36,10 @@ enum TrayCopyDefaults {
     static let damaged = "无法读取常用目录，已保留原设置。"
     static let title = "多目录复制"
     static let visibleComponents = 3
+    static let columnID = NSUserInterfaceItemIdentifier("trayCopy")
+    static let headerHeight: CGFloat = 28
+    static let rowHeight: CGFloat = 46
+    static let statusHeight: CGFloat = 54
+    static let iconSize: CGFloat = 18
+    static let action = "复制到…"
 }
