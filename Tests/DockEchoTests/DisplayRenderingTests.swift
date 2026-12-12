@@ -77,7 +77,7 @@ final class DisplayRenderingTests: XCTestCase {
             let root = try XCTUnwrap(window.contentView as? DockRootView)
             XCTAssertEqual(root.icons.items.filter(\.runningOnly).map(\.id), expected)
             XCTAssertFalse(root.icons.metrics.settings.magnification)
-            let image = try raster(window, style: style)
+            let image = try Self.raster(window, style: style)
             _ = try encode(image, name: name, running: true)
             let small = DockMetrics.fitted(DockSettings(tileSize: 128, orientation: edge),
                                            items: copy.items, available: 280)
@@ -126,10 +126,10 @@ final class DisplayRenderingTests: XCTestCase {
         window.updateWindowCounts(["Finder": 2, "Safari": 12, "Messages": 3, "Mail": 112])
         window.update(items: items, settings: settings, on: try XCTUnwrap(NSScreen.screens.first),
                       centerTiles: true, style: style)
-        return try raster(window, style: style)
+        return try Self.raster(window, style: style)
     }
 
-    @MainActor private func raster(_ window: DockWindow, style: DockStyle) throws -> NSBitmapImageRep {
+    @MainActor static func raster(_ window: DockWindow, style: DockStyle) throws -> NSBitmapImageRep {
         let root = try XCTUnwrap(window.contentView as? DockRootView)
         root.layoutSubtreeIfNeeded()
         let shelf = try XCTUnwrap(root.subviews.compactMap { $0 as? NSVisualEffectView }.first)

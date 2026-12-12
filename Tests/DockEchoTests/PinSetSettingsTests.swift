@@ -137,6 +137,69 @@ final class PinSetSettingsTests: XCTestCase {
         XCTAssertTrue(PinSetStore(defaults: defaults).groups.isEmpty)
     }
 
+    func testNativeLightAndCompactDarkWithPathBoundMarks() throws {
+        _ = NSApplication.shared
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: FileTrayConstants.enabledKey)
+        let store = PinSetStore(defaults: defaults)
+        store.setEnabled(true)
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        for compact in [false, true] {
+            store.create()
+            let id = try XCTUnwrap(store.active?.id)
+            let long = "评审 · " + String(repeating: "交互设计与体验研究 · ", count: 6) + "年终回顾"
+            store.rename(id, to: compact ? long : "开发")
+            let urls = compact ? [systemPin, messages] : [editor, messages, notes]
+            for url in urls { store.add(url, to: id) }
+            let ui = render(store, compact: compact)
+            defer { ui.window.close() }
+            try ui.capture("pins")
+            XCTAssertEqual(ui.controls(NSButton.self).filter { $0.title == "移除" }.count, urls.count)
+            let view = try XCTUnwrap(ui.window.contentView)
+            XCTAssertEqual(view.bounds.width, compact ? 380 : 543)
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let theme: DockAppearance.Theme = compact ? .dark : .light
+            try evidence(bitmap, "settings-" + theme.rawValue)
+
+            let window = DockWindow(defaults: defaults)
+            let messageID = DockModel.appID(for: messages)
+            let settings = DockSettings(magnification: true)
+            let items = DockModel.items(settings: settings, urls: [messages], runningIDs: [messageID],
+                                        defaults: defaults, fixed: store.active) { _ in [] }
+            XCTAssertEqual(items.compactMap { $0.pin?.url }, urls)
+            window.updateBadges([messages.path: "42"])
+            window.updateWindowCounts([messages.path: 2])
+            let style = DockStyle(appearance: DockAppearance(theme: theme, cornerRadius: 18, showsWindowCounts: true),
+                                  reduceMotion: true)
+            window.update(items: items, settings: settings, on: screen, centerTiles: true, style: style)
+            let root = try XCTUnwrap(window.contentView as? DockRootView)
+            XCTAssertFalse(root.icons.metrics.settings.magnification)
+            let shelf = try DisplayRenderingTests.raster(window, style: style)
+            try evidence(shelf, "copy-" + theme.rawValue)
+            // A numeric badge and window count belonging only to a different installation must disappear.
+            window.updateBadges([messageID: "42"])
+            window.updateWindowCounts([messageID: 2])
+            let layers = try XCTUnwrap(root.icons.layer?.sublayers).filter { $0.contents != nil }
+            XCTAssertTrue(layers[2].sublayers?.isEmpty ?? true)
+            let unmarked = try XCTUnwrap(IconCache.raster(for: items[2], points: settings.tileSize,
+                                                          scale: layers[2].contentsScale, badge: nil))
+            XCTAssertTrue(try XCTUnwrap(layers[2].contents) as AnyObject === unmarked)
+        }
+    }
+
+    private func evidence(_ bitmap: NSBitmapImageRep, _ name: String) throws {
+        guard ProcessInfo.processInfo.environment["DOCKECHO_PIN_RENDER"] == "1" else { return }
+        let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent(".build/pin-sets-7659086458/evidence")
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try data.write(to: output.appendingPathComponent(name + ".png"))
+        print("AppKit: \(name) \(bitmap.pixelsWide) × \(bitmap.pixelsHigh)")
+    }
+
     func testAbandonedApplicationPickerCannotAddAfterProtection() throws {
         _ = NSApplication.shared
         let suite = UUID().uuidString
