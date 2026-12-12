@@ -75,6 +75,13 @@ struct LaunchTarget: Codable, Equatable {
         return file
     }
 
+    func changingApplication(to app: URL) throws -> Self {
+        guard kind == .project || kind == .file else { throw LaunchIssue.unsupported }
+        let updated = try LaunchTarget(kind, url: url, openWith: app)
+        guard updated.document == document else { throw LaunchIssue.resource }
+        return updated
+    }
+
     private func verify() throws {
         let current = try LaunchTarget(kind, url: url, openWith: application.url)
         guard current.document == document else { throw LaunchIssue.resource }
