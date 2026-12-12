@@ -20,3 +20,26 @@ enum ShortcutConstants {
         kVK_ANSI_9: "9", kVK_Space: "空格"
     ]
 }
+
+enum ShortcutAction: String, CaseIterable {
+    case toggleCopies = "shortcutToggleCopies"
+    case openFileTray = "shortcutOpenFileTray"
+
+    var title: String {
+        switch self {
+        case .toggleCopies: return "显示或隐藏副本"
+        case .openFileTray: return "打开鼠标所在屏的文件暂存"
+        }
+    }
+}
+
+extension ShortcutConstants {
+    static let trayEnabledKey = "fileTrayEnabled"
+    static let displayIDKey = "displayID"
+    static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
+}
+
+extension Notification.Name {
+    static let dockEchoToggleCopiesRequested = Notification.Name("DockEcho.toggleCopiesRequested")
+    static let dockEchoOpenFileTrayRequested = Notification.Name("DockEcho.openFileTrayRequested")
+}
