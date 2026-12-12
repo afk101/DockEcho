@@ -130,6 +130,8 @@ final class DragWindowController {
                 orientation: DockOrientation) {
         let sequence = sender.draggingSequenceNumber
         guard defaults.dragWindowsEnabled, blocked != sequence else { return }
+        // Do not inspect a pasteboard or resume the same drag after a presentation.
+        guard !privacy.presentationProtected else { blocked = sequence; return }
         if let visit, !owns(source) || visit.drag.sequence != sequence || visit.index != index || visit.enteredList {
             cancel(block: false)
         }

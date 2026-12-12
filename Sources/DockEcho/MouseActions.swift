@@ -20,7 +20,7 @@ struct MouseWindow {
         guard let app = apps.first(where: \.isActive) ?? apps.first, Permissions.accessibility else { return [] }
         let element = AXUIElementCreateApplication(app.processIdentifier)
         let focused = AX.element(element, kAXFocusedWindowAttribute)
-        return WindowList.windows(of: app).map { window in
+        return WindowList.windows(of: app, includeTitle: false).map { window in
             MouseWindow(id: window.element, isFocused: focused == window.element,
                         isMinimized: window.isMinimized) { operation in
                 guard !app.isTerminated, Permissions.accessibility,

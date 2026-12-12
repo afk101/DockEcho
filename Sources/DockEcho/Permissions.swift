@@ -82,7 +82,8 @@ enum Permissions {
     /// Without Screen Recording access, the window server hides the titles of other apps'
     /// windows: seeing one proves access, with no prompt. (No titled window: false.)
     static func probeScreenRecording() -> Bool {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        guard !UserDefaults.standard.presentationProtected,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return false }
         let me = ProcessInfo.processInfo.processIdentifier
         return list.contains { info in

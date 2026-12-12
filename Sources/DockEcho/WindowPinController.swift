@@ -83,7 +83,7 @@ final class WindowPinController {
 
     func show(on screen: NSScreen, fromCopy: Bool = false, edit target: WindowPin? = nil) {
         dismiss()
-        guard enabled, !fromCopy || defaults.windowPinsOnCopies,
+        guard enabled, !privacy.presentationProtected, !fromCopy || defaults.windowPinsOnCopies,
               let frame = WindowPinPanel.placement(in: screen.visibleFrame, count: pins.entries.count,
                                                    editing: target != nil) else { return }
         self.fromCopy = fromCopy

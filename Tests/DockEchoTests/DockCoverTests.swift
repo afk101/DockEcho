@@ -60,6 +60,29 @@ final class DockCoverTests: XCTestCase {
         XCTAssertNil(layer.contents)
         drain()
         XCTAssertEqual(stops, 2)
+        privacy.presentationProtected = true
+        privacy.paused = false
+        host.dockBoundsChanged()
+        drain()
+        XCTAssertEqual(frames.count, 2)
+        privacy.presentationProtected = false
+        drain()
+        let beforePresentation = try XCTUnwrap(frames.last)
+        beforePresentation(image)
+        XCTAssertNotNil(layer.contents)
+        privacy.presentationProtected = true
+        XCTAssertNil(layer.contents)
+        beforePresentation(image)
+        XCTAssertNil(layer.contents)
+        drain()
+        XCTAssertEqual(stops, 3)
+        XCTAssertEqual(frames.count, 3)
+        privacy.presentationProtected = false
+        drain()
+        XCTAssertEqual(frames.count, 4)
+        beforePresentation(image)
+        XCTAssertNil(layer.contents)
+        XCTAssertEqual(reveals, 3)
         XCTAssertFalse(cover.isVisible)
     }
 

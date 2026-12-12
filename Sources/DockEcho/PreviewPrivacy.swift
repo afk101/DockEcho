@@ -26,7 +26,7 @@ struct PreviewPrivacyPolicy {
 
     /// Folder previews also use this check, without an application ID.
     func allowsPanel(on key: String, bundleID: String? = nil, frame: NSRect? = nil) -> Bool {
-        guard !rules.paused, !rules.invalidLists,
+        guard !rules.blocksPreviews,
               !rules.excludedApps.contains(where: { $0 == bundleID }),
               let destination = displays.first(where: { $0.id == key }), !protected(destination) else { return false }
         guard let frame else { return true }
@@ -35,7 +35,7 @@ struct PreviewPrivacyPolicy {
 
     /// Never use the nearest display or the largest overlap as a privacy boundary.
     func allowsSource(_ frame: @autoclosure () -> NSRect?) -> Bool {
-        guard !rules.paused, !rules.invalidLists else { return false }
+        guard !rules.blocksPreviews else { return false }
         guard rules.checkSources else { return true }
         guard let frame = frame(), !frame.isEmpty else { return false }
         let touched = displays.filter { $0.frame.intersects(frame) }
@@ -45,14 +45,17 @@ struct PreviewPrivacyPolicy {
 
 struct PreviewPrivacyRules: Equatable {
     private typealias Key = PreviewPrivacyKeys
+    let presentationProtected: Bool
     let paused: Bool
     let hideMirrors: Bool
     let excludedApps: [String]
     let excludedDisplays: [String]
     let invalidLists: Bool
+    var blocksPreviews: Bool { presentationProtected || paused || invalidLists }
     var checkSources: Bool { !excludedDisplays.isEmpty || hideMirrors }
 
     init(_ defaults: UserDefaults) {
+        presentationProtected = defaults.presentationProtected
         paused = defaults.bool(forKey: Key.paused)
         hideMirrors = defaults.bool(forKey: Key.mirrors)
         let apps = (defaults.object(forKey: Key.applications) ?? []) as? [String]
@@ -76,6 +79,7 @@ final class PreviewPrivacy: ObservableObject {
     private var observers = [NSObjectProtocol]()
     @Published private(set) var rules: PreviewPrivacyRules
     let invalidated = PassthroughSubject<Void, Never>()
+    let presentationChanged = PassthroughSubject<Bool, Never>()
 
     init(defaults: UserDefaults, screens: @escaping (Bool) -> [PreviewPrivacyDisplay] = PreviewPrivacyDisplay.connected) {
         self.defaults = defaults
@@ -94,7 +98,13 @@ final class PreviewPrivacy: ObservableObject {
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func policy() -> PreviewPrivacyPolicy {
-        PreviewPrivacyPolicy(rules: rules, displays: screens(rules.hideMirrors))
+        PreviewPrivacyPolicy(rules: rules, displays: presentationProtected ? [] : screens(rules.hideMirrors))
+    }
+
+    /// A separate overlay, never a write to the pause toggle or the saved exclusion lists.
+    var presentationProtected: Bool {
+        get { rules.presentationProtected }
+        set { store(newValue, key: Key.presentation) }
     }
 
     var paused: Bool {
@@ -129,7 +139,9 @@ final class PreviewPrivacy: ObservableObject {
     private func reload() {
         let latest = PreviewPrivacyRules(defaults)
         guard latest != rules else { return }
+        let changed = latest.presentationProtected != rules.presentationProtected
         rules = latest
         invalidated.send()
+        if changed { presentationChanged.send(presentationProtected) }
     }
 }

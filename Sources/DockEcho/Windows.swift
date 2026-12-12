@@ -81,7 +81,7 @@ enum WindowList {
 
     /// Standard windows and dialogs of an app, minimized ones included.
     /// The Accessibility API only exposes the windows of the current Space.
-    static func windows(of app: NSRunningApplication) -> [WindowInfo] {
+    static func windows(of app: NSRunningApplication, includeTitle: Bool = true) -> [WindowInfo] {
         let pid = app.processIdentifier
         var candidates: [(id: CGWindowID, bounds: CGRect)]?   // loaded only if needed
         var used = Set<CGWindowID>()
@@ -107,7 +107,7 @@ enum WindowList {
             return WindowInfo(element: w,
                               windowID: id,
                               pid: pid,
-                              title: AX.string(w, kAXTitleAttribute) ?? "",
+                              title: includeTitle ? AX.string(w, kAXTitleAttribute) ?? "" : "",
                               isMinimized: minimized)
         }
     }
