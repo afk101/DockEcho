@@ -91,7 +91,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 
         let table = NSTableView()
         table.headerView = nil
-        table.style = .sourceList
+        // Use the regular inset highlight: source-list vibrancy obscures
+        // the selected label when the window is drawn without a backdrop.
+        table.style = .inset
+        table.selectionHighlightStyle = .regular
         table.rowHeight = SettingsWindowLayout.categoryHeight
         table.backgroundColor = .clear
         table.allowsEmptySelection = false

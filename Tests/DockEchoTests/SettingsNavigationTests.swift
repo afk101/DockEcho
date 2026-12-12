@@ -12,8 +12,12 @@ extension DockEchoSettings {
                                       open: { _ in XCTFail("open"); return false })
         let manager = shortcuts ?? DockEchoShortcuts(defaults: defaults, registrar: TestShortcutRegistrar(),
                                           notifications: NotificationCenter(), pointerDisplay: { nil })
+        // Keep a real display's UUID and localized name out of exported samples.
+        let privacy = PreviewPrivacy(defaults: defaults) { _ in
+            [PreviewPrivacyDisplay(id: "SAMPLE", name: "示例屏幕", frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))]
+        }
         return Self(controller: controller, previews: PreviewPreferences(defaults: defaults),
-                    privacy: PreviewPrivacy(defaults: defaults), folders: FolderPreviewPreferences(defaults: defaults),
+                    privacy: privacy, folders: FolderPreviewPreferences(defaults: defaults),
                     system: SystemSettingsGroups(login: LoginItemSettings(service: login),
                                                  updates: updates, shortcuts: manager),
                     setMoveEnabled: { defaults.set($0, forKey: GeneralPreference.openOnClickedDisplay.key) })
