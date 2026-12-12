@@ -205,6 +205,13 @@ Hovering alone does not claim Space. See [screenshots and local checks](.scratch
 Dropping onto apps is off until you enable **文件与暂存 → 拖到应用图标打开**. Saved choices are preserved.
 The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
 
+To find a specific window during a file drag, enable **文件与暂存 → 拖动悬停唤窗** (off by default).
+Pause on a running app's icon in a copy, then on a title in the list. Each pause defaults to 0.6 s.
+Keep holding the file and drag into the raised window's own drop area before releasing.
+The list never accepts a drop. Releasing on the icon itself still uses the separate open-on-drop option.
+Only visible windows entirely on that display are eligible. This uses existing Accessibility access,
+respects preview privacy and captures no pixels. See [screenshots and limits](.scratch/dockecho-suite/drag-windows/README.md).
+
 ## Notes
 - Animations: each icon is a Core Animation layer driven by the display's refresh
   (CADisplayLink on macOS 14+, a 120 Hz timer on older systems), so the magnification

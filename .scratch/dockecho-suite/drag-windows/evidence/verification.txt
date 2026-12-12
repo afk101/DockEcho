@@ -1,0 +1,30 @@
+Test Suite 'Selected tests' started at 2026-12-13 02:08:08.711.
+Test Suite 'DragWindowCatalogTests' started at 2026-12-13 02:08:08.876.
+Test Case '-[DockEchoTests.DragWindowCatalogTests testNoReadWhenRestrictedAndNoLateTitleOrAmbiguousState]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.DragWindowCatalogTests testOnlyWholeLocalWindowsAreLabelledAndSelectionNeverFollowsAnIndexOrName]' passed (0.000 seconds).
+Test Suite 'DragWindowCatalogTests' passed at 2026-12-13 02:08:08.881.
+Test Suite 'DragWindowControllerTests' started at 2026-12-13 02:08:08.881.
+Test Case '-[DockEchoTests.DragWindowControllerTests testCloseOrMoveBeforeDwellCannotSelectItsNamesake]' passed (0.210 seconds).
+Test Case '-[DockEchoTests.DragWindowControllerTests testDwellOnlyInSecondSameNamedDocumentOnceOnEachDockEdge]' passed (0.326 seconds).
+Test Case '-[DockEchoTests.DragWindowControllerTests testGapExpiresAndAChangedRowMustWaitAgain]' passed (0.106 seconds).
+Test Case '-[DockEchoTests.DragWindowControllerTests testInvalidationAndCancellationScrubThePanelAndOldSelection]' passed (1.298 seconds).
+Test Case '-[DockEchoTests.DragWindowControllerTests testLateReadAfterCancellationCannotOpenOrRaise]' passed (0.104 seconds).
+Test Case '-[DockEchoTests.DragWindowControllerTests testOffAndFirstDenialDoNotRearmAndFastTravelDoesNotReadWindows]' passed (0.076 seconds).
+Test Case '-[DockEchoTests.DragWindowControllerTests testReleaseAndHandoffCannotInvokeTheIndependentOpenAction]' passed (0.082 seconds).
+Test Suite 'DragWindowControllerTests' passed at 2026-12-13 02:08:11.083.
+Test Suite 'DragWindowListTests' started at 2026-12-13 02:08:11.083.
+Test Case '-[DockEchoTests.DragWindowListTests testCompactListCanReachLastWindowAndBack]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.DragWindowListTests testNonKeyListRejectsEveryDropAndScrubsLabels]' passed (0.008 seconds).
+Test Suite 'DragWindowListTests' passed at 2026-12-13 02:08:11.095.
+	 Executed 93 tests, with 0 failures (0 unexpected) in 14.688 (14.698) seconds
+Test Suite 'Selected tests' passed at 2026-12-13 02:08:23.410.
+	 Executed 93 tests, with 0 failures (0 unexpected) in 14.688 (14.699) seconds
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
