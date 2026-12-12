@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import XCTest
 @testable import DockEcho
 
@@ -37,5 +38,73 @@ extension FolderPreviewTests {
             XCTAssertTrue(view.title.stringValue.isEmpty && view.scroll.isHidden)
             XCTAssertFalse(view.image.accessibilityLabel()?.contains(file.lastPathComponent) == true)
         }
+    }
+}
+
+extension FolderPreviewTests {
+    @MainActor func sendFileKey(_ panel: FolderPreviewPanel, _ code: Int, flags: NSEvent.ModifierFlags = [],
+                               repeatKey: Bool = false, characters: String = "") throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: repeatKey, keyCode: UInt16(code)))
+        panel.content.table.keyDown(with: event)
+    }
+
+    @MainActor func focusFolderList(_ panel: FolderPreviewPanel) throws {
+        XCTAssertFalse(panel.isVisible)
+        // Model only the system's key-window bit. The native button and responder chain stay real and offscreen.
+        panel.content.table.keyWindow = { [weak panel] in $0 === panel }
+        let button = try XCTUnwrap(panel.content.subviews.compactMap { $0 as? FolderButton }.first)
+        button.performClick(nil)
+        XCTAssertTrue(panel.firstResponder === panel.content.table)
+        XCTAssertTrue(panel.content.table.ownsKeyboard)
+    }
+
+    @MainActor func testSpaceNeedsKeyboardButtonSelectionAndUnmodifiedNonrepeatEvent() throws {
+        _ = NSApplication.shared
+        let panel = FolderPreviewPanel()
+        let root = try makePreviewFolder()
+        let files = (1...80).map { root.appendingPathComponent("图 \($0).png", isDirectory: false) }
+        let list = panel.content, table = list.table
+        let bounds = NSRect(x: 0, y: 0, width: 270, height: 246)
+        let anchor = NSRect(x: 0, y: 0, width: 44, height: 48)
+        let frame = try XCTUnwrap(FolderPreviewPanel.frame(visible: bounds, anchor: anchor, edge: .bottom, count: 80))
+        panel.setFrame(frame, display: false)
+        list.show(folder: root, items: files, sort: .name, previewFiles: true)
+        list.layoutSubtreeIfNeeded()
+        var toggles = 0
+        list.onPreview = { toggles += 1 }
+        table.selectVisibleRow()
+        XCTAssertFalse(table.ownsKeyboard)
+        try sendFileKey(panel, kVK_Space)
+        XCTAssertEqual(toggles, 0)
+        try focusFolderList(panel)
+        table.deselectAll(nil)
+        try sendFileKey(panel, kVK_Space)
+        XCTAssertEqual(toggles, 0)
+        try sendFileKey(panel, kVK_End)
+        XCTAssertEqual(table.selectedRow, 79)
+        for flags in [NSEvent.ModifierFlags.command, .control, .option, .shift] {
+            try sendFileKey(panel, kVK_Space, flags: flags)
+        }
+        try sendFileKey(panel, kVK_Space, repeatKey: true)
+        XCTAssertEqual(toggles, 0)
+        try sendFileKey(panel, kVK_Space, characters: " ")
+        XCTAssertEqual(toggles, 1)
+        let old = table.visibleRect
+        list.setPreviewing(true)
+        let large = try XCTUnwrap(FolderPreviewPanel.frame(visible: bounds, anchor: anchor, edge: .bottom,
+                                                            count: 80, previewing: true))
+        XCTAssertTrue(bounds.contains(large))
+        panel.setFrame(large, display: false)
+        list.layoutSubtreeIfNeeded()
+        XCTAssertTrue(table.ownsKeyboard)
+        XCTAssertEqual(table.visibleRect, old)
+        table.keyWindow = { _ in false }
+        try sendFileKey(panel, kVK_Space)
+        XCTAssertEqual(toggles, 1)
+        list.clear()
+        XCTAssertFalse(list.isPreviewing || table.ownsKeyboard)
+        XCTAssertFalse(panel.isVisible)
     }
 }

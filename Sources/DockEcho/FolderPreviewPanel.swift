@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 final class FolderPreviewPanel: DockPopoverPanel {
     private typealias C = FolderPanelMetrics
@@ -13,7 +14,14 @@ final class FolderPreviewPanel: DockPopoverPanel {
 
     override var canBecomeKey: Bool { true }
 
-    static func frame(visible: NSRect, anchor: NSRect, edge: DockOrientation, count: Int) -> NSRect? {
+    override func resignKey() {
+        super.resignKey()
+        content.table.endKeyboardNavigation()
+        if content.isPreviewing { content.fileView.onClose?() }
+    }
+
+    static func frame(visible: NSRect, anchor: NSRect, edge: DockOrientation, count: Int,
+                      previewing: Bool = false) -> NSRect? {
         let bounds = visible.insetBy(dx: C.margin, dy: C.margin)
         var left = bounds.minX, right = bounds.maxX, bottom = bounds.minY
         switch edge {
@@ -21,11 +29,11 @@ final class FolderPreviewPanel: DockPopoverPanel {
         case .left: left = max(left, anchor.maxX + C.margin)
         case .right: right = min(right, anchor.minX - C.margin)
         }
-        let width = min(C.width, right - left)
+        let width = min(previewing ? FolderFileLayout.width : C.width, right - left)
         let chrome = C.header + C.padding
         let capacity = Int((bounds.maxY - bottom - chrome) / C.row)
         guard width >= C.minimumWidth, capacity > 0 else { return nil }
-        let rows = min(max(count, 1), C.visibleRows, capacity)
+        let rows = min(previewing ? C.visibleRows : max(count, 1), C.visibleRows, capacity)
         let height = chrome + CGFloat(rows) * C.row
         let x = edge == .bottom ? min(max(anchor.midX - width / 2, left), right - width)
             : (edge == .left ? left : right - width)
@@ -42,6 +50,9 @@ final class FolderPreviewView: NSVisualEffectView {
     private let keyboard = FolderButton(symbol: "keyboard", label: "用键盘浏览")
     let scroll = NSScrollView()
     let table = FolderPreviewTable()
+    let fileView = FolderFileView()
+    var isPreviewing: Bool { !fileView.isHidden }
+    var onPreview: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -56,14 +67,15 @@ final class FolderPreviewView: NSVisualEffectView {
         caption.textColor = .secondaryLabelColor
         message.textColor = .secondaryLabelColor
         message.alignment = .center
-        keyboard.toolTip = "用键盘浏览：方向键选择，回车打开，⌘ 回车在访达中显示，Esc 关闭"
+        fileView.isHidden = true
+        table.onPreviewKey = { [weak self] event in self?.handlePreviewKey(event) ?? false }
         keyboard.target = self
         keyboard.action = #selector(focusList)
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
         scroll.documentView = table
         table.onUnavailable = { [weak self] in self?.caption.stringValue = "项目已移走或不可用" }
-        [title, caption, keyboard, message, scroll].forEach { addSubview($0) }
+        [title, caption, keyboard, message, scroll, fileView].forEach { addSubview($0) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -79,6 +91,11 @@ final class FolderPreviewView: NSVisualEffectView {
 
     override func layout() {
         super.layout()
+        if isPreviewing {
+            // Do not resize, hide or rebuild the first-responder list while inspecting a file.
+            fileView.frame = bounds
+            return
+        }
         let top = bounds.height - C.header
         let center = top + C.header / 2
         let inset = 2 * C.padding
@@ -96,7 +113,11 @@ final class FolderPreviewView: NSVisualEffectView {
         table.tableColumns.first?.width = scroll.contentSize.width
     }
 
-    func show(folder: URL, items: [URL]?, sort: FolderSort) {
+    func show(folder: URL, items: [URL]?, sort: FolderSort, previewFiles: Bool = false) {
+        setPreviewing(false)
+        let space = previewFiles ? "空格预览，" : ""
+        keyboard.toolTip = "用键盘浏览：方向键选择，\(space)回车打开，⌘ 回车在访达中显示，Esc 关闭"
+        table.setAccessibilityHelp(keyboard.toolTip)
         title.stringValue = folder.lastPathComponent
         title.toolTip = folder.path
         caption.stringValue = items.map { "\($0.count) 项 · \(sort.title)" } ?? "文件夹"
@@ -108,7 +129,18 @@ final class FolderPreviewView: NSVisualEffectView {
         needsLayout = true
     }
 
+    func setPreviewing(_ visible: Bool) {
+        fileView.reset()
+        fileView.isHidden = !visible
+        title.isHidden = visible
+        caption.isHidden = visible
+        keyboard.isHidden = visible || scroll.isHidden
+        scroll.alphaValue = visible ? 0 : 1
+        needsLayout = true
+    }
+
     func clear() {
+        setPreviewing(false)
         title.stringValue = ""
         title.toolTip = nil
         caption.stringValue = ""
@@ -116,9 +148,27 @@ final class FolderPreviewView: NSVisualEffectView {
         table.replace(with: [])
     }
 
-    @objc private func focusList() {
-        window?.makeKey()
-        window?.makeFirstResponder(table)
-        if table.selectedRow < 0 { table.selectVisibleRow() }
+    @objc private func focusList() { table.beginKeyboardNavigation() }
+
+    private func handlePreviewKey(_ event: NSEvent) -> Bool {
+        let key = Int(event.keyCode)
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if isPreviewing, key == kVK_ANSI_Equal, modifiers == [.shift] {
+            fileView.zoom(inward: true)
+            return true
+        }
+        guard modifiers.isEmpty else { return false }
+        if key == kVK_Space, let onPreview {
+            if !event.isARepeat, table.selectedRow >= 0 { onPreview() }
+            return true
+        }
+        guard isPreviewing else { return false }
+        switch key {
+        case kVK_Escape: fileView.onClose?()
+        case kVK_LeftArrow, kVK_RightArrow: fileView.turnPage(by: key == kVK_LeftArrow ? -1 : 1)
+        case kVK_ANSI_Minus, kVK_ANSI_Equal: fileView.zoom(inward: key == kVK_ANSI_Equal)
+        default: return false
+        }
+        return true
     }
 }

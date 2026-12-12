@@ -10,6 +10,14 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     var onDismiss: (() -> Void)?
     var onCommand: ((FolderCommand, URL) -> Void)?
     var onUnavailable: (() -> Void)?
+    var onPreviewKey: ((NSEvent) -> Bool)?
+    var onSelectionChange: (() -> Void)?
+    var keyWindow: (NSWindow) -> Bool = { $0.isKeyWindow }
+    private var keyboardRequested = false
+    var ownsKeyboard: Bool {
+        guard keyboardRequested, let window, window.firstResponder === self else { return false }
+        return keyWindow(window)
+    }
     private var pressed: (row: Int, point: NSPoint)?
     private var checkingDrag = false
     private var generation = 0
@@ -40,6 +48,7 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         pressed = nil
         checkingDrag = false
         dragSource.onEnd = nil
+        endKeyboardNavigation()
         deselectAll(nil)
         items = files
         reloadData()
@@ -121,12 +130,34 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         }
     }
 
+    func tableViewSelectionDidChange(_ notification: Notification) { onSelectionChange?() }
+
+    // NSTableView can decline focus with keyboard navigation disabled in System Settings.
+    override var acceptsFirstResponder: Bool { keyboardRequested }
+
+    func beginKeyboardNavigation() {
+        guard let window else { return }
+        if window.isVisible { window.makeKey() }
+        keyboardRequested = true
+        keyboardRequested = window.makeFirstResponder(self) && window.firstResponder === self
+        if keyboardRequested, selectedRow < 0 { selectVisibleRow() }
+    }
+
+    func endKeyboardNavigation() {
+        if window?.firstResponder === self { window?.makeFirstResponder(nil) }
+        keyboardRequested = false
+    }
+
     func selectVisibleRow() {
         let first = rows(in: visibleRect).location
         if items.indices.contains(first) { selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false) }
     }
 
     override func keyDown(with event: NSEvent) {
+        if ownsKeyboard, event.window === window, pressed == nil, !isDraggingFile, onPreviewKey?(event) == true {
+            generation += 1
+            return
+        }
         let page = max(1, Int(visibleRect.height / rowHeight))
         let next: Int
         switch Int(event.keyCode) {
