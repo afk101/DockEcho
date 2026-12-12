@@ -87,7 +87,8 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
 
     /// Replaces the tiles; returns the size the panel needs.
     func show(appName: String, groups: [PreviewGroup], placeholder: NSImage, available: NSSize,
-              mode: PreviewMode, size: PreviewSize, pinMenu: PreviewPinMenu? = nil) -> NSSize {
+              mode: PreviewMode, size: PreviewSize, pinMenu: PreviewPinMenu? = nil,
+              preparePair: WindowPairController.Prepare? = nil) -> NSSize {
         clear()
         self.available = available
         self.size = size
@@ -102,6 +103,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
                 tile.onSelect = { [weak self] option in self?.onSelect?(info, option) }
                 tile.menuDelegate = self
                 tile.pinMenu = pinMenu
+                tile.preparePair = preparePair
                 tile.onCommand = { [weak self] command in self?.onCommand?(info, command) }
                 document.addSubview(tile)
                 return tile
@@ -118,6 +120,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
         groups = groups.compactMap { group in
             let kept = group.filter { tile in
                 guard tile.info.isSame(as: info) else { return true }
+                tile.retire()
                 tile.removeFromSuperview()
                 return false
             }

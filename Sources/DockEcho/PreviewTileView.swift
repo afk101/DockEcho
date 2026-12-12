@@ -8,6 +8,7 @@ final class PreviewTileView: NSView {
     var onCommand: ((PreviewCommand) -> Void)?
     weak var menuDelegate: NSMenuDelegate?
     var pinMenu: PreviewPinMenu?
+    var preparePair: WindowPairController.Prepare?
 
     private let isList: Bool
     private let thumb = NSImageView()
@@ -73,6 +74,7 @@ final class PreviewTileView: NSView {
         onSelect = nil
         onCommand = nil
         pinMenu = nil
+        preparePair = nil
         menuDelegate = nil
         toolTip = nil
         setAccessibilityLabel(nil)

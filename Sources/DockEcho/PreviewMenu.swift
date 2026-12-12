@@ -60,6 +60,15 @@ extension PreviewTileView {
         add("填满本屏", .arrange(.maximize), enabled: resizable)
         add("在本屏左侧平铺", .arrange(.left), enabled: resizable)
         add("在本屏右侧平铺", .arrange(.right), enabled: resizable)
+        if let preparePair {
+            let command = resizable && !minimized ? preparePair(info) : nil
+            let item = menu.addItem(withTitle: PreviewDefaults.pairMenuTitle, action: #selector(performPair(_:)),
+                                    keyEquivalent: "")
+            item.target = self
+            item.representedObject = command
+            item.isEnabled = command != nil
+            if command == nil { item.toolTip = "请选择本屏上另一扇能移动和调整大小的普通窗口。" }
+        }
         menu.addItem(.separator())
         for (index, display) in PreviewDisplay.connected.enumerated() {
             add("移到屏幕 \(index + 1) · \(display.name)", .move(display.id), enabled: movable)
@@ -67,6 +76,12 @@ extension PreviewTileView {
         menu.addItem(.separator())
         add("最小化此应用的所有窗口", .minimizeAll, enabled: live)
         return menu
+    }
+
+    @objc private func performPair(_ item: NSMenuItem) {
+        guard item.isEnabled, preparePair != nil,
+              let command = item.representedObject as? WindowPairController.Command else { return }
+        command.run(info)
     }
 
     @objc private func performPin(_ item: NSMenuItem) {

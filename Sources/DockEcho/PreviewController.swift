@@ -31,6 +31,7 @@ final class PreviewController {
     let privacy: PreviewPrivacy
     let preferences: PreviewPreferences
     weak var windowPins: WindowPinController?
+    lazy var windowPairs = WindowPairController(preferences: preferences, privacy: privacy)
 
     var isEnabled: Bool {
         get { preferences.enabled }
@@ -167,9 +168,12 @@ final class PreviewController {
         let groups = PreviewGroup.make(windows, local: ScreenGeometry.displayID(newTarget.screen),
                                        sort: preferences.sort)
         let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
+        let preparePair = windowPairs.menu(for: WindowSearchApp.eligible(app),
+            on: ScreenGeometry.displayID(newTarget.screen), key: ScreenGeometry.displayKey(newTarget.screen),
+            dismiss: dismissal(for: newTarget))
         let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
                                       available: placement.region.size, mode: preferences.mode, size: preferences.size,
-                                      pinMenu: pinMenu(for: app, target: newTarget))
+                                      pinMenu: pinMenu(for: app, target: newTarget), preparePair: preparePair)
         panel.setFrame(placement.frame(for: size), display: false)
         guard validateVisible(windows) else { return }
         panel.orderFrontRegardless()
@@ -186,8 +190,13 @@ final class PreviewController {
     private func pinMenu(for app: NSRunningApplication, target: HoverTarget) -> PreviewPinMenu? {
         guard preferences.windowPinsEnabled, let windowPins, let owner = WindowSearchApp.eligible(app),
               owner.bundleID == target.bundleID else { return nil }
+        return PreviewPinMenu(owner: owner, screen: target.screen, controller: windowPins,
+                              dismissPreview: dismissal(for: target))
+    }
+
+    private func dismissal(for target: HoverTarget) -> (WindowInfo) -> Bool {
         let current = work.isCurrent()
-        return PreviewPinMenu(owner: owner, screen: target.screen, controller: windowPins) { [weak self] info in
+        return { [weak self] info in
             guard let self, current(), target.sameIcon(as: self.target), self.validateVisible([info]) else { return false }
             self.hideNow()
             return true

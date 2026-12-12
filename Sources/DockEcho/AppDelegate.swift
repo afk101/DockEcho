@@ -86,6 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         realDock.onDockBoundsChange = { [weak self] in self?.controller.dockBoundsChanged() }
         controller.start()
         fitter.reservations = { [weak self] in self?.controller.reservations() ?? [] }
+        previews.windowPairs.reservations = { [weak self] in
+            guard let self, GeneralPreference.keepWindowsClearOfDock.value(in: self.controller.defaults),
+                  !self.controller.copiesHidden else { return [] }
+            return self.controller.reservations()
+        }
         fitter.start()
         // Missing permissions are explained in a window rather than with bare system prompts.
         if PermissionsAssistant.shouldShowAtLaunch { showPermissionsAssistant() }
