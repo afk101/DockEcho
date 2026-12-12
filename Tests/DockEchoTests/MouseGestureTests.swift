@@ -67,6 +67,31 @@ final class MouseGestureTests: XCTestCase {
         XCTAssertEqual(f.windowReads, 0)
     }
 
+    @MainActor func testOnlyOrdinaryClickPassesTheCopyDisplayToActivation() throws {
+        let f = try MouseFixture()
+        defer { f.close() }
+        let view = f.makeView()
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let frame = NSRect(origin: NSPoint(x: screen.frame.midX, y: screen.frame.midY), size: view.frame.size)
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.contentView = view
+        XCTAssertEqual(panel.screen, screen)
+        try f.left(view)
+        XCTAssertEqual(f.requests, [.activate(f.item.url, onCopy: true)])
+        f.bind(.optionClick, to: .originalScreen)
+        f.ids = []
+        try f.left(view, [.option])
+        XCTAssertEqual(f.requests.last, .activate(f.item.url, onCopy: false))
+        f.ids = [1]
+        f.bind(.doubleClick, to: .maximize)
+        try f.left(view)
+        try f.left(view, count: 2)
+        XCTAssertEqual(f.requests.last, .window(1, .maximize))
+        XCTAssertEqual(f.requests.count, 3)
+        XCTAssertFalse(panel.isVisible)
+    }
+
     @MainActor func testCommandWinsThenOptionThenActiveClickAndMiddleIsIndependent() throws {
         let f = try MouseFixture()
         defer { f.close() }
