@@ -143,6 +143,12 @@ final class MoveUndo {
             policy.allowsSource(ScreenGeometry.cocoa(fromQuartz: move.after, primaryHeight: height))
     }
 
+    func panelArea(for key: String) -> NSRect? {
+        guard let display = displays().first(where: { $0.key == key }),
+              let height = privacy.policy().displays.first?.frame.height else { return nil }
+        return ScreenGeometry.cocoa(fromQuartz: display.visible, primaryHeight: height)
+    }
+
     func settingsChanged() {
         if !defaults.moveUndoEnabled { reset() }
         else if let entry = record, let reason = invalidReason(entry) {

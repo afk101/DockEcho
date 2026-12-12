@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var windowSearch = WindowSearchController(defaults: controller.defaults, privacy: settings.privacy) {
         [weak self] in self?.showAssistant(requesting: .accessibility)
     }
+    private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
+    private let presentMoveNotice: (MoveUndoPanel) -> Void
+    private var moveNotice: MoveUndoPanel?
+    private var undoItem: NSMenuItem?
     private let permissionState: () -> (accessibility: Bool, recording: Bool)
     private let notifications: NotificationCenter
     private var commandsStarted = false
@@ -42,12 +46,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
          windowSearch: WindowSearchController? = nil,
+         moveUndo: MoveUndo? = nil,
+         presentMoveNotice: @escaping @MainActor (MoveUndoPanel) -> Void = { $0.orderFrontRegardless() },
          permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
+        self.presentMoveNotice = presentMoveNotice
         self.notifications = notifications
         self.permissionState = permissionState
         super.init()
         if let settings { self.settings = settings }
         if let windowSearch { self.windowSearch = windowSearch }
+        if let moveUndo { self.moveUndo = moveUndo }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -103,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
+        MoveUndo.current = moveUndo
+        moveUndo.changed = { [weak self] notice, key in self?.updateMoveNotice(notice, on: key) }
         configure(groupsItem, #selector(openGroups))
         mainMenu.addItem(groupsItem)
         configure(trayItem, #selector(openTray))
@@ -156,6 +166,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.system.shortcuts.stop()
         controller.panels.launchPanel.close()
         windowSearch.dismiss()
+        moveUndo.reset()
+        moveUndo.changed = nil
+        if MoveUndo.current === moveUndo { MoveUndo.current = nil }
         notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
@@ -195,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Refreshes checkmarks every time the menu opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === mainMenu else { return }
+        moveUndo.settingsChanged()
         refreshCommands()
         let access = permissionState()
         accessItem.title = "⚠️ Grant \(Permissions.accessibilityName) Access…"
@@ -202,6 +216,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accessibilityItem.title = "\(Permissions.accessibilityName)…"
         accessibilityItem.state = access.accessibility ? .on : .off
         screenRecordingItem.state = access.recording ? .on : .off
+    }
+
+    // Each menu item and button belongs to one ticket, even if a second move completes
+    // while the original menu is tracking. No global shortcut or key window is needed.
+    private func updateMoveNotice(_ notice: MoveUndo.Notice?, on key: String?) {
+        moveNotice?.orderOut(nil)
+        moveNotice = nil
+        if let undoItem { mainMenu.removeItem(undoItem); self.undoItem = nil }
+        guard let notice, let key, let visible = moveUndo.panelArea(for: key) else { return }
+        if case .available(let number) = notice {
+            let item = NSMenuItem(title: MoveNoticeLayout.menuTitle, action: #selector(undoMove(_:)),
+                                  keyEquivalent: MoveNoticeLayout.menuKey)
+            item.keyEquivalentModifierMask = [.command, .option]
+            item.representedObject = number
+            item.target = self
+            mainMenu.insertItem(item, at: mainMenu.index(of: searchItem))
+            undoItem = item
+        }
+        let panel = MoveUndoPanel(notice: notice) { [weak self] in self?.moveUndo.undo($0) }
+        guard panel.place(in: visible), settings.privacy.policy().allowsPanel(on: key, frame: panel.frame) else { return }
+        moveNotice = panel
+        presentMoveNotice(panel)
+    }
+
+    @objc private func undoMove(_ item: NSMenuItem) {
+        guard item === undoItem, let number = item.representedObject as? UInt64 else { return }
+        moveUndo.undo(number)
     }
 
     // MARK: Actions

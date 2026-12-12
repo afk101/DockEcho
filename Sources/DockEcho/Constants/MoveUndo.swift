@@ -23,3 +23,15 @@ extension UserDefaults {
         MoveUndoDefaults.validated(integer(forKey: MoveUndoDefaults.duration))
     }
 }
+
+enum MoveNoticeLayout {
+    static let menuTitle = "撤销上次跨屏移动"
+    static let menuKey = "z"
+    static let edge: CGFloat = 18
+    static let horizontal: CGFloat = 16
+    static let vertical: CGFloat = 12
+    static let gap: CGFloat = 12
+    static let labelGap: CGFloat = 3
+    static let icon: CGFloat = 24
+    static let actionWidth: CGFloat = 64
+}
