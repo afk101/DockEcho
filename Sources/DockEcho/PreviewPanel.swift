@@ -110,7 +110,8 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
         return layout.panelSize
     }
 
-    /// Removes the tile of a closed window; keep the current mode and remaining thumbnails.
+    /// Removes the tile of a closed window; returns the new size.
+    /// Keep the current mode and remaining thumbnails.
     func remove(_ info: WindowInfo) -> NSSize {
         groups = groups.compactMap { group in
             let kept = group.filter { tile in

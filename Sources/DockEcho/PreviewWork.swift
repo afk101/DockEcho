@@ -33,7 +33,7 @@ final class PreviewWork {
     }
 
     func cancelAll() {
-        generation &+= 1
+        generation &+= 1   // late thumbnails are ignored
         cancelShow()
         cancelZoom()
         pendingCapture?.cancel()

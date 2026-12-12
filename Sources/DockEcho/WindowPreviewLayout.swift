@@ -28,6 +28,7 @@ struct PreviewPlacement {
         self.orientation = orientation
     }
 
+    /// Next to the icon, on the side away from the screen edge, kept on the same display.
     func frame(for size: NSSize) -> NSRect {
         let x: CGFloat
         let y: CGFloat
@@ -42,6 +43,8 @@ struct PreviewPlacement {
     }
 }
 
+/// Lays the tiles out in rows; tiles shrink before they wrap onto more rows.
+/// Each display starts a row. In automatic mode a crowded grid becomes a list.
 struct WindowPreviewLayout {
     private typealias C = PreviewPanelConstants
     let isList: Bool

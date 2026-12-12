@@ -348,6 +348,7 @@ final class PreviewController {
 
     // MARK: Actions
 
+    /// Brings the window forward on the display of the Dock that was used.
     /// The ordinary click uses the Dock display by default; Option inverts that choice.
     private func select(_ info: WindowInfo, option: Bool) {
         guard let screen = target?.screen else { return }
