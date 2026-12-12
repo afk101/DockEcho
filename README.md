@@ -118,6 +118,15 @@ display with a copy, so they stop at the copy's shelf. Windows placed by hand el
 left alone, as is everything while a mouse button is down (drag, live resize) and while the
 Dock auto-hides. Needs Accessibility access.
 
+For a video editor or another app that needs the whole display, select its screen in
+**显示器与外观** and turn on **窗口重叠时隐藏** (off by default). A copy retracts when a
+visible window overlaps its shelf and returns when the window moves away. Point to the
+screen edge near the icons to reveal it temporarily. This replaces ordinary auto-hide and
+suspends window fitting on that display without changing the saved choices. A display
+with this option always yields to the native Dock. Presentation protection pauses overlap
+checks and keeps eligible copies visible; hiding all copies still takes precedence.
+See [native views, sampling rules and local checks](.scratch/dockecho-suite/overlap/README.md).
+
 ## Clicking an icon in a copy
 - Running apps are activated through LaunchServices, like the real Dock (which also sends the
   app a "reopen"): since macOS 14, `NSRunningApplication.activate()` is ignored when called from

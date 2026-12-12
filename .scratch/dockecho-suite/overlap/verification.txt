@@ -1,0 +1,57 @@
+2026-12-13 04:50:05 +0800
+ProductName:        macOS
+ProductVersion:     26.5
+BuildVersion:       25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+debug:   Executed 190 tests, with 0 failures (0 unexpected) in 30.215 (30.238) seconds
+release:     Executed 190 tests, with 0 failures (0 unexpected) in 30.434 (30.459) seconds
+Same test cases in Debug and Release. Overlap cases:
+-[DockEchoTests.OverlapControllerTests testNativeDockHandoffVetoesBackdropAndReconnectionRequiresNewEvidence]
+-[DockEchoTests.OverlapControllerTests testOneSnapshotForBothCopiesAndCountsAndPerScreenReservations]
+-[DockEchoTests.OverlapControllerTests testPendingFitCannotReuseAReservationAfterAModeOrNativeDisplayChange]
+-[DockEchoTests.OverlapControllerTests testTemporaryHideAndPresentationCancelLateWorkWithoutChangingTheProfile]
+-[DockEchoTests.OverlapRenderingTests testTimelineWindowAndEdgeReveal]
+-[DockEchoTests.OverlapSampleTests testEachShelfUsesPositiveAreaNotMajorityOrSharedBoundary]
+-[DockEchoTests.OverlapSampleTests testHungLateAndClockReversedSamplesDoNotReviveOrKeepOldState]
+-[DockEchoTests.OverlapSampleTests testJitterNeedsTwoSpacedObservationsInBothDirections]
+-[DockEchoTests.OverlapSampleTests testMissingMinimizedTinyTransparentSystemAndOwnWindowsAreNotHits]
+-[DockEchoTests.OverlapSettingsTests testEarlierOrInvalidFlagDoesNotChangeExistingPreferences]
+-[DockEchoTests.OverlapSettingsTests testNativeSwitchControlsOnlyTheSelectedCopyAndSurvivesRelaunch]
+-[DockEchoTests.OverlapSettingsTests testPerDisplaySwitchSurvivesEditingAnotherField]
+-[DockEchoTests.OverlapWindowTests testActualBodyOnThreeEdgesAndTemporaryRevealWithoutReservation]
+-[DockEchoTests.OverlapWindowTests testResizingRejectsOldBodyAndDisablingRestoresOrdinaryMode]
+-[DockEchoTests.OverlapWindowTests testTrackingOwnContextMenuAndFileDropHoldTheShelfUntilDeparture]
+AppKit: clear 960 × 368
+AppKit: hidden 960 × 368
+AppKit: edge 960 × 368
+Overlap: combined, PID 54733, physical [(0.0, 0.0, 1920.0, 1080.0)], sampled screens 3
+AppKit: settings-light 559 × 1059
+AppKit: settings-dark 479 × 1089
+reopen-write:    Executed 1 test, with 0 failures (0 unexpected) in 1.402 (1.403) seconds
+Overlap: write, PID 54835, physical [(0.0, 0.0, 1920.0, 1080.0)], sampled screens 3
+reopen-read:     Executed 1 test, with 0 failures (0 unexpected) in 1.161 (1.162) seconds
+Overlap: read, PID 54863, physical [(0.0, 0.0, 1920.0, 1080.0)], sampled screens 3
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (23.33s)
+Mach-O 64-bit executable arm64
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+28a4a01322390108a1e8aababd6b4899728b72f8f04b3fa106603e5c9149cb7e  clear.png
+1003debf73f8089f1ff3e20078625dbad38f8bb3cb489f4a8ff8c0c1ff48d3a2  hidden.png
+9538dbfa969ac19972f4f26f37850df448f87c2225e75eca8ead6fcc176ad5bb  edge.png
+cbbe488740a0e88b697db624a07471bbdcbf693ae16c351282ccb9951b2893de  settings-light.png
+a735d82a8a0c6d6bafd61fc82d8b867af36d4bf63deb9c61dcececb6ae3e6612  settings-dark.png
+2026-12-13 04:52:32 +0800
