@@ -1,0 +1,59 @@
+源码：0de4b71d6bca6110e86e164004137138b82c9b76
+2026-12-13 03:55:04 +0800
+ProductName: macOS
+ProductVersion: 26.5
+BuildVersion: 25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+debug: Executed 62 tests, with 0 failures (0 unexpected) in 14.925 (14.934) seconds
+release: Executed 62 tests, with 0 failures (0 unexpected) in 14.393 (14.402) seconds
+AX 样本：6 条，["文件 › 图像 › 导出…", "文件 › 文本 › 导出…"]，["⇧⌘E", "⌃⌥E", "⌃⌥⇧⌘P"]
+AX 接收器：动作、菜单跟踪、敏感读取等非预期事件 = 0，原生预备回调 ["PREPARE:文件", "PREPARE:图像", "PREPARE:文本", "PREPARE:导出", "PREPARE:编辑"]
+AX 样本：400 条，["文件 › 图像 › 导出…", "文件 › 文本 › 导出…"]，["⇧⌘E", "⌃⌥E", "⌃⌥⇧⌘P"]
+AX 接收器：动作、菜单跟踪、敏感读取等非预期事件 = 0，原生预备回调 ["PREPARE:文件", "PREPARE:图像", "PREPARE:文本", "PREPARE:导出", "PREPARE:布局", "PREPARE:表格", "PREPARE:编辑", "PREPARE:排列", "PREPARE:工具", "PREPARE:图像", "PREPARE:视图", "PREPARE:文本"]
+离屏实绘： commands-light 572 434
+离屏实绘： commands-dark 572 434
+AX 接收器：动作、菜单跟踪、敏感读取等非预期事件 = 0，原生预备回调 ["PREPARE:文件", "PREPARE:图像", "PREPARE:文本", "PREPARE:导出", "PREPARE:编辑"]
+菜单栏及副本：2 次独立读取，原输入框不变，独立粘贴板 ⌃⌥E，进程退出已清空；仅保存开关
+离屏实绘： settings-light 800 560
+离屏实绘： settings-dark 680 420
+离屏实绘： compact 288 434
+离屏实绘： wide 572 434
+reopen-write: Executed 1 test, with 0 failures (0 unexpected) in 0.478 (0.480) seconds
+reopen-read: Executed 1 test, with 0 failures (0 unexpected) in 0.480 (0.481) seconds
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (21.31s)
+Mach-O 64-bit executable arm64
+Load command 11
+ cmd LC_BUILD_VERSION
+ cmdsize 32
+ platform MACOS
+ minos 12.3
+ sdk 26.4
+ ntools 1
+ tool LD
+ version 1266.8
+f4718d47e739142face37c070737e22a093888e5f3f3ae0a1b63acde08f1b747  commands-light.png
+e1a8da113770f48bfcc4267b9b84b0e1e90cf0dac4d93d5b9726796fa0fac914  commands-dark.png
+e375cc1888cb77e673709cbd58b07a59870728463cec475aa11a3870451cb206  compact.png
+1f2eeefcee34cceb18f1f6165e6b871e1fa7e839a8153bf81859ab00f2021104  wide.png
+fbf515afa9039bc6b9317b4b39c39d681e2be098992df34da3941321e4077984  settings-light.png
+d936bc46599e798b2b0cb7b4df9b4cbe190e6e57b434730756825ff84002dea9  settings-dark.png
+2026-12-13 03:56:51 +0800
+
+另外运行的 SettingsSuiteTests（不在上面两组内）：
+entry-ui:
+SettingsSuiteTests.swift:160: error: -[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen] : XCTAssertTrue failed
+SettingsSuiteTests.swift:160: error: -[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen] : XCTAssertTrue failed
+Test Suite 'SettingsSuiteTests' failed at 2026-12-13 03:50:46.149.
+baseline-suite:
+SettingsSuiteTests.swift:160: error: -[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen] : XCTAssertTrue failed
+SettingsSuiteTests.swift:160: error: -[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen] : XCTAssertTrue failed
+Test Suite 'SettingsSuiteTests' failed at 2026-12-13 03:51:32.300.
+baseline-index4:
+Test Suite 'SettingsSuiteTests' passed at 2026-12-13 03:54:09.216.
