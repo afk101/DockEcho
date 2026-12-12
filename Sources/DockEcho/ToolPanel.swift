@@ -11,21 +11,22 @@ final class ToolPanel: NSObject, NSWindowDelegate {
                 ?? NSScreen.main
             return target?.visibleFrame
         }, present: { panel in
-            NSApp.activate(ignoringOtherApps: true)
             panel.makeKeyAndOrderFront(nil)
         })
     }
 
     private let defaults: UserDefaults
+    let audio: ToolAudioOutput
     private let viewport: (NSScreen?) -> NSRect?
     private let present: (NSPanel) -> Void
     private var panel: NSPanel?
     private var bounds = NSRect.zero
     private var contentHeight = ToolLayout.initialHeight
 
-    init(defaults: UserDefaults, viewport: @escaping (NSScreen?) -> NSRect?,
+    init(defaults: UserDefaults, audioHAL: AudioOutputHAL = CoreAudioOutput(), viewport: @escaping (NSScreen?) -> NSRect?,
          present: @escaping (NSPanel) -> Void) {
         self.defaults = defaults
+        self.audio = ToolAudioOutput(audioHAL)
         self.viewport = viewport
         self.present = present
         super.init()
@@ -34,6 +35,8 @@ final class ToolPanel: NSObject, NSWindowDelegate {
     }
 
     @objc private func checkEnabled() {
+        if panel != nil && isEnabled && defaults.bool(forKey: ToolPreferences.audioOutputKey) { audio.start() }
+        else { audio.stop() }
         if defaults.presentationProtected { panel?.dismissPrivateSheets() }
         if !isEnabled { close() }
     }
@@ -48,19 +51,21 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         bounds = target
         layout(window, center: center)
         present(window)
+        checkEnabled()
     }
 
     private func makePanel() -> NSPanel {
-        let window = NSPanel(contentRect: .zero, styleMask: [.titled, .closable],
+        let window = NSPanel(contentRect: .zero, styleMask: [.titled, .closable, .nonactivatingPanel],
                              backing: .buffered, defer: true)
         window.title = ToolLayout.title
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         window.hidesOnDeactivate = false
         window.level = .floating
         window.animationBehavior = .none
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        let content = ToolsContent(defaults: defaults, close: { [weak self] in self?.close() }) { [weak self, weak window] height in
+        let content = ToolsContent(defaults: defaults, audio: audio, close: { [weak self] in self?.close() }) { [weak self, weak window] height in
             guard let self, let window, window === self.panel, height > 0 else { return }
             self.contentHeight = ceil(height)
             self.layout(window, center: false)
@@ -88,6 +93,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === panel else { return }
         panel = nil
+        audio.stop()
         window.contentView = nil
         contentHeight = ToolLayout.initialHeight
     }
@@ -100,6 +106,7 @@ struct ToolsContent: View {
     @AppStorage(ToolPreferences.weatherKey) private var weather = ToolPreferences.showsWeather
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     var defaults: UserDefaults = .standard
+    @ObservedObject var audio: ToolAudioOutput
     let close: () -> Void
     let resize: (CGFloat) -> Void
 
@@ -109,8 +116,9 @@ struct ToolsContent: View {
                 if clock { LocalClock() }
                 if weather { WeatherCard() }
                 if music { MusicCard() }
+                if let key = audio.session { AudioOutputCard(model: audio, session: key) }
                 if launcher { LauncherCard(defaults: defaults) }
-                if !clock && !weather && !music && !launcher {
+                if !clock && !weather && !music && audio.session == nil && !launcher {
                     Text("在 DockEcho 设置中选择要显示的小工具。")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

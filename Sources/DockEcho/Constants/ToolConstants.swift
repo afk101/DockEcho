@@ -6,11 +6,13 @@ enum ToolPreferences {
     static let secondsKey = "toolsClockSeconds"
     static let weatherKey = "toolsWeather"
     static let musicKey = "toolsMusic"
+    static let audioOutputKey = "toolsAudioOutput"
     static let launcherKey = "toolsLauncher"
     static let applicationsKey = "toolsPinnedApplications"
     static let showsLauncher = false
     static let emptyApplications = Data()
     static let showsMusic = false
+    static let showsAudioOutput = false
     static let showsWeather = false
     static let enabled = false
     static let showsClock = true

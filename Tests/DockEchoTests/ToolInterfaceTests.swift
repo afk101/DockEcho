@@ -5,7 +5,8 @@ import XCTest
 /// Host real controls, never make a window visible or post an event to the system.
 @MainActor
 final class ToolInterfaceTests: XCTestCase {
-    private let keys = ["toolsEnabled", "toolsClock", "toolsClockSeconds", "toolsWeather", "toolsMusic", "toolsLauncher"]
+    private let keys = ["toolsEnabled", "toolsClock", "toolsClockSeconds", "toolsWeather",
+                        "toolsMusic", "toolsAudioOutput", "toolsLauncher"]
 
     private func descendants<T: NSView>(_ type: T.Type, in root: NSView) -> [T] {
         root.subviews.flatMap { child in
@@ -41,7 +42,7 @@ final class ToolInterfaceTests: XCTestCase {
         let result = descendants(NSSwitch.self, in: root).sorted {
             $0.convert($0.bounds, to: root).minY < $1.convert($1.bounds, to: root).minY
         }
-        return try XCTUnwrap(result.count == keys.count ? result : nil, "应有六个独立的设置开关")
+        return try XCTUnwrap(result.count == keys.count ? result : nil, "应有七个独立的设置开关，实际为 \(result.count)")
     }
 
     func testSettingsReopenFocusAndIndependentTools() throws {
@@ -52,7 +53,7 @@ final class ToolInterfaceTests: XCTestCase {
         let page = settings(defaults)
         defer { page.close() }
         let controls = try switches(page)
-        XCTAssertEqual(controls.map(\.state), [.off, .on, .off, .off, .off, .off])
+        XCTAssertEqual(controls.map(\.state), [.off, .on, .off, .off, .off, .off, .off])
         page.recalculateKeyViewLoop()
         var focusOrder = [NSSwitch]()
         var next: NSView? = controls.first
@@ -94,7 +95,7 @@ final class ToolInterfaceTests: XCTestCase {
         change(4, .on)
         let music = panel.frame.height
         XCTAssertGreaterThan(music, weather)
-        change(5, .on)
+        change(6, .on)
         let all = panel.frame.height
         XCTAssertGreaterThan(all, music)
         change(1, .off)
@@ -104,16 +105,18 @@ final class ToolInterfaceTests: XCTestCase {
         XCTAssertFalse(descendants(NSTextField.self, in: root).contains { $0.isEditable })
         change(4, .off)
         let launcherOnly = panel.frame.height
-        change(5, .off)
+        change(6, .off)
         XCTAssertLessThan(panel.frame.height, launcherOnly)
         XCTAssertNotNil(panel.contentView)
-        change(5, .on)
+        change(6, .on)
         change(0, .off)
+        XCTAssertNil(panel.contentView)
+        change(5, .on) // saving while closed must not open the panel
         XCTAssertNil(panel.contentView)
         let second = settings(try XCTUnwrap(UserDefaults(suiteName: suite)))
         defer { second.close() }
         let restored = try switches(second)
-        XCTAssertEqual(restored.map(\.state), [.off, .off, .on, .off, .off, .on])
+        XCTAssertEqual(restored.map(\.state), [.off, .off, .on, .off, .off, .on, .on])
         XCTAssertFalse(restored[2].isEnabled)
     }
 
@@ -160,6 +163,8 @@ final class ToolInterfaceTests: XCTestCase {
         try capture(page, "settings-light", .aqua)
         try capture(page, "settings-dark", .darkAqua)
         page.close()
+        // Keep the original four-tool captures isolated from real hardware.
+        defaults.set(false, forKey: "toolsAudioOutput")
 
         var data = Data()
         for name in ["画板", "笔记"] {

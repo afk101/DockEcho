@@ -216,6 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSMenu.didEndTrackingNotification, object: nil)
         if !controller.defaults.presentationProtected { controller.panels.launchPanel.close() }
+        controller.panels.tools.close()
         offscreen.dismiss()
         windowSearch.dismiss()
         menuSearch.dismiss()
