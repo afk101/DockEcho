@@ -42,6 +42,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>12.3</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>仅在你点按小工具的音乐控制时，DockEcho 才会请求系统“音乐”播放、暂停或切换曲目。</string>
 </dict>
 </plist>
 PLIST

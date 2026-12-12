@@ -1,0 +1,60 @@
+import AppKit
+
+enum ToolPreferences {
+    static let enabledKey = "toolsEnabled"
+    static let clockKey = "toolsClock"
+    static let secondsKey = "toolsClockSeconds"
+    static let weatherKey = "toolsWeather"
+    static let musicKey = "toolsMusic"
+    static let launcherKey = "toolsLauncher"
+    static let applicationsKey = "toolsPinnedApplications"
+    static let showsLauncher = false
+    static let emptyApplications = Data()
+    static let showsMusic = false
+    static let showsWeather = false
+    static let enabled = false
+    static let showsClock = true
+    static let showsSeconds = false
+}
+
+enum ToolLayout {
+    static let title = "小工具"
+    static let menuTitle = "小工具…"
+    static let panelWidth: CGFloat = 410
+    static let initialHeight: CGFloat = 112
+    static let margin: CGFloat = 16
+    static let gap: CGFloat = 12
+    static let radius: CGFloat = 14
+    static let clockSize: CGFloat = 36
+    static let clockScale: CGFloat = 0.62
+    static let tintOpacity = 0.09
+}
+
+enum WeatherConstants {
+    static let search = "https://geocoding-api.open-meteo.com/v1/search"
+    static let forecast = "https://api.open-meteo.com/v1/forecast"
+    static let resultLimit = 8
+    static let timeout: TimeInterval = 12
+}
+
+enum MusicConstants {
+    static let identifier = "com.apple.Music"
+    static let path = "/System/Applications/Music.app"
+    static let eventClass: AEEventClass = 0x686F6F6B // hook
+    static let timeout: TimeInterval = 8
+    static let controlHeight: CGFloat = 24
+    static let notRunning = "请先打开系统“音乐”，再试一次。"
+    static let permission = "请在系统设置的“隐私与安全性”或“安全性与隐私”中找到“自动化”，允许 DockEcho 控制“音乐”，然后重试。"
+}
+
+enum MusicCommand: AEEventID, CaseIterable {
+    case previous = 0x50726576 // Prev
+    case play = 0x506C6179     // Play
+    case pause = 0x50617573    // Paus
+    case next = 0x4E657874     // Next
+}
+
+enum LauncherConstants {
+    static let limit = 9
+    static let unavailable = "应用已失效。请在设置中移除后重新添加。"
+}
