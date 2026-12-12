@@ -24,6 +24,8 @@ enum DockHover {
 
 /// Shows the window thumbnails of the hovered app, above its Dock icon.
 final class PreviewController {
+    typealias Capture = ([CGWindowID], CGFloat, @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>?
+    private let capture: Capture
     let preferences: PreviewPreferences
 
     var isEnabled: Bool {
@@ -51,7 +53,9 @@ final class PreviewController {
     private var generation = 0
     private var clickMonitor: Any?
 
-    init(defaults: UserDefaults = .standard, mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+    init(defaults: UserDefaults = .standard, capture: @escaping Capture = Thumbnailer.capture,
+         mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+        self.capture = capture
         preferences = PreviewPreferences(defaults: defaults)
         self.mouseLocation = mouseLocation
         preferences.onEnabledChange = { [weak self] enabled in
@@ -158,7 +162,7 @@ final class PreviewController {
 
         guard !panel.content.isList else { return }
         let ids = groups.flatMap(\.windows).filter { !$0.isMinimized }.map(\.windowID)
-        pendingCapture = Thumbnailer.capture(ids, maxPoints: CGFloat(preferences.size.rawValue)) { [weak self] id, image in
+        pendingCapture = capture(ids, CGFloat(preferences.size.rawValue)) { [weak self] id, image in
             guard let self, self.generation == current else { return }
             self.panel.content.setThumbnail(image, for: id)
         }
@@ -263,7 +267,7 @@ final class PreviewController {
         }
         guard let deadline = zoomDeadline, now >= deadline else { return }
         zoomDeadline = nil
-        zoomCapture = Thumbnailer.capture([tile.info.windowID], maxPoints: PreviewZoomConstants.maxSide) {
+        zoomCapture = capture([tile.info.windowID], PreviewZoomConstants.maxSide) {
             [weak self, weak tile] _, image in
             guard let self, let tile, self.zoomTarget === tile, self.zoomTile(at: self.mouseLocation()) === tile,
                   let region = self.placement?.region else { return }
