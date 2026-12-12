@@ -75,3 +75,35 @@ extension FolderPreviewTests {
         XCTAssertTrue(FolderLocalFile.isResident(local: true, ubiquitous: true, status: .current))
     }
 }
+
+extension FolderPreviewTests {
+    func testOptInSnapshotIsNotReusedAcrossSettingsAndDoesNotAdoptReplacement() throws {
+        let folder = try makePreviewFolder()
+        let image = folder.appendingPathComponent("a.png")
+        let text = folder.appendingPathComponent("note.txt")
+        try Data([1]).write(to: image)
+        try Data([2]).write(to: text)
+        let loader = FolderListingLoader()
+        func load(_ url: URL, enabled: Bool) throws -> FolderListing? {
+            let done = expectation(description: "listing received")
+            var result: Result<FolderListing?, Error>?
+            _ = loader.load(url, sortedBy: .name, showHidden: false, previewFiles: enabled) {
+                result = $0
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 2)
+            return try XCTUnwrap(result).get()
+        }
+        let first = try XCTUnwrap(load(folder, enabled: false))
+        XCTAssertNil(first.previews)
+        let second = try XCTUnwrap(load(folder, enabled: true))
+        XCTAssertEqual(first.items, second.items)
+        XCTAssertEqual(second.previews?.count, 1)
+        let old = try XCTUnwrap(second.previews?[image])
+        try Data([3]).write(to: image, options: .atomic)
+        XCTAssertThrowsError(try old.read())
+        XCTAssertNil(try XCTUnwrap(load(folder, enabled: false)).previews)
+        XCTAssertNil(try load(image, enabled: true))
+        XCTAssertNil(try load(try XCTUnwrap(URL(string: "file://invalid.example/share/")), enabled: true))
+    }
+}

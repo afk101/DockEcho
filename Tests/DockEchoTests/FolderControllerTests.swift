@@ -25,9 +25,9 @@ extension FolderPreviewTests {
         let anchor = NSRect(x: screen.frame.midX, y: screen.frame.minY, width: 50, height: 60)
         let target = HoverTarget(bundleID: folder.path, anchor: anchor, screen: screen, orientation: .bottom)
         let previews = PreviewController(defaults: defaults, capture: { _, _, _ in XCTFail(); return nil })
-        var responses = [(Result<[URL]?, Error>) -> Void]()
+        var responses = [(Result<FolderListing?, Error>) -> Void]()
         var panels = [FolderPreviewPanel]()
-        let folders = FolderPreviewController(defaults: defaults, privacy: previews.privacy, load: { _, _, _, reply in
+        let folders = FolderPreviewController(defaults: defaults, privacy: previews.privacy, load: { _, _, _, _, reply in
             responses.append(reply)
             return Task {}
         }, present: { panels.append($0) }, mouseLocation: { NSPoint(x: anchor.midX, y: anchor.midY) })
@@ -43,7 +43,7 @@ extension FolderPreviewTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         let reply = try XCTUnwrap(responses.first)
         DisplayPreferences(isEnabled: false).save(for: key, defaults: defaults)
-        reply(.success([folder]))
+        reply(.success(FolderListing(items: [folder])))
         XCTAssertTrue(panels.isEmpty)
         XCTAssertNil(old.onHover)
 
@@ -54,7 +54,7 @@ extension FolderPreviewTests {
         fresh.onHover?(.folder(folder, target))
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(responses.count, 2)
-        try XCTUnwrap(responses.last)(.success([folder]))
+        try XCTUnwrap(responses.last)(.success(FolderListing(items: [folder])))
         let panel = try XCTUnwrap(panels.last)
         stale(.other)
         XCTAssertEqual(panel.content.table.items, [folder])
@@ -73,11 +73,11 @@ extension FolderPreviewTests {
         let target = HoverTarget(bundleID: "下载", anchor: anchor, screen: screen, orientation: .bottom)
         let folder = try makeFolder()
         let file = folder.appendingPathComponent("sample.txt")
-        var received = [(Result<[URL]?, Error>) -> Void]()
+        var received = [(Result<FolderListing?, Error>) -> Void]()
         var presented = [FolderPreviewPanel]()
         let privacy = PreviewPrivacy(defaults: defaults)
         var current: Task<Void, Never>?
-        let controller = FolderPreviewController(defaults: defaults, privacy: privacy, load: { _, _, _, finish in
+        let controller = FolderPreviewController(defaults: defaults, privacy: privacy, load: { _, _, _, _, finish in
             received.append(finish)
             let task = Task { try? await Task.sleep(nanoseconds: 5_000_000_000); return }
             current = task
@@ -99,11 +99,11 @@ extension FolderPreviewTests {
         privacy.excludeDisplay(key, true)
         XCTAssertTrue(try XCTUnwrap(current).isCancelled)
         privacy.excludeDisplay(key, false)
-        late(.success([file]))
+        late(.success(FolderListing(items: [file])))
         XCTAssertTrue(presented.isEmpty, "Unpausing must not re-admit an old listing")
         controller.hover(.other)
         hover()
-        try XCTUnwrap(received.last)(.success([file]))
+        try XCTUnwrap(received.last)(.success(FolderListing(items: [file])))
         let panel = try XCTUnwrap(presented.last)
         XCTAssertEqual(panel.content.table.items, [file])
         privacy.paused = true
@@ -120,10 +120,11 @@ extension FolderPreviewTests {
         let left = a.appendingPathComponent("同名.txt"), right = b.appendingPathComponent("同名.txt")
         let defaults = try folderDefaults()
         var pointer = NSPoint(x: anchor.midX, y: anchor.midY)
-        var completions = [(Result<[URL]?, Error>) -> Void]()
+        var completions = [(Result<FolderListing?, Error>) -> Void]()
         var shown = [FolderPreviewPanel]()
         var started: XCTestExpectation?
-        let controller = FolderPreviewController(defaults: defaults, privacy: PreviewPrivacy(defaults: defaults), load: { _, sort, hidden, finish in
+        let controller = FolderPreviewController(defaults: defaults, privacy: PreviewPrivacy(defaults: defaults), load: { _, sort, hidden, preview, finish in
+            XCTAssertFalse(preview)
             XCTAssertEqual(sort, .modified)
             XCTAssertTrue(hidden)
             completions.append(finish)
@@ -147,7 +148,7 @@ extension FolderPreviewTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.16))
         XCTAssertTrue(completions.isEmpty)
         preferences.delay = 0
-        func begin(_ folder: URL) throws -> (Result<[URL]?, Error>) -> Void {
+        func begin(_ folder: URL) throws -> (Result<FolderListing?, Error>) -> Void {
             let waitForLoad = expectation(description: "read started")
             started = waitForLoad
             controller.hover(.folder(folder, target))
@@ -156,8 +157,8 @@ extension FolderPreviewTests {
         }
         let old = try begin(a)
         let latest = try begin(b)
-        latest(.success([right]))
-        old(.success([left]))
+        latest(.success(FolderListing(items: [right])))
+        old(.success(FolderListing(items: [left])))
         let panel = try XCTUnwrap(shown.last)
         XCTAssertEqual(panel.content.table.items, [right])
         XCTAssertEqual(shown.count, 1)
@@ -165,19 +166,19 @@ extension FolderPreviewTests {
         XCTAssertTrue(panel.content.table.items.isEmpty)
         let lateApp = try begin(a)
         controller.hover(.app(target))
-        lateApp(.success([left]))
+        lateApp(.success(FolderListing(items: [left])))
         let lateExit = try begin(b)
         controller.hover(.away)
         lateExit(.failure(CocoaError(.fileReadNoPermission)))
         let lateDisabled = try begin(a)
         preferences.enabled = false
-        lateDisabled(.success([left]))
+        lateDisabled(.success(FolderListing(items: [left])))
         XCTAssertEqual(shown.count, 1)
         XCTAssertTrue(panel.content.table.items.isEmpty)
         XCTAssertFalse(FolderPreviewPreferences(defaults: defaults).enabled)
 
         preferences.enabled = true
-        try begin(b)(.success([right]))
+        try begin(b)(.success(FolderListing(items: [right])))
         XCTAssertEqual(panel.content.table.items, [right])
         preferences.enabled = false
         XCTAssertTrue(panel.content.table.items.isEmpty)
@@ -189,7 +190,7 @@ extension FolderPreviewTests {
             !$0.isHidden && $0.stringValue == "无法读取此文件夹"
         })
         controller.hover(.other)
-        try begin(a)(.success([left]))
+        try begin(a)(.success(FolderListing(items: [left])))
         pointer = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
         controller.hover(.away)
         RunLoop.main.run(until: Date().addingTimeInterval(0.35))

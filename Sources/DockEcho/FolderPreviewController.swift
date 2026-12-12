@@ -3,7 +3,7 @@ import Combine
 
 @MainActor
 final class FolderPreviewController {
-    typealias Load = (URL, FolderSort, Bool, @escaping (Result<[URL]?, Error>) -> Void) -> Task<Void, Never>
+    typealias Load = (URL, FolderSort, Bool, Bool, @escaping (Result<FolderListing?, Error>) -> Void) -> Task<Void, Never>
     private typealias C = FolderPanelMetrics
     let preferences: FolderPreviewPreferences
     private let panel = FolderPreviewPanel()
@@ -12,6 +12,7 @@ final class FolderPreviewController {
     private let mouseLocation: () -> NSPoint
     private var target: HoverTarget?
     private var folder: URL?
+    private var files: [URL: FolderLocalFile]?
     private var pending: DispatchWorkItem?
     private var reading: Task<Void, Never>?
     private let privacy: PreviewPrivacy
@@ -81,6 +82,7 @@ final class FolderPreviewController {
         reading = nil
         target = nil
         folder = nil
+        files = nil
         outsideSince = nil
         tracker?.invalidate()
         tracker = nil
@@ -96,13 +98,15 @@ final class FolderPreviewController {
         guard generation == current, preferences.enabled else { return }
         guard let target, allows(target) else { hideNow(); return }
         pending = nil
-        reading = load(url, preferences.sort, preferences.showHidden) { [weak self] result in
+        reading = load(url, preferences.sort, preferences.showHidden, preferences.previewFiles) { [weak self] result in
             guard let self, self.generation == current, self.preferences.enabled else { return }
             self.reading = nil
             guard self.allows(target) else { self.hideNow(); return }
             switch result {
             case .success(nil): self.hideNow()  // pinned document or package
-            case .success(let items): self.show(url, items: items)
+            case .success(let listing):
+                self.files = listing?.previews
+                self.show(url, items: listing?.items)
             case .failure: self.show(url, items: nil)
             }
         }

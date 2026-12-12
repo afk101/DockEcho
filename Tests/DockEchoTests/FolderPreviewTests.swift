@@ -58,7 +58,7 @@ final class FolderPreviewTests: XCTestCase {
         }
         func load(_ sort: FolderSort, _ hidden: Bool) throws -> [URL] {
             let done = expectation(description: "listing")
-            var result: Result<[URL]?, Error>?
+            var result: Result<FolderListing?, Error>?
             _ = loader.load(root, sortedBy: sort, showHidden: hidden) {
                 XCTAssertTrue(Thread.isMainThread)
                 result = $0
@@ -66,7 +66,7 @@ final class FolderPreviewTests: XCTestCase {
             }
             wait(for: [done], timeout: 3)
             // Enumeration can return /private/var for a /var fixture. Compare complete standardized URLs.
-            return try XCTUnwrap(result?.get()).map(\.standardizedFileURL)
+            return try XCTUnwrap(result?.get()).items.map(\.standardizedFileURL)
         }
         XCTAssertEqual(try load(.added, false), [])
         XCTAssertEqual(try load(.added, false), [])
