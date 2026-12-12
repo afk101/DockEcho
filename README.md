@@ -222,7 +222,14 @@ Supported settings:
 
 Not supported (no public API or too complex): minimized windows in the Dock, minimize effect,
 stacks (fan/grid) or custom Dock tile artwork. On copies you can optionally hover a pinned
-folder to browse one level, drop files onto apps, or share a temporary file tray across displays.
+folder to browse one level by default, drop files onto apps, or share a temporary file tray across displays.
+
+To browse local subfolders without opening Finder, enable **文件与暂存 → 悬停时浏览文件夹**
+and **在列表中浏览子文件夹**. Click **›** to enter, **‹** to return to the previous selection and
+scroll position, or **«** to return to the pinned folder. Clicking a name still opens it.
+After clicking the keyboard button, use → to enter and ← to go back. While viewing a file,
+the arrows never change folders. Only the requested level is listed.
+See [instructions and screenshots](.scratch/dockecho-suite/folder-navigation/README.md).
 
 To compare local images or read a PDF, enable **文件与暂存 → 悬停时浏览文件夹** and **按空格预览文件**
 (both off by default). Click the list’s keyboard button, select a file with ↑/↓ and press Space.
