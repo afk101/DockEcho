@@ -12,19 +12,25 @@ struct ProjectTarget {
         return try? current.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
     }
 
-    func menuTitle(among projects: [ProjectTarget]) -> String {
-        let name = url.lastPathComponent
-        let peers = projects.filter { $0.url != url && $0.url.lastPathComponent == name }
-        guard !peers.isEmpty else { return name }
-        let parent = url.deletingLastPathComponent().pathComponents
-        // Use only as many parent components as the collision actually needs.
-        for depth in 1...max(1, parent.count) {
-            let suffix = parent.suffix(depth)
-            if peers.allSatisfy({ $0.url.deletingLastPathComponent().pathComponents.suffix(depth) != suffix }) {
-                return name + " — " + NSString.path(withComponents: Array(suffix))
+    static func menuTitles(for projects: [ProjectTarget]) -> [URL: String] {
+        var titles = [URL: String]()
+        for (name, group) in Dictionary(grouping: projects.map(\.url), by: \.lastPathComponent) {
+            guard group.count > 1 else { titles[group[0]] = name; continue }
+            // Use only as many parent components as the collision actually needs.
+            var pending = group.map { (url: $0, parent: $0.deletingLastPathComponent().pathComponents) }
+            var depth = 1
+            while !pending.isEmpty {
+                let peers = Dictionary(grouping: pending) { $0.parent.suffix(depth) }
+                pending.removeAll { project in
+                    let suffix = project.parent.suffix(depth)
+                    guard peers[suffix]?.count == 1 || depth >= project.parent.count else { return false }
+                    titles[project.url] = name + " — " + NSString.path(withComponents: Array(suffix))
+                    return true
+                }
+                depth += 1
             }
         }
-        return name + " — " + url.deletingLastPathComponent().path
+        return titles
     }
 
     var isAvailable: Bool {

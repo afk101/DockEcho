@@ -32,10 +32,11 @@ extension IconsView {
         guard let collection = AppProjects(app: item, defaults: defaults) else { return }
         let pins = collection.pinned
         let recent = collection.recent(excluding: pins, history: history)
-        let all = pins + recent
+        let titles = ProjectTarget.menuTitles(for: pins + recent)
 
         func row(_ project: ProjectTarget, action: Selector) -> NSMenuItem {
-            let entry = NSMenuItem(title: project.menuTitle(among: all), action: action, keyEquivalent: "")
+            let title = titles[project.url] ?? project.url.lastPathComponent
+            let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
             entry.target = self
             entry.toolTip = project.url.path
             entry.representedObject = ProjectAction(project: project, collection: collection,

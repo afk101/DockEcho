@@ -133,6 +133,40 @@ extension ProjectMenuTests {
         return url
     }
 
+    func testOnlyAmbiguousParentsGrowAnotherLevel() {
+        let projects = ["A/shared/demo", "B/shared/demo", "C/demo", "D/solo"].map {
+            ProjectTarget(url: root.appendingPathComponent($0), isFolder: true)
+        }
+        let names = ProjectTarget.menuTitles(for: projects)
+        XCTAssertEqual(projects.compactMap { names[$0.url] }, ["demo — A/shared", "demo — B/shared", "demo — C", "solo"])
+    }
+
+    @MainActor
+    func testMenuAndPinSubmenuAgreeForFiveHundredDistinctParents() throws {
+        let finder = try app(TrashMenuConstants.finderID)
+        defaults.set(true, forKey: ProjectMenuPreference.pinningKey)
+        defaults.set(true, forKey: ProjectMenuPreference.recentPrefix + finder.id)
+        let rows = try (0..<500).map {
+            [ProjectBookmarkLayout.finderBookmark: try bookmark(folder("A\($0)/同名项目"))]
+        }
+        var reads = 0
+        let history = ProjectHistory(home: root, systemMajor: 26) { _, _ in reads += 1; return rows }
+        let icons = IconsView()
+        for count in [0, 10, 100, 500, 500] {
+            let expected = (0..<count).reversed().map { "同名项目 — A\($0)" }
+            let menu = NSMenu(), previous = reads
+            defaults.vsCodeRecentProjectLimit = count
+            let start = ProcessInfo.processInfo.systemUptime
+            icons.addRecentProjects(to: menu, for: finder, defaults: defaults, history: history)
+            let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            let pin = menu.item(withTitle: "从最近使用中固定")?.submenu
+            XCTAssertEqual(menu.items.prefix(count).map(\.title), expected)
+            XCTAssertEqual(pin?.items.map(\.title) ?? [], expected)
+            XCTAssertEqual(reads - previous, count == 0 ? 0 : 1)
+            print("EVIDENCE menu n=\(count) ms=\(Int(ms)) reads=\(reads - previous) titles=\(expected.count)")
+        }
+    }
+
     @MainActor
     func testFinderOnlyReadsEnabledKeyAndPinsWithoutEditingHistory() throws {
         let finder = try app("com.apple.finder")
