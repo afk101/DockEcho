@@ -51,7 +51,7 @@ struct LaunchGroupSettings: View {
     @ViewBuilder private func editor(_ group: LaunchGroup) -> some View {
         HStack {
             Text("组名")
-            GroupNameField(group: group) { name in
+            GroupNameField(name: group.name) { name in
                 message = store.rename(group.id, to: name) ? nil : "组名不能为空或重复，已保留原名称。"
             }
             SettingsButton(title: "删除组…") { deleting = group }.fixedSize()
@@ -102,7 +102,7 @@ struct LaunchGroupSettings: View {
         catch { message = error.localizedDescription }
     }
 
-    private static func chooseResource(_ kind: LaunchTarget.Kind) -> URL? {
+    static func chooseResource(_ kind: LaunchTarget.Kind) -> URL? {
         let panel = NSOpenPanel()
         panel.resolvesAliases = false
         panel.canChooseDirectories = kind == .folder || kind == .project
@@ -148,13 +148,13 @@ private struct AddResourceMenu: NSViewRepresentable {
     func updateNSView(_ button: NSPopUpButton, context: Context) { context.coordinator.add = add }
 }
 
-private struct GroupNameField: View {
-    let group: LaunchGroup
+struct GroupNameField: View {
+    let name: String
     let save: (String) -> Void
     @State private var draft: String?
 
     var body: some View {
-        TextField("组名", text: Binding(get: { draft ?? group.name }, set: { draft = $0 }),
+        TextField("组名", text: Binding(get: { draft ?? name }, set: { draft = $0 }),
                   onEditingChanged: { editing in if !editing { commit() } }, onCommit: commit)
             .textFieldStyle(.roundedBorder).onDisappear(perform: commit)
     }

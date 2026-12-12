@@ -104,7 +104,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let switches = try controls(NSSwitch.self, in: first)
         let sliders = try controls(NSSlider.self, in: first)
         XCTAssertEqual(segments.map(\.selectedSegment), [0, 0, 0, 0])
-        XCTAssertEqual(switches.map(\.state), [.off, .on, .off])
+        XCTAssertEqual(switches.map(\.state), [.off, .on, .off, .off])
         XCTAssertEqual(sliders.map(\.isEnabled), [true, true, true])
         let temporary = try XCTUnwrap(switches.first)
         temporary.state = .on
@@ -126,14 +126,16 @@ final class DisplaySettingsPageTests: XCTestCase {
         }
         XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: defaults).runningItems, .local)
         XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: defaults).runningItems, .mirror)
-        let countSwitch = try XCTUnwrap(switches.last)
+        // The separate, fourth switch enables custom pins, not window counts.
+        let countSwitch = try XCTUnwrap(switches.dropFirst(2).first)
         countSwitch.state = .on
         XCTAssertTrue(countSwitch.sendAction(countSwitch.action, to: countSwitch.target))
+        XCTAssertNil(defaults.object(forKey: PinSetDefaults.key))
         first.close()
 
         let again = try open()
         XCTAssertEqual(try controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [1, 1, 2, 2])
-        XCTAssertEqual(try controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on])
+        XCTAssertEqual(try controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .off])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
         XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, autohide: false, tileSize: 72, runningItems: .local))
         XCTAssertEqual(model.appearance, DockAppearance(theme: .dark, opacity: 0.75, cornerRadius: 18, showsWindowCounts: true))
@@ -144,7 +146,7 @@ final class DisplaySettingsPageTests: XCTestCase {
 
         let restored = try open()
         XCTAssertEqual(try controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0, 0])
-        XCTAssertEqual(try controls(NSSwitch.self, in: restored).map(\.state), [.off, .on, .off])
+        XCTAssertEqual(try controls(NSSwitch.self, in: restored).map(\.state), [.off, .on, .off, .off])
         XCTAssertEqual(try controls(NSSlider.self, in: restored).map(\.isEnabled), [false, true, false])
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + a.id))
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.appearanceKey))

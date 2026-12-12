@@ -93,6 +93,7 @@ struct DisplaySettingsPage: View {
                 }
             }
             appearanceGroup(model.editAppearance)
+            PinSetSettings(store: controller.panels.pinSets)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             model.refresh(displays())
