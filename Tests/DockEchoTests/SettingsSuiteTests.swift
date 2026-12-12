@@ -122,8 +122,24 @@ final class SettingsSuiteTests: XCTestCase {
             case .files:
                 try edit(0)
                 XCTAssertTrue(reader.openFilesOnDrop)
+                let dwell = try XCTUnwrap(pickers.first)
+                if !reopening {
+                    XCTAssertFalse(dwell.isEnabled)
+                    XCTAssertEqual(dwell.titleOfSelectedItem, "0.6 秒")
+                }
                 try edit(1)
+                XCTAssertTrue(reader.dragWindowsEnabled)
+                XCTAssertTrue(dwell.isEnabled)
+                if !reopening {
+                    let menu = try XCTUnwrap(dwell.menu)
+                    let option = try XCTUnwrap(menu.item(withTitle: "0.9 秒"))
+                    menu.performActionForItem(at: menu.index(of: option))
+                    layout()
+                }
+                XCTAssertEqual(reader.dragWindowDelay, 0.9)
+                XCTAssertEqual(dwell.titleOfSelectedItem, "0.9 秒")
                 try edit(2)
+                try edit(3)
                 XCTAssertTrue(settings.folders.enabled)
                 XCTAssertTrue(settings.system.shortcuts.trayEnabled)
                 XCTAssertEqual(menu.item(withTitle: FileTrayConstants.menuTitle)?.isHidden, false)
