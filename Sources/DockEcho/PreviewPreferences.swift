@@ -22,6 +22,9 @@ final class PreviewPreferences: ObservableObject {
     @Published var magnify: Bool { didSet { defaults.set(magnify, forKey: Key.magnify) } }
     @Published var originalFirst: Bool { didSet { defaults.set(originalFirst, forKey: Key.originalFirst) } }
 
+    @Published var pairEnabled: Bool { didSet { defaults.set(pairEnabled, forKey: Key.pairEnabled) } }
+    @Published var pairSide: PairSide { didSet { defaults.set(pairSide.rawValue, forKey: Key.pairSide) } }
+
     @Published var windowPinsEnabled: Bool {
         didSet { defaults.set(windowPinsEnabled, forKey: WindowPinDefaults.enabled) }
     }
@@ -31,6 +34,8 @@ final class PreviewPreferences: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        pairEnabled = defaults.bool(forKey: Key.pairEnabled)
+        pairSide = defaults.string(forKey: Key.pairSide).flatMap(PairSide.init) ?? Key.defaultPairSide
         windowPinsEnabled = defaults.windowPinsEnabled
         windowPinsOnCopies = defaults.windowPinsOnCopies
         enabled = defaults.object(forKey: Key.enabled) as? Bool ?? Key.enabledByDefault

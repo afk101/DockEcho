@@ -105,11 +105,27 @@ final class SettingsSuiteTests: XCTestCase {
             case .previews:
                 try edit(1)
                 XCTAssertTrue(settings.previews.skipSingle)
-                XCTAssertEqual(toggles.count, 6)
+                XCTAssertEqual(toggles.count, 7)
                 try edit(4)
                 try edit(5, initiallyOn: true)
                 XCTAssertTrue(reader.windowPinsEnabled)
                 XCTAssertFalse(reader.windowPinsOnCopies)
+                let side = try XCTUnwrap(pickers.last)
+                if !reopening {
+                    XCTAssertFalse(side.isEnabled)
+                    XCTAssertEqual(side.titleOfSelectedItem, "右侧")
+                }
+                try edit(6)
+                XCTAssertTrue(side.isEnabled)
+                if !reopening {
+                    let options = try XCTUnwrap(side.menu)
+                    let left = try XCTUnwrap(options.item(withTitle: "左侧"))
+                    options.performActionForItem(at: options.index(of: left))
+                    layout()
+                }
+                XCTAssertTrue(settings.previews.pairEnabled)
+                XCTAssertEqual(settings.previews.pairSide, .left)
+                XCTAssertEqual(side.titleOfSelectedItem, "左侧")
             case .privacy:
                 XCTAssertEqual(toggles.first?.state, .off)
                 try edit(1)

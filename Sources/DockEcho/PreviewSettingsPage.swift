@@ -36,6 +36,20 @@ struct PreviewSettingsPage: View {
                     isOn: $preferences.windowPinsOnCopies)
                     .disabled(!preferences.windowPinsEnabled)
             }
+            SettingsGroup("双窗并排") {
+                SettingsToggle("启用双窗并排",
+                    detail: "在预览中右键选“\(PreviewDefaults.pairMenuTitle)”。两扇窗口都要在本屏，且能移动和调整大小。",
+                    isOn: $preferences.pairEnabled)
+                Divider()
+                SettingsRow("所选窗口的位置") {
+                    Picker("所选窗口的位置", selection: $preferences.pairSide) {
+                        Text("左侧").tag(PairSide.left)
+                        Text("右侧").tag(PairSide.right)
+                    }
+                    .disabled(!preferences.pairEnabled)
+                }
+            }
+            .disabled(!preferences.enabled)
         }
         .pickerStyle(.menu)
         .labelsHidden()

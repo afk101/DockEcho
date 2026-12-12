@@ -36,6 +36,10 @@ enum PreviewDefaults {
     static let sort = "windowPreviewSort"
     static let magnify = "windowPreviewMagnify"
     static let originalFirst = "windowPreviewOriginalFirst"
+    static let pairEnabled = "windowPreviewPairEnabled"
+    static let pairSide = "windowPreviewSelectedSide"
+    static let defaultPairSide = PairSide.right
+    static let pairMenuTitle = "与当前窗口并排"
 
     static let enabledByDefault = GeneralPreference.showWindowPreviews.defaultValue
     static let delaySeconds: TimeInterval = 0.3
