@@ -37,6 +37,10 @@ enum WeatherConstants {
     static let timeout: TimeInterval = 12
 }
 
+enum AudioOutputConstants {
+    static let confirmationNanoseconds: UInt64 = 1_500_000_000
+}
+
 enum MusicConstants {
     static let identifier = "com.apple.Music"
     static let path = "/System/Applications/Music.app"
