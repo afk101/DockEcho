@@ -106,6 +106,27 @@ extension FolderPreviewTests {
         try XCTUnwrap(received.last)(.success(FolderListing(items: [file])))
         let panel = try XCTUnwrap(presented.last)
         XCTAssertEqual(panel.content.table.items, [file])
+        privacy.presentationProtected = true
+        XCTAssertTrue(panel.content.table.items.isEmpty)
+        let initialCount = received.count
+        hover()
+        XCTAssertEqual(received.count, initialCount)
+        privacy.presentationProtected = false
+        XCTAssertTrue(panel.content.table.items.isEmpty)
+        controller.hover(.other)
+        hover()
+        let oldListing = try XCTUnwrap(received.last)
+        XCTAssertEqual(received.count, initialCount + 1)
+        privacy.presentationProtected = true
+        XCTAssertTrue(try XCTUnwrap(current).isCancelled)
+        privacy.presentationProtected = false
+        oldListing(.success(FolderListing(items: [folder.appendingPathComponent("保密-731.txt")])))
+        XCTAssertTrue(panel.content.table.items.isEmpty)
+        XCTAssertEqual(presented.count, 1)
+        controller.hover(.other)
+        hover()
+        try XCTUnwrap(received.last)(.success(FolderListing(items: [file])))
+        XCTAssertEqual(panel.content.table.items, [file])
         privacy.paused = true
         XCTAssertTrue(panel.content.table.items.isEmpty)
         XCTAssertFalse(panel.isVisible)

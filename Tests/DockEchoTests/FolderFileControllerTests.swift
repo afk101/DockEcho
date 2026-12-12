@@ -159,7 +159,7 @@ extension FolderPreviewTests {
         try sampleImage(b, red: false)
         let other = alternate.appendingPathComponent("A.png")
         try sampleImage(other, red: false)
-        for reason in ["selection", "space", "escape", "privacy", "display", "folder", "app", "setting", "master", "copy", "focus"] {
+        for reason in ["selection", "space", "escape", "privacy", "presentation", "display", "folder", "app", "setting", "master", "copy", "focus"] {
             let entered = expectation(description: "requested A: \(reason)")
             let released = expectation(description: "A completed after invalidation")
             let gate = DispatchSemaphore(value: 0)
@@ -187,6 +187,10 @@ extension FolderPreviewTests {
             case "space": try sendFileKey(panel, kVK_Space)
             case "escape": try sendFileKey(panel, kVK_Escape)
             case "privacy": privacy.paused = true; privacy.paused = false
+            case "presentation":
+                privacy.presentationProtected = true
+                XCTAssertTrue(view.table.items.isEmpty)
+                privacy.presentationProtected = false
             case "display": privacy.excludeDisplay(ScreenGeometry.displayKey(target.screen), true)
             case "folder": controller.hover(.folder(alternate, target))
             case "app": controller.hover(.app(target))
