@@ -61,9 +61,27 @@ enum VSCodeRecentProjectLimit {
     static let defaultValue = 5
 }
 
+enum GeneralPreferenceKey {
+    static let includePrimaryScreen = "includePrimaryScreen"
+    static let openOnClickedDisplay = "openOnClickedDisplay"
+    static let keepWindowsClearOfDock = "keepWindowsClearOfDock"
+    static let showWindowPreviews = "showWindowPreviews"
+}
+
+enum SettingsCategory: String, CaseIterable {
+    case general = "通用"
+    case projects = "最近项目"
+
+    var icon: (symbol: String, tint: NSColor) {
+        switch self {
+        case .general: return ("gearshape.fill", .systemGray)
+        case .projects: return ("clock.arrow.circlepath", .systemPurple)
+        }
+    }
+}
+
 enum SettingsWindowText {
     static let title = "DockEcho 设置"
-    static let category = "最近项目"
     static let field = "最多显示的项目数"
     static let hint = "选择 0 项即可关闭项目列表。"
     static let custom = "自定义数量"
@@ -76,21 +94,26 @@ enum SettingsWindowFont {
     static let title = NSFont.systemFont(
         ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold)
     static let value = NSFont.preferredFont(forTextStyle: .title3)
-    static let label = NSFont.systemFont(ofSize: value.pointSize, weight: .medium)
     static let supporting = NSFont.preferredFont(forTextStyle: .body)
 }
 
 enum SettingsWindowLayout {
     static let groupRadius: CGFloat = 12
     static let rowSpacing: CGFloat = 11
-    static let sidebarWidth: CGFloat = 148
-    static let sidebarTopInset: CGFloat = 8
-    static let categoryHeight: CGFloat = 30
-    static let iconSize: CGFloat = 16
+    static let size = NSSize(width: 820, height: 588)
+    static let minimumSize = NSSize(width: 680, height: 420)
+    static let sidebarWidth: CGFloat = 192
+    static let dividerWidth: CGFloat = 1
+    static let sidebarTopInset: CGFloat = 44
+    static let logoSize: CGFloat = 34
+    static let pageTopInset: CGFloat = 40
+    static let categoryHeight: CGFloat = 34
+    static let iconSize: CGFloat = 22
+    static let iconRadius: CGFloat = 6
+    static let symbolSize: CGFloat = 12
     static let iconGap: CGFloat = 8
-    static let minimumGroupWidth: CGFloat = 348
-    static let margin: CGFloat = 24
-    static let sectionGap: CGFloat = 20
+    static let margin: CGFloat = 28
+    static let sectionGap: CGFloat = 18
     static let rowInset: CGFloat = 16
     static let controlGap: CGFloat = 20
     static let labelGap: CGFloat = 4

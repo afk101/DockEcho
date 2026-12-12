@@ -1,12 +1,14 @@
 import AppKit
+import SwiftUI
 
 /// DockEcho's preferences, separate from the real Dock's System Settings pane.
 @MainActor
 final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSWindowDelegate {
-    private let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
+    private let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsWindowLayout.size),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: true)
+    private let detail = NSView()
     private let limit = NSPopUpButton(frame: .zero, pullsDown: false)
-
     private let custom = NSTextField(string: "")
     private let feedback = NSTextField(labelWithString: SettingsWindowText.customHelp)
 
@@ -17,21 +19,34 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         self.defaults = defaults
         super.init()
         window.title = SettingsWindowText.title
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.minSize = SettingsWindowLayout.minimumSize
         window.isReleasedWhenClosed = false
         window.delegate = self
         configurePicker()
         configureCustomInput()
+        let content = NSView()
+        let sidebar = makeSidebar()
         let divider = NSBox()
         divider.boxType = .separator
-        // A vertical NSBox separator needs an explicit width; its height follows the panes.
-        divider.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        let content = NSStackView(views: [makeSidebar(), divider, makeDetail()])
-        content.orientation = .horizontal
-        content.alignment = .height
-        content.spacing = 0
+        // Pin the panes to the window, not to the current SwiftUI page's fitting size.
+        for pane in [sidebar, divider, detail] {
+            pane.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(pane)
+            pane.topAnchor.constraint(equalTo: content.topAnchor).isActive = true
+            pane.bottomAnchor.constraint(equalTo: content.bottomAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            divider.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            // A vertical NSBox separator needs an explicit width; its height follows the panes.
+            divider.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.dividerWidth),
+            detail.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
+            detail.trailingAnchor.constraint(equalTo: content.trailingAnchor)
+        ])
         window.contentView = content
-        window.setContentSize(content.fittingSize)
-        window.initialFirstResponder = limit
+        window.setContentSize(SettingsWindowLayout.size)
         window.center()
     }
 
@@ -45,7 +60,15 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private func makeSidebar() -> NSView {
         let pane = NSVisualEffectView()
         pane.material = .sidebar
-        pane.blendingMode = .withinWindow
+        pane.blendingMode = .behindWindow
+
+        let logo = NSImageView(image: Logo.image(size: SettingsWindowLayout.logoSize))
+        let brand = NSTextField(labelWithString: "DockEcho")
+        brand.font = SettingsWindowFont.title
+        let heading = NSStackView(views: [logo, brand])
+        heading.spacing = SettingsWindowLayout.iconGap
+        heading.translatesAutoresizingMaskIntoConstraints = false
+        pane.addSubview(heading)
 
         let table = NSTableView()
         table.headerView = nil
@@ -59,30 +82,42 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         table.delegate = self
         let scroll = NSScrollView()
         scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.documentView = table
 
         scroll.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(scroll)
         NSLayoutConstraint.activate([
             pane.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.sidebarWidth),
-            scroll.topAnchor.constraint(equalTo: pane.topAnchor, constant: SettingsWindowLayout.sidebarTopInset),
+            heading.leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: SettingsWindowLayout.rowInset),
+            heading.topAnchor.constraint(equalTo: pane.topAnchor, constant: SettingsWindowLayout.sidebarTopInset),
+            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: SettingsWindowLayout.rowInset),
             scroll.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: pane.bottomAnchor)
         ])
+        window.initialFirstResponder = table
         table.reloadData()
         table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         return pane
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { 1 }
+    func numberOfRows(in tableView: NSTableView) -> Int { SettingsCategory.allCases.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let category = SettingsCategory.allCases[row]
         let cell = NSTableCellView()
         let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
-        let title = NSTextField(labelWithString: SettingsWindowText.category)
-        title.font = SettingsWindowFont.label
+        icon.image = NSImage(systemSymbolName: category.icon.symbol, accessibilityDescription: nil)
+        icon.symbolConfiguration = .init(pointSize: SettingsWindowLayout.symbolSize, weight: .medium)
+        icon.contentTintColor = .white
+        icon.wantsLayer = true
+        icon.layer?.backgroundColor = category.icon.tint.cgColor
+        icon.layer?.cornerRadius = SettingsWindowLayout.iconRadius
+        icon.layer?.cornerCurve = .continuous
+        let title = NSTextField(labelWithString: category.rawValue)
+        title.font = SettingsWindowFont.supporting
         let row = NSStackView(views: [icon, title])
         row.spacing = SettingsWindowLayout.iconGap
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -91,11 +126,66 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         cell.textField = title
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.iconSize),
+            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
             row.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
             row.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
             row.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
         ])
         return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard let table = notification.object as? NSTableView,
+              SettingsCategory.allCases.indices.contains(table.selectedRow) else { return }
+        if custom.currentEditor() != nil { window.makeFirstResponder(nil) }
+        let category = SettingsCategory.allCases[table.selectedRow]
+        if category == .projects { refreshControls() }
+        let pageContent = page(for: category)
+        let host = NSHostingView(rootView:
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+                Text(category.rawValue)
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, SettingsWindowLayout.margin)
+                    .padding(.top, SettingsWindowLayout.pageTopInset)
+                ScrollView {
+                    pageContent
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, SettingsWindowLayout.margin)
+                        .padding(.bottom, SettingsWindowLayout.margin)
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
+            .defaultAppStorage(defaults)
+        )
+        detail.subviews.forEach { $0.removeFromSuperview() }
+        host.translatesAutoresizingMaskIntoConstraints = false
+        detail.addSubview(host)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: detail.topAnchor),
+            host.leadingAnchor.constraint(equalTo: detail.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: detail.trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: detail.bottomAnchor)
+        ])
+    }
+
+    @ViewBuilder
+    private func page(for category: SettingsCategory) -> some View {
+        switch category {
+        case .general:
+            GeneralSettingsPage()
+        case .projects:
+            SettingsGroup("Visual Studio Code") {
+                SettingsRow(SettingsWindowText.field, detail: SettingsWindowText.hint) {
+                    ProjectControl(view: limit).frame(width: SettingsWindowLayout.minimumPickerWidth)
+                }
+                Divider()
+                SettingsRow(SettingsWindowText.custom) {
+                    ProjectControl(view: custom).frame(width: SettingsWindowLayout.minimumPickerWidth)
+                }
+                ProjectControl(view: feedback).padding(.bottom, SettingsWindowLayout.rowSpacing)
+            }
+        }
     }
 
     private func configurePicker() {
@@ -165,63 +255,11 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         sender.makeFirstResponder(nil)
         return !wasEditing || !showingError
     }
+}
 
-    private func supportingText(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = SettingsWindowFont.supporting
-        label.textColor = .secondaryLabelColor
-        return label
-    }
-
-    private func makeDetail() -> NSStackView {
-        let title = NSTextField(labelWithString: SettingsWindowText.category)
-        title.font = SettingsWindowFont.title
-        let context = supportingText("设置正式版 VS Code 右键菜单中的项目数量。")
-
-        let group = makeLimitGroup()
-        let detail = NSStackView(views: [title, context, group, feedback])
-        detail.orientation = .vertical
-        detail.alignment = .leading
-        detail.spacing = SettingsWindowLayout.labelGap
-        detail.setCustomSpacing(SettingsWindowLayout.sectionGap, after: context)
-        detail.setCustomSpacing(SettingsWindowLayout.iconGap, after: group)
-        let m = SettingsWindowLayout.margin
-        detail.edgeInsets = NSEdgeInsets(top: m, left: m, bottom: m, right: m)
-        group.widthAnchor.constraint(equalTo: detail.widthAnchor, constant: -2 * m).isActive = true
-        return detail
-    }
-
-    private func makeLimitGroup() -> NSBox {
-        let label = NSTextField(labelWithString: SettingsWindowText.field)
-        label.font = SettingsWindowFont.label
-        let hint = supportingText(SettingsWindowText.hint)
-        let labels = NSStackView(views: [label, hint])
-        labels.orientation = .vertical
-        labels.alignment = .leading
-        labels.spacing = SettingsWindowLayout.labelGap
-
-        let box = NSBox()
-        box.titlePosition = .noTitle
-        box.contentViewMargins = .zero
-        let customLabel = NSTextField(labelWithString: SettingsWindowText.custom)
-        customLabel.font = SettingsWindowFont.label
-        let row = NSGridView(views: [[labels, limit], [customLabel, custom]])
-        row.columnSpacing = SettingsWindowLayout.controlGap
-        row.rowSpacing = SettingsWindowLayout.iconGap
-        row.column(at: 0).xPlacement = .leading
-        row.column(at: 1).xPlacement = .fill
-        row.yPlacement = .center
-        row.translatesAutoresizingMaskIntoConstraints = false
-        let inside = box.contentView!
-        inside.addSubview(row)
-        let inset = SettingsWindowLayout.rowInset
-        NSLayoutConstraint.activate([
-            box.widthAnchor.constraint(greaterThanOrEqualToConstant: SettingsWindowLayout.minimumGroupWidth),
-            row.leadingAnchor.constraint(equalTo: inside.leadingAnchor, constant: inset),
-            row.trailingAnchor.constraint(equalTo: inside.trailingAnchor, constant: -inset),
-            row.topAnchor.constraint(equalTo: inside.topAnchor, constant: inset),
-            row.bottomAnchor.constraint(equalTo: inside.bottomAnchor, constant: -inset)
-        ])
-        return box
-    }
+/// Keep the editable AppKit field and its commit-on-focus-loss behavior across page changes.
+private struct ProjectControl<Control: NSView>: NSViewRepresentable {
+    let view: Control
+    func makeNSView(context: Context) -> Control { view }
+    func updateNSView(_ nsView: Control, context: Context) {}
 }
