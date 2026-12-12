@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Main menu
     private let mainMenu = NSMenu()
+    private let runningMenu = NSMenu(title: DisplayPreferenceConstants.runningMenuTitle)
+    var runningCommands = RunningAppCommand.current
     private let primaryItem = NSMenuItem(title: GeneralPreference.includePrimaryScreen.title, action: nil, keyEquivalent: "")
     private let previewsItem = NSMenuItem(title: GeneralPreference.showWindowPreviews.title, action: nil, keyEquivalent: "")
     private let displayItem = NSMenuItem(title: GeneralPreference.openOnClickedDisplay.title, action: nil, keyEquivalent: "")
@@ -111,6 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
+        let running = NSMenuItem(title: runningMenu.title, action: nil, keyEquivalent: "")
+        runningMenu.delegate = self
+        // Keep a keyboard-navigable submenu even before its first opening.
+        runningMenu.addItem(withTitle: "正在读取…", action: nil, keyEquivalent: "").isEnabled = false
+        running.submenu = runningMenu
+        mainMenu.addItem(running)
         MoveUndo.current = moveUndo
         moveUndo.changed = { [weak self] notice, key in self?.updateMoveNotice(notice, on: key) }
         configure(groupsItem, #selector(openGroups))
@@ -173,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
+        runningMenu.removeAllItems()
         mainMenu.removeAllItems()
         commandsStarted = false
     }
@@ -207,6 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Refreshes checkmarks every time the menu opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === runningMenu { return refreshRunningApps() }
         guard menu === mainMenu else { return }
         moveUndo.settingsChanged()
         refreshCommands()
@@ -243,6 +253,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func undoMove(_ item: NSMenuItem) {
         guard item === undoItem, let number = item.representedObject as? UInt64 else { return }
         moveUndo.undo(number)
+    }
+
+    // Read the live process list only when this submenu opens, never the filtered shelf.
+    private func refreshRunningApps() {
+        runningMenu.removeAllItems()
+        let commands = runningCommands().sorted {
+            $0.name == $1.name ? $0.pid < $1.pid : $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        let names = Dictionary(grouping: commands, by: \.name)
+        for command in commands {
+            let title = names[command.name]?.count == 1 ? command.name : "\(command.name)（\(command.pid)）"
+            let row = add(runningMenu, title, #selector(openRunningApp(_:)))
+            row.setAccessibilityLabel(title)
+            row.representedObject = command
+            row.image = command.icon
+        }
+        if commands.isEmpty {
+            runningMenu.addItem(withTitle: "暂无运行应用", action: nil, keyEquivalent: "").isEnabled = false
+        }
+    }
+
+    @objc private func openRunningApp(_ sender: NSMenuItem) {
+        guard sender.menu === runningMenu, let command = sender.representedObject as? RunningAppCommand else { return }
+        command.open()
     }
 
     // MARK: Actions

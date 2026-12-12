@@ -12,6 +12,8 @@ enum WindowCountConstants {
 enum DisplayPreferenceConstants {
     static let keyPrefix = "displaySettings."
     static let defaultEnabled = true
+    static let runningMenuTitle = "全部运行应用"
+    static let runningMenuIcon = NSSize(width: 16, height: 16)
     static let defaultTheme = DockAppearance.Theme.system
     static let defaultShowsWindowCounts = false
     static let iconSizes: ClosedRange<CGFloat> = 16...128
