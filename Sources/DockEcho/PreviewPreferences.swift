@@ -22,8 +22,17 @@ final class PreviewPreferences: ObservableObject {
     @Published var magnify: Bool { didSet { defaults.set(magnify, forKey: Key.magnify) } }
     @Published var originalFirst: Bool { didSet { defaults.set(originalFirst, forKey: Key.originalFirst) } }
 
+    @Published var windowPinsEnabled: Bool {
+        didSet { defaults.set(windowPinsEnabled, forKey: WindowPinDefaults.enabled) }
+    }
+    @Published var windowPinsOnCopies: Bool {
+        didSet { defaults.set(windowPinsOnCopies, forKey: WindowPinDefaults.onCopies) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        windowPinsEnabled = defaults.windowPinsEnabled
+        windowPinsOnCopies = defaults.windowPinsOnCopies
         enabled = defaults.object(forKey: Key.enabled) as? Bool ?? Key.enabledByDefault
         let seconds = defaults.object(forKey: Key.delay) as? TimeInterval
         delay = Key.delays.first { $0 == seconds } ?? Key.delaySeconds

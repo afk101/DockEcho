@@ -26,6 +26,16 @@ struct PreviewSettingsPage: View {
                 SettingsToggle("优先在原屏激活", detail: clickDetail, isOn: $preferences.originalFirst)
             }
             .disabled(!preferences.enabled)
+            SettingsGroup(WindowPinDefaults.title) {
+                SettingsToggle("启用固定窗口",
+                    detail: "在预览中右键固定，最多 \(WindowPinDefaults.capacity) 扇。关闭功能、切换桌面或退出会清空窗口和临时别名。",
+                    isOn: $preferences.windowPinsEnabled)
+                Divider()
+                SettingsToggle("在副本中显示固定窗口",
+                    detail: "隐藏图标后，仍可从菜单栏在原屏打开。",
+                    isOn: $preferences.windowPinsOnCopies)
+                    .disabled(!preferences.windowPinsEnabled)
+            }
         }
         .pickerStyle(.menu)
         .labelsHidden()

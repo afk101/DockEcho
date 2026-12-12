@@ -105,6 +105,11 @@ final class SettingsSuiteTests: XCTestCase {
             case .previews:
                 try edit(1)
                 XCTAssertTrue(settings.previews.skipSingle)
+                XCTAssertEqual(toggles.count, 6)
+                try edit(4)
+                try edit(5, initiallyOn: true)
+                XCTAssertTrue(reader.windowPinsEnabled)
+                XCTAssertFalse(reader.windowPinsOnCopies)
             case .privacy:
                 try edit(0)
                 XCTAssertTrue(settings.privacy.paused)
