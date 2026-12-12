@@ -92,6 +92,10 @@ final class DockWindow: NSPanel {
         root.icons.updateBadges(labels)
     }
 
+    func updateWindowCounts(_ counts: [String: Int]) {
+        root.icons.updateWindowCounts(counts)
+    }
+
     /// Space the copy takes along its edge; nil while it auto-hides (like the real Dock).
     var reservation: DockReservation? {
         guard !settings.autohide, let screen = ScreenGeometry.screen(withID: displayID) else { return nil }
@@ -215,6 +219,9 @@ final class DockController {
     private let realDock: RealDockWatcher
     private let cover = DockCover()
     private var badgeLabels: [String: String] = [:]
+    private var windowCounts: [String: Int] = [:]
+    private var countRefresh: Task<Void, Never>?
+    private var countingWindows = false
 
     init(realDock: RealDockWatcher) {
         self.realDock = realDock
@@ -368,9 +375,36 @@ final class DockController {
         windows.values.forEach { $0.updateBadges(labels) }
     }
 
+    /// Use one background snapshot per refresh for all displays. Never sample when disabled.
+    private func refreshWindowCounts() {
+        guard countingWindows else {
+            countRefresh?.cancel()
+            countRefresh = nil
+            applyWindowCounts([:])
+            return
+        }
+        guard countRefresh == nil else { return }
+        var owners: [pid_t: String] = [:]
+        for app in regularApplications { owners[app.processIdentifier] = app.bundleIdentifier }
+        countRefresh = Task { [weak self, owners] in
+            guard !Task.isCancelled else { return }
+            let counts = await Task.detached(priority: .utility) { DockWindowCounts.read(owners: owners) }.value
+            guard !Task.isCancelled, let self else { return }
+            self.countRefresh = nil
+            self.applyWindowCounts(counts)
+        }
+    }
+
+    private func applyWindowCounts(_ counts: [String: Int]) {
+        guard counts != windowCounts else { return }
+        windowCounts = counts
+        windows.values.forEach { $0.updateWindowCounts(counts) }
+    }
+
     /// Re-reads Dock preferences, badges and Trash state.
     @objc func checkPreferences() {
         refreshBadges()   // badge changes do not change the Dock preferences
+        refreshWindowCounts()
         let trashChanged = TrashState.refresh()   // empty <-> full Trash icon
         let raw = DockSettings.rawSnapshot()
         if !raw.isEqual(lastRaw) {
@@ -438,6 +472,7 @@ final class DockController {
             if isNew {
                 let window = DockWindow()
                 window.updateBadges(badgeLabels)
+                window.updateWindowCounts(windowCounts)
                 window.onHover = { [weak self] target in self?.onHover?(target) }
                 window.onIconClick = { [weak self] in self?.onIconClick?() }
                 windows[id] = window
@@ -446,6 +481,12 @@ final class DockController {
                 layout(window, on: screen)
                 window.orderFrontRegardless()
             }
+        }
+        // A slider may update the layout many times per second. Sample only on a state change or timer tick.
+        let needsCounts = style.appearance.showsWindowCounts && !windows.isEmpty
+        if countingWindows != needsCounts {
+            countingWindows = needsCounts
+            refreshWindowCounts()
         }
     }
 

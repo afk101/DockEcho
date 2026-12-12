@@ -62,6 +62,8 @@ final class IconsView: NSView {
     private(set) var items: [DockItem] = []
 
     private var badges: [String: String] = [:]
+    private var windowCounts: [String: Int] = [:]
+    private var countLayers: [Int: CALayer] = [:]
     private var centerTiles = false
     private var style = DockStyle()
 
@@ -178,6 +180,33 @@ final class IconsView: NSView {
         CATransaction.commit()
     }
 
+    func updateWindowCounts(_ counts: [String: Int]) {
+        let previous = windowCounts
+        windowCounts = counts
+        guard style.appearance.showsWindowCounts else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (index, item) in items.enumerated() where previous[item.id] != counts[item.id] {
+            updateCountLayer(at: index)
+        }
+        CATransaction.commit()
+    }
+
+    private func updateCountLayer(at index: Int) {
+        countLayers.removeValue(forKey: index)?.removeFromSuperlayer()
+        let item = items[index]
+        guard style.appearance.showsWindowCounts, item.kind == .app, item.isRunning,
+              let count = windowCounts[item.id], let icon = tileLayers[index] else { return }
+        let pixels = (metrics.base * metrics.maxScale * icon.contentsScale).rounded()
+        guard let image = WindowCountBadge.image(count: count, pixels: pixels) else { return }
+        let label = CALayer()
+        label.contents = image
+        label.contentsScale = icon.contentsScale
+        label.frame = icon.bounds
+        icon.addSublayer(label)
+        countLayers[index] = label
+    }
+
     private func setImage(of layer: CALayer, for item: DockItem) {
         layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,
                                           scale: layer.contentsScale, badge: item.kind == .app ? badges[item.id] : nil)
@@ -188,6 +217,7 @@ final class IconsView: NSView {
         dotLayers.forEach { $0?.removeFromSuperlayer() }
         tileLayers = []
         dotLayers = []
+        countLayers.removeAll(keepingCapacity: true)
 
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
 
@@ -214,6 +244,7 @@ final class IconsView: NSView {
                 setImage(of: icon, for: item)
                 layer?.insertSublayer(icon, below: tipBox)
                 tileLayers.append(icon)
+                updateCountLayer(at: tileLayers.count - 1)
 
                 let dot = CALayer()
                 dot.backgroundColor = ink.withAlphaComponent(0.85).cgColor
@@ -353,6 +384,7 @@ final class IconsView: NSView {
                 break
             default:
                 tileLayers[i]?.frame = r
+                if let count = countLayers[i] { count.frame = NSRect(origin: .zero, size: r.size) }
                 if let dot = dotLayers[i] {
                     let d = max(3, m.base * 0.085)
                     dot.cornerRadius = d / 2

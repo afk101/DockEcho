@@ -1,5 +1,14 @@
 import AppKit
 
+enum WindowCountConstants {
+    static let minimumSize = CGSize(width: 60, height: 40)
+    static let largestCount = 99
+    static let heightFraction: CGFloat = 0.43
+    static let fontFraction: CGFloat = 0.68
+    static let ringFraction: CGFloat = 0.055
+    static let pillWhite: CGFloat = 0.12
+}
+
 enum DisplayPreferenceConstants {
     static let keyPrefix = "displaySettings."
     static let iconSizes: ClosedRange<CGFloat> = 16...128
