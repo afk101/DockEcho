@@ -5,6 +5,7 @@ import Combine
 @MainActor
 final class DockPanels {
     let defaults: UserDefaults
+    weak var windowPins: WindowPinController?
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)
     lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
@@ -491,11 +492,13 @@ final class DockController: ObservableObject {
             return
         }
         if trashChanged { refreshItems() }
-        else { refreshFileTray() }
+        else { refreshAccessoryItems() }
     }
 
-    func refreshFileTray() {
-        if DockModel.syncFileTray(in: &items, defaults: defaults) { layoutWindows() }
+    func refreshAccessoryItems() {
+        let trayChanged = DockModel.syncFileTray(in: &items, defaults: defaults)
+        let pinsChanged = DockModel.syncWindowPins(in: &items, defaults: defaults)
+        if trayChanged || pinsChanged { layoutWindows() }
     }
 
     private func updateCover() {

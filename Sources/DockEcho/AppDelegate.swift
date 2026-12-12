@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var windowSearch = WindowSearchController(defaults: controller.defaults, privacy: settings.privacy) {
         [weak self] in self?.showAssistant(requesting: .accessibility)
     }
+    private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
     private let presentMoveNotice: (MoveUndoPanel) -> Void
     private var moveNotice: MoveUndoPanel?
@@ -42,12 +43,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let screenRecordingItem = NSMenuItem(title: "Screen Recording…", action: nil, keyEquivalent: "")
 
     private let trayItem = NSMenuItem(title: FileTrayConstants.menuTitle, action: nil, keyEquivalent: "")
+    private let pinsItem = NSMenuItem(title: WindowPinDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let searchItem = NSMenuItem(title: WindowSearchDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let groupsItem = NSMenuItem(title: LaunchGroupDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let toolsItem = NSMenuItem(title: ToolLayout.menuTitle, action: nil, keyEquivalent: "")
 
     init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
          windowSearch: WindowSearchController? = nil,
+         windowPins: WindowPinController? = nil,
          moveUndo: MoveUndo? = nil,
          presentMoveNotice: @escaping @MainActor (MoveUndoPanel) -> Void = { $0.orderFrontRegardless() },
          permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
@@ -57,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         super.init()
         if let settings { self.settings = settings }
         if let windowSearch { self.windowSearch = windowSearch }
+        if let windowPins { self.windowPins = windowPins }
         if let moveUndo { self.moveUndo = moveUndo }
     }
 
@@ -113,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
+        controller.panels.windowPins = windowPins
+        configure(pinsItem, #selector(openWindowPins))
+        mainMenu.addItem(pinsItem)
         let running = NSMenuItem(title: runningMenu.title, action: nil, keyEquivalent: "")
         runningMenu.delegate = self
         // Keep a keyboard-navigable submenu even before its first opening.
@@ -174,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.system.shortcuts.stop()
         controller.panels.launchPanel.close()
         windowSearch.dismiss()
+        windowPins.reset()
+        controller.panels.windowPins = nil
         moveUndo.reset()
         moveUndo.changed = nil
         if MoveUndo.current === moveUndo { MoveUndo.current = nil }
@@ -204,7 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         previewsItem.state = settings.previews.enabled ? .on : .off
         displayItem.state = GeneralPreference.openOnClickedDisplay.value(in: defaults) ? .on : .off
         fitItem.state = GeneralPreference.keepWindowsClearOfDock.value(in: defaults) ? .on : .off
-        controller.refreshFileTray()
+        controller.refreshAccessoryItems()
+        pinsItem.isHidden = !defaults.windowPinsEnabled
         settings.system.shortcuts.refreshAvailability()
         windowSearch.settingsChanged()
         searchItem.isHidden = !defaults.windowSearchEnabled || settings.privacy.rules.paused || settings.privacy.rules.invalidLists
@@ -294,6 +304,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleCopies() { controller.copiesHidden.toggle() }
+
+    @objc private func openWindowPins() {
+        guard commandsStarted, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+        else { return }
+        windowPins.show(on: screen)
+    }
 
     @objc private func searchWindows() {
         guard commandsStarted, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })

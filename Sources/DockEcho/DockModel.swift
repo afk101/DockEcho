@@ -1,7 +1,7 @@
 import AppKit
 
 struct DockItem: Equatable {
-    enum Kind { case app, folder, fileTray, trash, separator, spacer }
+    enum Kind { case app, folder, windowPins, fileTray, trash, separator, spacer }
     let id: String
     let url: URL
     let name: String
@@ -10,7 +10,7 @@ struct DockItem: Equatable {
     // True only for an extra app supplied by the running list, never a system tile.
     var runningOnly = false
 
-    var isTile: Bool { kind == .app || kind == .folder || kind == .fileTray || kind == .trash }
+    var isTile: Bool { kind == .app || kind == .folder || kind == .windowPins || kind == .fileTray || kind == .trash }
 }
 
 extension Notification.Name {
@@ -78,6 +78,21 @@ enum DockModel {
             guard let index = items.firstIndex(where: { $0.kind == .trash }),
                   let tray = fileTrayItem(defaults: defaults) else { return false }
             items.insert(tray, at: index)
+        }
+        return true
+    }
+
+    /// One neutral launcher, independent of the running-app filter. Never put aliases on the shelf.
+    @discardableResult
+    static func syncWindowPins(in items: inout [DockItem], defaults: UserDefaults) -> Bool {
+        let visible = defaults.windowPinsEnabled && defaults.windowPinsOnCopies
+        if let index = items.firstIndex(where: { $0.kind == .windowPins }) {
+            guard !visible else { return false }
+            items.remove(at: index)
+        } else {
+            guard visible, let index = items.firstIndex(where: { $0.kind == .fileTray || $0.kind == .trash }) else { return false }
+            items.insert(DockItem(id: WindowPinDefaults.itemID, url: Bundle.main.bundleURL, name: WindowPinDefaults.title,
+                                  isRunning: false, kind: .windowPins), at: index)
         }
         return true
     }
@@ -155,6 +170,7 @@ enum DockModel {
         result.append(DockItem(id: "trash", url: URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"),
                                name: "Trash", isRunning: false, kind: .trash))
         syncFileTray(in: &result, defaults: defaults)
+        syncWindowPins(in: &result, defaults: defaults)
         return result
     }
 
@@ -174,7 +190,7 @@ enum IconCache {
     private static var rasters: [String: (badge: String?, image: CGImage)] = [:]
 
     private static func key(_ item: DockItem) -> String {
-        if item.kind == .fileTray { return item.id }
+        if item.kind == .fileTray || item.kind == .windowPins { return item.id }
         return item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
     }
 
@@ -187,7 +203,8 @@ enum IconCache {
     }
 
     private static func load(_ item: DockItem) -> NSImage {
-        if item.kind == .fileTray { return trayImage() }
+        if item.kind == .fileTray { return accessoryImage(FileTrayConstants.symbol, color: .systemBlue) }
+        if item.kind == .windowPins { return accessoryImage(WindowPinDefaults.symbol, color: .systemIndigo) }
         guard item.kind == .trash else { return NSWorkspace.shared.icon(forFile: item.url.path) }
         // The real Trash icons shipped with macOS; fall back to the named system images.
         let name = TrashState.isFull ? "FullTrashIcon" : "TrashIcon"
@@ -197,13 +214,13 @@ enum IconCache {
         return NSWorkspace.shared.icon(forFile: item.url.path)
     }
 
-    private static func trayImage() -> NSImage {
+    private static func accessoryImage(_ name: String, color: NSColor) -> NSImage {
         let side = FileTrayConstants.iconCanvas
-        let symbol = NSImage(systemSymbolName: FileTrayConstants.symbol, accessibilityDescription: nil)?
+        let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(paletteColors: [.white]))
         return NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let radius = rect.width * FileTrayConstants.dropRadiusFraction
-            NSColor.systemBlue.setFill()
+            color.setFill()
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
             let inset = rect.width * FileTrayConstants.symbolInset
             symbol?.draw(in: rect.insetBy(dx: inset, dy: inset))
@@ -299,8 +316,8 @@ enum DockActions {
                 NotificationCenter.default.post(name: .dockBounce, object: item.id)
                 open(thenBringWindow: target != nil)
             }
-        case .fileTray, .separator, .spacer:
-            // The tray belongs to the copy, not LaunchServices.
+        case .windowPins, .fileTray, .separator, .spacer:
+            // The tray and pinned-window list belong to the copy, not LaunchServices.
             break
         }
     }

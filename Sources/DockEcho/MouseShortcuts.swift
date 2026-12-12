@@ -72,11 +72,11 @@ struct MouseScrollFilter {
         return nil
     }
 
-    func end(_ event: NSEvent, at item: DockItem?, on screen: NSScreen?, showTray: (NSScreen?) -> Void) {
+    func end(_ event: NSEvent, at item: DockItem?, on screen: NSScreen?, showPanel: (DockItem) -> Void) {
         guard let press = pressed, (event.type == .otherMouseUp) == (press.gesture == .middleClick) else { return }
         pressed = nil
         guard let item, press.id == item.id, press.url == item.url else { return }
-        if item.kind == .fileTray { return showTray(screen) }
+        if item.kind == .fileTray || item.kind == .windowPins { return showPanel(item) }
         guard item.kind == .app else { return actions.activate(item, screen) }
         guard press.gesture == .click else {
             return actions.perform(press.gesture.action(in: defaults), for: item, on: screen)

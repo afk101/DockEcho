@@ -270,7 +270,7 @@ final class IconsView: NSView {
             case .spacer:
                 tileLayers.append(nil)
                 dotLayers.append(nil)
-            case .app, .folder, .fileTray, .trash:
+            case .app, .folder, .windowPins, .fileTray, .trash:
                 let icon = CALayer()
                 icon.contentsGravity = .resize
                 icon.minificationFilter = .trilinear
@@ -613,7 +613,7 @@ final class IconsView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        mouseShortcuts.end(event, at: item(at: event), on: window?.screen) { fileTray.show(on: $0) }
+        mouseShortcuts.end(event, at: item(at: event), on: window?.screen, showPanel: activate)
     }
 
     override func otherMouseDown(with event: NSEvent) {
@@ -626,7 +626,7 @@ final class IconsView: NSView {
 
     override func otherMouseUp(with event: NSEvent) {
         guard event.buttonNumber == MouseShortcutConstants.middleButton else { return super.otherMouseUp(with: event) }
-        mouseShortcuts.end(event, at: item(at: event), on: window?.screen) { fileTray.show(on: $0) }
+        mouseShortcuts.end(event, at: item(at: event), on: window?.screen, showPanel: activate)
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -640,7 +640,9 @@ final class IconsView: NSView {
     }
 
     private func activate(_ item: DockItem) {
-        if item.kind == .fileTray { fileTray.show(on: window?.screen) }
+        if item.kind == .windowPins {
+            if let screen = window?.screen { panels.windowPins?.show(on: screen, fromCopy: true) }
+        } else if item.kind == .fileTray { fileTray.show(on: window?.screen) }
         else { DockActions.activate(item, on: window?.screen) }
     }
 
@@ -744,8 +746,8 @@ final class IconsView: NSView {
             menu.addItem(m)
             return m
         }
-        if item.kind == .fileTray {
-            add(FileTrayConstants.menuTitle, #selector(menuOpen(_:)))
+        if item.kind == .fileTray || item.kind == .windowPins {
+            add(item.kind == .fileTray ? FileTrayConstants.menuTitle : WindowPinDefaults.menuTitle, #selector(menuOpen(_:)))
             return menu
         }
         if item.kind == .trash {
