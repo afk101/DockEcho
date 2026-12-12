@@ -9,6 +9,7 @@ final class DockWindow: NSPanel {
     private var shownFrame = NSRect.zero
     private(set) var displayID: CGDirectDisplayID = 0
 
+    private var reduceMotion = false
     private var isRevealed = true
     private var edgeSince: Date?
     private var leaveSince: Date?
@@ -41,20 +42,21 @@ final class DockWindow: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     func update(items newItems: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
-                centerTiles: Bool = false) {
+                centerTiles: Bool = false, style: DockStyle = DockStyle()) {
         items = newItems
+        reduceMotion = style.reduceMotion
         screenFrame = screen.frame
         displayID = ScreenGeometry.displayID(screen)
 
         let vertical = newSettings.orientation != .bottom
         let available = vertical ? screen.frame.height : screen.frame.width
-        let fitted = DockMetrics.fitted(newSettings, items: newItems, available: available)
+        let fitted = DockMetrics.fitted(style.applying(to: newSettings), items: newItems, available: available)
 
         let wasAutohide = settings.autohide
         settings = fitted
         metrics = DockMetrics(settings: fitted)
         let wasHovering = root.icons.hovering
-        root.configure(items: newItems, settings: fitted, centerTiles: centerTiles)
+        root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style)
 
         let length = min(metrics.windowLength(newItems), available)
         let thickness = min(metrics.thickness, vertical ? screen.frame.width : screen.frame.height)
@@ -147,7 +149,7 @@ final class DockWindow: NSPanel {
         leaveSince = nil
         ignoresMouseEvents = !revealed
         if !revealed { root.icons.resetHover() }
-        if animated {
+        if animated && !reduceMotion {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = max(0.05, 0.25 * settings.autohideTimeModifier)
                 self.animator().alphaValue = revealed ? 1 : 0
@@ -201,6 +203,7 @@ final class DockController {
     private var runningApplicationsObservation: NSKeyValueObservation?
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
     private var settings = DockSettings()
+    private var style = DockStyle()
     private var profiles: [CGDirectDisplayID: DisplayPreferences] = [:]
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
@@ -255,6 +258,10 @@ final class DockController {
     }
 
     @objc private func refreshDisplayPreferences() {
+        let workspace = NSWorkspace.shared
+        style = DockStyle(appearance: DockAppearance.load(),
+                          reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
+                          reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
             for screen in NSScreen.screens {
@@ -275,6 +282,9 @@ final class DockController {
 
         NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences),
                                                name: DisplayPreferenceConstants.didChange, object: UserDefaults.standard)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(refreshDisplayPreferences),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         // Displays plugged / unplugged / reconfigured
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification,
@@ -450,7 +460,7 @@ final class DockController {
         let id = ScreenGeometry.displayID(screen)
         guard let profile = profiles[id] else { return }
         window.update(items: items, settings: profile.applying(to: settings), on: screen,
-                      centerTiles: cover.coveredDisplay == id)
+                      centerTiles: cover.coveredDisplay == id, style: style)
     }
 
     func reservations() -> [DockReservation] {
