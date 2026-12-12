@@ -191,7 +191,7 @@ enum WindowActions {
     /// Brings the window to the front on `screen`: un-minimizes it, moves it there if it is on
     /// another display, activates its app and raises it above the app's other windows.
     /// Omit the destination to activate the window on its original display.
-    static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil) {
+    static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil, request: MoveUndo.Request? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
               let app = NSRunningApplication(processIdentifier: window.pid) else { return }
@@ -199,8 +199,8 @@ enum WindowActions {
         let generation = focusGeneration
         if app.isHidden { app.unhide() }
         restore(window)
-        if let screen, !window.isFullScreen {
-            move(window.element, onto: screen)
+        if let screen {
+            move(window, onto: screen, request: request)
         }
         AX.setBool(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute, true)
         raise(window.element)
@@ -232,23 +232,33 @@ enum WindowActions {
     }
 
     /// Moves a window to `screen`, keeping its size (shrunk if needed) and its relative place.
-    private static func move(_ el: AXUIElement, onto screen: NSScreen) {
+    static func move(_ window: WindowInfo, onto screen: NSScreen, request: MoveUndo.Request?,
+                     screens: [NSScreen] = NSScreen.screens) {
+        let el = window.element
         let id = ScreenGeometry.displayID(screen)
-        guard let display = ScreenGeometry.screen(withID: id), let q = AX.frame(el) else { return }
+        guard !window.isFullScreen, let display = screens.first(where: { ScreenGeometry.displayID($0) == id }),
+              let q = AX.frame(el) else { return }
         let current = ScreenGeometry.cocoa(fromQuartz: q)
-        let source = ScreenGeometry.screen(for: current)
+        let source = ScreenGeometry.screen(for: current, in: screens)
         if let source, ScreenGeometry.displayID(source) == id { return }
         guard AX.isSettable(el, kAXPositionAttribute) else { return }
 
         let to = display.visibleFrame
-        apply(WindowLayout.movedFrame(current, from: source?.visibleFrame ?? to, to: to), to: el)
+        let frame = WindowLayout.movedFrame(current, from: source?.visibleFrame ?? to, to: to)
+        apply(frame, to: el) {
+            guard let request, let moved = AX.frame(el) else { return }
+            let target = MoveTarget(element: el, pid: window.pid, windowID: window.windowID)
+            request.completed(target, before: q, after: moved, at: ProcessInfo.processInfo.systemUptime)
+        }
     }
 
     @discardableResult
-    private static func apply(_ frame: NSRect, to el: AXUIElement) -> Bool {
+    private static func apply(_ frame: NSRect, to el: AXUIElement, positioned: (() -> Void)? = nil) -> Bool {
         let target = ScreenGeometry.quartz(fromCocoa: frame)
         guard AX.set(el, position: target.origin) else { return false }
         let resized = AX.set(el, size: target.size)
-        return AX.set(el, position: target.origin) && resized   // the size may have been clamped on the old display
+        guard AX.set(el, position: target.origin) else { return false } // the size may have been clamped on the old display
+        positioned?()
+        return resized
     }
 }

@@ -43,8 +43,7 @@ enum ScreenGeometry {
     }
 
     /// The screen showing most of `rect`, or the nearest one.
-    static func screen(for rect: NSRect) -> NSScreen? {
-        let screens = NSScreen.screens
+    static func screen(for rect: NSRect, in screens: [NSScreen] = NSScreen.screens) -> NSScreen? {
         if let best = screens.max(by: { area($0.frame.intersection(rect)) < area($1.frame.intersection(rect)) }),
            area(best.frame.intersection(rect)) > 0 {
             return best

@@ -252,6 +252,8 @@ enum DockActions {
             // Target the copy that is actually running, not necessarily the one in the Dock.
             let url = running?.bundleURL ?? item.url
             let target = screen.flatMap { WindowMover.isActive ? $0 : nil }
+            // Keep the click order across launch, reopen and retries on the same window.
+            let request = MoveUndo.request(for: target)
 
             func open(thenBringWindow: Bool) {
                 let config = NSWorkspace.OpenConfiguration()
@@ -263,7 +265,7 @@ enum DockActions {
                         // real Dock.
                         app?.activate(options: [.activateAllWindows])
                         guard thenBringWindow, let target, let pid = app?.processIdentifier else { return }
-                        WindowMover.bringWhenReady(pid: pid, to: target)
+                        WindowMover.bringWhenReady(pid: pid, to: target, request: request)
                     }
                 }
             }
@@ -273,7 +275,7 @@ enum DockActions {
                 guard let target else { return open(thenBringWindow: false) }
                 // Move (or raise) the window before activating, so the focus does not jump
                 // to the other display.
-                WindowMover.place(pid: running.processIdentifier, on: target) { outcome in
+                WindowMover.place(pid: running.processIdentifier, on: target, request: request) { outcome in
                     open(thenBringWindow: outcome.shouldRetry)
                 }
             } else {

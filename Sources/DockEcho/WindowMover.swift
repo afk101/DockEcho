@@ -20,7 +20,8 @@ enum WindowMover {
     }
 
     private static let enabledKey = GeneralPreference.openOnClickedDisplay.key
-    private static let queue = DispatchQueue(label: "DockEcho.WindowMover", qos: .userInitiated)
+    // Serialize undo with copy moves, including delayed retries.
+    static let queue = DispatchQueue(label: "DockEcho.WindowMover", qos: .userInitiated)
     private static let messagingTimeout: Float = 0.25     // seconds, per Accessibility call
     private static let retryInterval = 0.25               // seconds
     private static let maxWait: TimeInterval = 15         // enough for slow launches
@@ -60,20 +61,21 @@ enum WindowMover {
 
     /// One attempt; `completion` is called on the main thread.
     /// Cancels any pending retries for the same app.
-    static func place(pid: pid_t, on screen: NSScreen, completion: @escaping (Outcome) -> Void) {
+    static func place(pid: pid_t, on screen: NSScreen, request: MoveUndo.Request?,
+                      completion: @escaping (Outcome) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
         _ = newGeneration(for: pid)
-        attempt(pid: pid, on: screen, completion: completion)
+        attempt(pid: pid, on: screen, request: request, completion: completion)
     }
 
     /// Retries until the app shows a window (just launched, or reopened with no window).
     /// Stops when a newer request is made for the app, when the option is turned off,
     /// or when the display goes away.
-    static func bringWhenReady(pid: pid_t, to screen: NSScreen) {
+    static func bringWhenReady(pid: pid_t, to screen: NSScreen, request: MoveUndo.Request?) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let display = displayID(of: screen) else { return }
         let generation = newGeneration(for: pid)
-        schedule(pid: pid, display: display, generation: generation, deadline: Date() + maxWait)
+        schedule(pid: pid, display: display, generation: generation, request: request, deadline: Date() + maxWait)
     }
 
     private static func newGeneration(for pid: pid_t) -> Int {
@@ -82,7 +84,8 @@ enum WindowMover {
         return g
     }
 
-    private static func schedule(pid: pid_t, display: CGDirectDisplayID, generation: Int, deadline: Date) {
+    private static func schedule(pid: pid_t, display: CGDirectDisplayID, generation: Int,
+                                 request: MoveUndo.Request?, deadline: Date) {
         DispatchQueue.main.asyncAfter(deadline: .now() + retryInterval) {
             // Re-checked at every attempt: stale requests and a disabled option stop here.
             // A wall-clock deadline: each attempt also spends time in Accessibility calls.
@@ -92,10 +95,10 @@ enum WindowMover {
                 generations[pid] = nil
                 return
             }
-            attempt(pid: pid, on: screen) { outcome in
+            attempt(pid: pid, on: screen, request: request) { outcome in
                 guard generations[pid] == generation else { return }
                 if outcome.shouldRetry {
-                    schedule(pid: pid, display: display, generation: generation, deadline: deadline)
+                    schedule(pid: pid, display: display, generation: generation, request: request, deadline: deadline)
                 } else {
                     generations[pid] = nil
                 }
@@ -103,19 +106,20 @@ enum WindowMover {
         }
     }
 
-    private static func attempt(pid: pid_t, on screen: NSScreen, completion: @escaping (Outcome) -> Void) {
+    private static func attempt(pid: pid_t, on screen: NSScreen, request: MoveUndo.Request?,
+                                completion: @escaping (Outcome) -> Void) {
         // NSScreen is read here, on the main thread; the queue only gets plain rects.
         let full = axRect(screen.frame)
         let visible = axRect(screen.visibleFrame)
         queue.async {
-            let outcome = move(pid: pid, full: full, visible: visible)
+            let outcome = move(pid: pid, full: full, visible: visible, request: request)
             DispatchQueue.main.async { completion(outcome) }
         }
     }
 
     // MARK: Accessibility work (private queue)
 
-    private static func move(pid: pid_t, full: CGRect, visible: CGRect) -> Outcome {
+    private static func move(pid: pid_t, full: CGRect, visible: CGRect, request: MoveUndo.Request?) -> Outcome {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, messagingTimeout)
 
@@ -158,7 +162,14 @@ enum WindowMover {
         guard set(main, kAXPositionAttribute, origin) == .success,
               let moved = frame(of: main), full.contains(center(moved)) else { return .failed }
 
+        let finished = ProcessInfo.processInfo.systemUptime
         raise(main)
+        // The raise-only branch never reaches this point. Don't use the requested size:
+        // some applications refuse shrinking, but accept the cross-display position.
+        if let request {
+            let target = MoveTarget(element: main, pid: pid, windowID: AX.windowID(main))
+            DispatchQueue.main.async { request.completed(target, before: start, after: moved, at: finished) }
+        }
         return .placed
     }
 

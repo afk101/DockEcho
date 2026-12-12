@@ -2,7 +2,8 @@ import AppKit
 
 // From the checkout root, with Accessibility access, on a display at least 1024 pt wide:
 // mkdir -p .build
-// swiftc Sources/DockEcho/{AX,Geometry,Windows}.swift .scratch/dockecho-suite/windows/main.swift -o .build/action-check
+// In bash: source .scratch/swift-sources.sh
+// swiftc -swift-version 5 -target "$(uname -m)-apple-macosx12.3" -whole-module-optimization "${dockecho_sources[@]}" .scratch/dockecho-suite/windows/main.swift -o .build/action-check
 // .build/action-check
 // The only windows manipulated are ours, in an isolated child because AX can't inspect itself.
 let app = NSApplication.shared

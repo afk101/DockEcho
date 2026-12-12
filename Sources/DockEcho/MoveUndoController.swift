@@ -37,7 +37,7 @@ final class MoveUndo {
     private let now: () -> TimeInterval
     private let idle: () -> Bool
     private let bundleID: (pid_t) -> String?
-    private let queue = DispatchQueue(label: "DockEcho.MoveUndo", qos: .userInitiated)
+    private let queue = WindowMover.queue
     private var observations = Set<AnyCancellable>()
     private var issued: UInt64 = 0
     private var latest: UInt64 = 0
@@ -69,6 +69,11 @@ final class MoveUndo {
     }
 
     deinit { timer?.invalidate() }
+
+    static func request(for screen: NSScreen?) -> Request? {
+        guard let screen else { return nil }
+        return current?.request(to: ScreenGeometry.displayID(screen))
+    }
 
     func request(to id: CGDirectDisplayID) -> Request? {
         dispatchPrecondition(condition: .onQueue(.main))

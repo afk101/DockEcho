@@ -353,7 +353,8 @@ final class PreviewController {
     private func select(_ info: WindowInfo, option: Bool) {
         guard let screen = target?.screen else { return }
         hideNow()
-        WindowActions.focus(info, onto: preferences.useOriginalDisplay(option: option) ? nil : screen)
+        let destination = preferences.useOriginalDisplay(option: option) ? nil : screen
+        WindowActions.focus(info, onto: destination, request: MoveUndo.request(for: destination))
     }
 
     private func perform(_ command: PreviewCommand, for info: WindowInfo) {
@@ -366,7 +367,7 @@ final class PreviewController {
         case .arrange(let layout): WindowActions.arrange(info, to: layout, on: screen)
         case .move(let id):
             guard let destination = ScreenGeometry.screen(withID: id) else { return }
-            WindowActions.focus(info, onto: destination)
+            WindowActions.focus(info, onto: destination, request: MoveUndo.request(for: destination))
         case .minimizeAll:
             guard let app = NSRunningApplication(processIdentifier: info.pid) else { return }
             let windows = WindowList.windows(of: app)
@@ -389,11 +390,12 @@ final class PreviewController {
         // The app may ask to save first: if the window is still there, bring it forward
         // (on the same display) so its dialog can be seen.
         work.pendingCloseCheck?.cancel()
+        let request = MoveUndo.request(for: screen)
         let current = work.isCurrent()
         let check = DispatchWorkItem { [weak self] in
             guard let self, current(), WindowList.contains(info) else { return }
             self.hideNow()
-            WindowActions.focus(info, onto: screen)
+            WindowActions.focus(info, onto: screen, request: request)
         }
         work.pendingCloseCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + PreviewSwitchConstants.closeCheckDelay, execute: check)
