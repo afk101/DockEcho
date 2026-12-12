@@ -266,7 +266,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                     .padding(.top, SettingsWindowLayout.iconGap)
             }
         case .applications:
-            AppShortcutSettingsPage()
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+                AppShortcutSettingsPage()
+                MenuSearchSettingsGroup()
+            }
         case .previews:
             PreviewSettingsPage(preferences: settings.previews)
         case .privacy:

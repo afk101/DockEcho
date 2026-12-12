@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var windowSearch = WindowSearchController(defaults: controller.defaults, privacy: settings.privacy) {
         [weak self] in self?.showAssistant(requesting: .accessibility)
     }
+    private lazy var menuSearch = MenuSearchController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
     private let presentMoveNotice: (MoveUndoPanel) -> Void
@@ -49,12 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let trayItem = NSMenuItem(title: FileTrayConstants.menuTitle, action: nil, keyEquivalent: "")
     private let pinsItem = NSMenuItem(title: WindowPinDefaults.menuTitle, action: nil, keyEquivalent: "")
+    private let menuSearchItem = NSMenuItem(title: MenuSearchDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let searchItem = NSMenuItem(title: WindowSearchDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let groupsItem = NSMenuItem(title: LaunchGroupDefaults.menuTitle, action: nil, keyEquivalent: "")
     private let toolsItem = NSMenuItem(title: ToolLayout.menuTitle, action: nil, keyEquivalent: "")
 
     init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
-         windowSearch: WindowSearchController? = nil,
+         windowSearch: WindowSearchController? = nil, menuSearch: MenuSearchController? = nil,
          windowPins: WindowPinController? = nil,
          moveUndo: MoveUndo? = nil,
          presentMoveNotice: @escaping @MainActor (MoveUndoPanel) -> Void = { $0.orderFrontRegardless() },
@@ -65,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         super.init()
         if let settings { self.settings = settings }
         if let windowSearch { self.windowSearch = windowSearch }
+        if let menuSearch { self.menuSearch = menuSearch }
         if let windowPins { self.windowPins = windowPins }
         if let moveUndo { self.moveUndo = moveUndo }
     }
@@ -137,6 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
+        controller.panels.menuSearch = menuSearch
+        configure(menuSearchItem, #selector(searchMenus))
+        mainMenu.addItem(menuSearchItem)
         controller.panels.windowPins = windowPins
         configure(pinsItem, #selector(openWindowPins))
         mainMenu.addItem(pinsItem)
@@ -204,6 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.removeObserver(self, name: NSMenu.didEndTrackingNotification, object: nil)
         if !controller.defaults.presentationProtected { controller.panels.launchPanel.close() }
         windowSearch.dismiss()
+        menuSearch.dismiss()
+        controller.panels.menuSearch = nil
         windowPins.reset()
         controller.panels.windowPins = nil
         moveUndo.reset()
@@ -264,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pinsItem.isHidden = protected || !defaults.windowPinsEnabled
         settings.system.shortcuts.refreshAvailability()
         windowSearch.settingsChanged()
+        menuSearchItem.isHidden = !menuSearch.available
         searchItem.isHidden = !defaults.windowSearchEnabled || settings.privacy.rules.blocksPreviews
         trayItem.isHidden = !defaults.fileTrayAvailable
         groupsItem.isHidden = !defaults.launchGroupsAvailable
@@ -359,6 +368,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         else { return }
         windowPins.show(on: screen)
+    }
+
+    @objc private func searchMenus() {
+        guard commandsStarted, menuSearch.available,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) else { return }
+        menuSearch.showFrontmost(on: screen)
     }
 
     @objc private func searchWindows() {

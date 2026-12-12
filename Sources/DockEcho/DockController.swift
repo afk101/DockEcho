@@ -6,6 +6,7 @@ import Combine
 final class DockPanels {
     let defaults: UserDefaults
     weak var windowPins: WindowPinController?
+    weak var menuSearch: MenuSearchController?
     var dragWindows: DragWindowController?
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)

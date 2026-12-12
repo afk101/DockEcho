@@ -162,7 +162,7 @@ final class MenuHost {
     var access = true
     var alive = true
 
-    init() throws {
+    init(nativeReader: Bool = false) throws {
         _ = NSApplication.shared
         screen = try XCTUnwrap(NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
         local = PreviewPrivacyDisplay(id: ScreenGeometry.displayKey(screen), name: "本屏", frame: screen.frame)
@@ -176,6 +176,7 @@ final class MenuHost {
         search.hasAccess = { [weak self] in self?.access == true }
         search.present = { panel in panel.contentView?.layoutSubtreeIfNeeded(); XCTAssertFalse(panel.isVisible) }
         search.pasteboard = { [board] in board }
+        guard !nativeReader else { return }
         search.read = { app, _ in
             .commands([MenuCommand(parents: ["文件"], name: app.name, shortcut: "⌘E", enabled: true)], partial: false)
         }
