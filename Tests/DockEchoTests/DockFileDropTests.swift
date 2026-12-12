@@ -52,7 +52,7 @@ final class FileDrag: NSObject, NSDraggingInfo {
     var draggingSourceOperationMask = NSDragOperation.every
     var draggingDestinationWindow: NSWindow?
     var draggingSource: Any?
-    let draggingSequenceNumber = 1
+    var draggingSequenceNumber = 1
     let draggedImageLocation = NSPoint.zero
     var draggedImage: NSImage?
     var draggingFormation: NSDraggingFormation = .none

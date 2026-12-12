@@ -97,6 +97,7 @@ final class IconsView: NSView {
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
     private var dropIndex: Int?
+    private var dropIdentity: FileDragID?
     private var dropApplication: ApplicationTarget?
     var fileTray: FileTray { panels.fileTray }
     private var bounceStart: [String: Date] = [:]
@@ -156,6 +157,7 @@ final class IconsView: NSView {
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
                    style: DockStyle = DockStyle()) {
         mouseShortcuts.cancel()
+        if let dock = window as? DockWindow { panels.dragWindows?.removed(dock) }
         highlightDrop(nil)
         self.centerTiles = centerTiles
         self.style = style
@@ -655,6 +657,7 @@ final class IconsView: NSView {
     }
 
     private func highlightDrop(_ index: Int?) {
+        if index == nil { dropIdentity = nil }
         guard index != dropIndex else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -697,23 +700,53 @@ final class IconsView: NSView {
         draggingUpdated(sender)
     }
 
+    override func wantsPeriodicDraggingUpdates() -> Bool { true }
+
+    /// The preview owns the shelf slot. A release still needs a separately negotiated drop on the icon.
+    private func dragHover(_ sender: NSDraggingInfo, at point: NSPoint) {
+        guard let controller = panels.dragWindows, let dock = window as? DockWindow,
+              defaults.dragWindowsEnabled else { return }
+        guard let slot = hoverSlot(at: point) else { return controller.exited(sender, from: dock) }
+        let item = items[slot.index]
+        guard item.kind == .app, item.isRunning else { return controller.removed(dock) }
+        let anchor = dock.convertToScreen(convert(slot.area, to: nil))
+        controller.update(sender, from: dock, index: slot.index, anchor: anchor, orientation: metrics.orientation)
+    }
+
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let i = index(at: convert(sender.draggingLocation, from: nil))
+        let point = convert(sender.draggingLocation, from: nil)
+        dragHover(sender, at: point)
+        let id = FileDragID(sender)
+        if dropIdentity != id { highlightDrop(nil) }
+        let i = index(at: point)
         let operation = i.map { dropOperation(sender, on: items[$0]) } ?? []
         if !operation.isEmpty, let i, items[i].kind == .app {
             if i != dropIndex { dropApplication = ApplicationTarget(items[i]) }
             guard dropApplication != nil else { highlightDrop(nil); return [] }
         }
         highlightDrop(operation.isEmpty ? nil : i)
+        if !operation.isEmpty { dropIdentity = id }
         return operation
     }
 
-    override func draggingExited(_ sender: NSDraggingInfo?) { highlightDrop(nil) }
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        highlightDrop(nil)
+        if let dock = window as? DockWindow { panels.dragWindows?.exited(sender, from: dock) }
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        panels.dragWindows?.ended(sender)
+        if sender.draggingSequenceNumber == dropIdentity?.sequence { highlightDrop(nil) }
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        panels.dragWindows?.ended(sender)
         defer { highlightDrop(nil) }
         // An app may quit during a drag and shift the Trash under the pointer.
-        guard let i = dropIndex, i == index(at: convert(sender.draggingLocation, from: nil)),
+        guard dropIdentity == FileDragID(sender),
+              sender.draggingDestinationWindow === window ||
+                (!defaults.dragWindowsEnabled && sender.draggingDestinationWindow == nil),
+              let i = dropIndex, i == index(at: convert(sender.draggingLocation, from: nil)),
               let urls = FileDrop.urls(from: sender.draggingPasteboard),
               !dropOperation(sender, on: items[i], urls: urls).isEmpty else { return false }
         switch items[i].kind {

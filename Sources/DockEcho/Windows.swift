@@ -235,6 +235,20 @@ enum WindowActions {
 
     private static func raise(_ el: AXUIElement) {
         AX.perform(el, kAXRaiseAction)
+        markFocused(el)
+    }
+
+    /// No restore, move, reopen or delayed second raise during a file drag.
+    /// Raise the selected AX member first: a vanished target must not activate its app.
+    static func focusDuringDrag(_ window: WindowInfo) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard !window.isMinimized, AX.perform(window.element, kAXRaiseAction) else { return }
+        focusGeneration &+= 1
+        markFocused(window.element)
+        AX.setBool(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute, true)
+    }
+
+    private static func markFocused(_ el: AXUIElement) {
         AX.setBool(el, kAXMainAttribute, true)
         AX.setBool(el, kAXFocusedAttribute, true)
     }

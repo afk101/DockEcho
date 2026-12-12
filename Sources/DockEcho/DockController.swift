@@ -6,6 +6,7 @@ import Combine
 final class DockPanels {
     let defaults: UserDefaults
     weak var windowPins: WindowPinController?
+    var dragWindows: DragWindowController?
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)
     lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
@@ -196,6 +197,7 @@ final class DockWindow: NSPanel {
     /// Called about 20 times per second while auto-hide is active.
     func autohideTick(mouse: NSPoint) {
         guard settings.autohide else { return }
+        if root.icons.panels.dragWindows?.owns(self) == true { leaveSince = nil; return }
         let now = Date()
         if isRevealed {
             let active = zone(depth: 4 + metrics.shelfThickness + metrics.overhang + 12, extra: metrics.base)
@@ -283,6 +285,8 @@ final class DockController: ObservableObject {
         self.cover = cover ?? DockCover()
         self.privacy = privacy ?? PreviewPrivacy(defaults: defaults)
         self.present = present
+        panels.dragWindows = DragWindowController(defaults: defaults, privacy: self.privacy)
+        panels.dragWindows?.onBegin = { [weak self] in self?.dismissPreviews() }
         privacyObservation = self.privacy.invalidated.sink { [weak self] in self?.dockBoundsChanged() }
         self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
     }
@@ -530,6 +534,7 @@ final class DockController: ObservableObject {
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
+        guard panels.dragWindows?.active != true else { return }
         switch hover {
         case .app, .folder:
             if let hoverSource, hoverSource !== source { dismissPreviews() }
@@ -550,6 +555,7 @@ final class DockController: ObservableObject {
 
     private func removeCopy(_ id: CGDirectDisplayID) {
         guard let window = windows.removeValue(forKey: id) else { return }
+        panels.dragWindows?.removed(window)
         window.onHover = nil
         window.onIconClick = nil
         if hoverSource === window { dismissPreviews() }
