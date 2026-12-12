@@ -46,19 +46,25 @@ struct FolderFilePage {
               let document = CGPDFDocument(provider),
               document.isUnlocked, index <= document.numberOfPages,
               let page = document.page(at: index) else { return nil }
-        let box = page.getBoxRect(.cropBox)
+        let box = page.getBoxRect(.cropBox).intersection(page.getBoxRect(.mediaBox))
         guard box.width.isFinite, box.height.isFinite, box.width > 0, box.height > 0 else { return nil }
         let rotated = page.rotationAngle % 180 != 0
-        let longest = max(box.width, box.height)
-        let width = max(1, Int((rotated ? box.height : box.width) / longest * CGFloat(C.renderedEdge)))
-        let height = max(1, Int((rotated ? box.width : box.height) / longest * CGFloat(C.renderedEdge)))
+        let sheet = CGRect(x: 0, y: 0, width: rotated ? box.height : box.width,
+                           height: rotated ? box.width : box.height)
+        let scale = CGFloat(C.renderedEdge) / max(box.width, box.height)
+        guard scale.isFinite, scale > 0 else { return nil }
+        let width = max(1, Int((sheet.width * scale).rounded()))
+        let height = max(1, Int((sheet.height * scale).rounded()))
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         context.setFillColor(gray: 1, alpha: 1)
         context.fill(bounds)
-        context.concatenate(page.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
+        // Quartz may center a small page without enlarging it. Scale points to pixels explicitly.
+        context.scaleBy(x: scale, y: scale)
+        context.concatenate(page.getDrawingTransform(.cropBox, rect: sheet, rotate: 0, preserveAspectRatio: true))
+        context.clip(to: box)
         context.drawPDFPage(page)
         guard let image = context.makeImage() else { return nil }
         return Self(image: image, pageCount: document.numberOfPages)

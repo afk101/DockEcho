@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import XCTest
 @testable import DockEcho
 
@@ -37,6 +38,10 @@ extension FolderPreviewTests {
             XCTAssertEqual(result.pageCount, url == pdf ? 2 : 1)
             XCTAssertLessThanOrEqual(max(result.image.width, result.image.height), FolderFileLimits.renderedEdge)
             let rep = NSBitmapImageRep(cgImage: result.image)
+            if url == pdf {
+                let corner = try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 10, y: rep.pixelsHigh / 10)?.usingColorSpace(.deviceRGB))
+                XCTAssertLessThan(corner.redComponent, 0.1, "the printed crop box must fill its bitmap, not float in extra white margins")
+            }
             return try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
         }
         XCTAssertGreaterThan(try pixel(a).redComponent, 0.9)
@@ -46,6 +51,23 @@ extension FolderPreviewTests {
         let file = try XCTUnwrap(FolderLocalFile(listed: pdf))
         XCTAssertNil(FolderFilePage.render(file, page: 3))
         XCTAssertNil(FolderFilePage.render(file, page: 0))
+    }
+
+    func testRotationUsesTheCroppedPageInLandscape() throws {
+        let url = try makePreviewFolder().appendingPathComponent("横向.pdf")
+        try samplePDF(url)
+        let document = try XCTUnwrap(PDFDocument(url: url))
+        let first = try XCTUnwrap(document.page(at: 0))
+        first.rotation = 90
+        first.setBounds(CGRect(x: 20, y: 30, width: 120, height: 240), for: .cropBox)
+        try XCTUnwrap(document.dataRepresentation()).write(to: url, options: .atomic)
+        let file = try XCTUnwrap(FolderLocalFile(listed: url))
+        let image = try XCTUnwrap(FolderFilePage.render(file, page: 1)?.image)
+        XCTAssertEqual(image.width, image.height * 2)
+        let rep = NSBitmapImageRep(cgImage: image)
+        let color = try XCTUnwrap(rep.colorAt(x: 20, y: 20)?.usingColorSpace(.deviceRGB))
+        XCTAssertLessThan(color.redComponent, 0.1)
+        XCTAssertGreaterThan(color.greenComponent, 0.9)
     }
 
     func testInvalidOrDisguisedDataHasNoPreview() throws {
