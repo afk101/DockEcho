@@ -282,5 +282,8 @@ final class OverlapControllerTests: XCTestCase {
         try await f.finish()
         XCTAssertFalse(restored.ignoresMouseEvents)
         XCTAssertEqual(restored.alphaValue, 1)
+        // A fade that was already in flight must not put the old hidden state back.
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(restored.alphaValue, 1)
     }
 }
