@@ -18,7 +18,7 @@ final class DockEchoShortcuts: ObservableObject {
     private let registrar: ShortcutRegistrar
     private let notifications: NotificationCenter
     private let pointerDisplay: () -> CGDirectDisplayID?
-    private var registrations: [ShortcutAction: (id: UUID, token: AnyCancellable)] = [:]
+    private var registrations: [ShortcutAction: Registration] = [:]
     private var observer: AnyCancellable?
 
     convenience init(defaults: UserDefaults = .standard) {
@@ -135,18 +135,47 @@ final class DockEchoShortcuts: ObservableObject {
         _ = activate(choice.key, for: action)
     }
 
+    // A file must not enable a feature just to make its shortcut available.
+    // Never release the old token before the new registration and storage both succeed.
+    func importChoice(_ choice: ShortcutPreference, for action: ShortcutAction,
+                      whileCurrent: () -> Bool) -> TransferResult {
+        guard choice.key.isValid, whileCurrent(), !defaults.presentationProtected else { return .stale }
+        guard canRecord(action) else { return .inactive }
+        if choices.contains(where: { $0.key != action && $0.value.key == choice.key }) { return .conflict }
+        guard let data = try? JSONEncoder().encode(choice) else { return .failed }
+        let candidate: Registration?
+        do {
+            candidate = choice.enabled ? try registration(choice.key, for: action) : nil
+        } catch {
+            return error as? ShortcutRegistrationError == .conflict ? .conflict : .unavailable
+        }
+        guard whileCurrent(), !defaults.presentationProtected, canRecord(action) else { return .stale }
+        defaults.set(data, forKey: action.rawValue)
+        guard defaults.data(forKey: action.rawValue) == data else { return .failed }
+        registrations[action] = candidate
+        feedback[action] = nil
+        choices[action] = choice
+        return .applied
+    }
+
+    private typealias Registration = (id: UUID, token: AnyCancellable)
+
+    private func registration(_ key: ShortcutKey, for action: ShortcutAction) throws -> Registration {
+        if let current = registrations[action], choices[action]?.key == key { return current }
+        if registrations.keys.contains(where: { $0 != action && choices[$0]?.key == key }) {
+            throw ShortcutRegistrationError.conflict
+        }
+        let id = UUID()
+        let token = try registrar.register(key) { [weak self] in
+            self?.pressed(key, for: action, registration: id)
+        }
+        return (id, token)
+    }
+
     /// Acquire before replacing the old token: a conflict changes neither the working key nor its saved value.
     private func activate(_ key: ShortcutKey, for action: ShortcutAction) -> Bool {
-        if registrations[action] != nil && choices[action]?.key == key { return true }
         do {
-            if registrations.keys.contains(where: { $0 != action && choices[$0]?.key == key }) {
-                throw ShortcutRegistrationError.conflict
-            }
-            let id = UUID()
-            let token = try registrar.register(key) { [weak self] in
-                self?.pressed(key, for: action, registration: id)
-            }
-            registrations[action] = (id, token)
+            registrations[action] = try registration(key, for: action)
             return true
         } catch {
             let reason = error as? ShortcutRegistrationError == .conflict ? "快捷键已被占用。" : "无法注册快捷键。"

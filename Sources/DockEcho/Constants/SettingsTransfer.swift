@@ -25,3 +25,14 @@ enum TransferError: String, Error {
     case local = "请选择本机已下载的普通文件，不要选择链接。"
     case save = "未能保存。请在本机选择可写目录，并使用新文件名。"
 }
+
+enum TransferResult: String {
+    case applied = "已应用"
+    case unchanged = "跳过 · 与本机相同"
+    case notSelected = "跳过 · 未选择"
+    case stale = "跳过 · 本机设置已改变，请重新预览"
+    case conflict = "跳过 · 快捷键冲突，保留原设置"
+    case inactive = "跳过 · 对应功能未开启，保留原设置"
+    case unavailable = "失败 · 无法注册，保留原快捷键"
+    case failed = "失败 · 写入后未能核实，请检查本机设置"
+}
