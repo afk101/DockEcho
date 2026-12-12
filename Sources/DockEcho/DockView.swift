@@ -61,6 +61,7 @@ final class IconsView: NSView {
     private(set) var metrics = DockMetrics(settings: DockSettings())
     private(set) var items: [DockItem] = []
     let appShortcuts = AppShortcutMenu()
+    let mouseShortcuts = MouseShortcuts()
 
     private var badges: [String: String] = [:]
     private var centerTiles = false
@@ -81,7 +82,6 @@ final class IconsView: NSView {
     private var hoverAmount: CGFloat = 0        // 0...1, eased on enter/exit
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
-    private var pressed: Int?
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
     private let driver = FrameDriver()
@@ -134,6 +134,7 @@ final class IconsView: NSView {
     // MARK: Configuration
 
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false) {
+        mouseShortcuts.cancel()
         self.centerTiles = centerTiles
         metrics = DockMetrics(settings: settings)
         items = newItems
@@ -522,16 +523,40 @@ final class IconsView: NSView {
         driver.start()
     }
 
+    private func item(at event: NSEvent) -> DockItem? {
+        index(at: convert(event.locationInWindow, from: nil)).map { items[$0] }
+    }
+
     override func mouseDown(with event: NSEvent) {
         onPress?()
-        pressed = index(at: convert(event.locationInWindow, from: nil))
+        mouseShortcuts.begin(event, at: item(at: event))
     }
 
     override func mouseUp(with event: NSEvent) {
-        let i = index(at: convert(event.locationInWindow, from: nil))
-        defer { pressed = nil }
-        guard let i, i == pressed else { return }
-        DockActions.activate(items[i], on: window?.screen)
+        mouseShortcuts.end(event, at: item(at: event), on: window?.screen)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard event.buttonNumber == MouseShortcutConstants.middleButton,
+              MouseGesture.middleClick.action(in: mouseShortcuts.defaults) != .off,
+              let item = item(at: event), item.kind == .app else { return super.otherMouseDown(with: event) }
+        onPress?()
+        mouseShortcuts.begin(event, at: item)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard event.buttonNumber == MouseShortcutConstants.middleButton else { return super.otherMouseUp(with: event) }
+        mouseShortcuts.end(event, at: item(at: event), on: window?.screen)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let action = mouseShortcuts.scrollAction(event)
+        guard action != .off, let item = item(at: event), item.kind == .app else {
+            return super.scrollWheel(with: event)
+        }
+        mouseShortcuts.interrupt()
+        onPress?()
+        mouseShortcuts.actions.perform(action, for: item, on: window?.screen)
     }
 
     func trashDropOperation(atWindowPoint point: NSPoint, sourceMask: NSDragOperation,
@@ -565,6 +590,7 @@ final class IconsView: NSView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        mouseShortcuts.interrupt()
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
         let item = items[i]
