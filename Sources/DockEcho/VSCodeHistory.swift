@@ -1,34 +1,6 @@
 import Foundation
 import SQLite3
 
-struct VSCodeProject {
-    let url: URL
-    let isFolder: Bool
-
-    func menuTitle(among projects: [VSCodeProject]) -> String {
-        let name = url.lastPathComponent
-        let peers = projects.filter { $0.url != url && $0.url.lastPathComponent == name }
-        guard !peers.isEmpty else { return name }
-        let parent = url.deletingLastPathComponent().pathComponents
-        // Use only as many parent components as the collision actually needs.
-        for depth in 1...max(1, parent.count) {
-            let suffix = parent.suffix(depth)
-            if peers.allSatisfy({ $0.url.deletingLastPathComponent().pathComponents.suffix(depth) != suffix }) {
-                return name + " — " + NSString.path(withComponents: Array(suffix))
-            }
-        }
-        return name + " — " + url.deletingLastPathComponent().path
-    }
-
-    var isAvailable: Bool {
-        var directory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory),
-              directory.boolValue == isFolder, FileManager.default.isReadableFile(atPath: url.path) else { return false }
-        if isFolder { return FileManager.default.isExecutableFile(atPath: url.path) }
-        return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-    }
-}
-
 struct VSCodeHistory {
     let database: URL
     let untitledWorkspaces: URL
@@ -64,15 +36,15 @@ struct VSCodeHistory {
         }
     }
 
-    func projects(limit: Int) -> [VSCodeProject] {
+    func projects(limit: Int, excluding pinned: Set<String> = []) -> [ProjectTarget] {
         guard limit > 0, let data = historyValue(),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let entries = root["entries"] as? [Any] else { return [] }
-        var seen = Set<String>()
-        var selected: [VSCodeProject] = []
+        var seen = pinned
+        var selected: [ProjectTarget] = []
         for case let entry as [String: Any] in entries {
             guard let project = project(from: entry), project.isAvailable,
-                  seen.insert(project.url.resolvingSymlinksInPath().path).inserted else { continue }
+                  seen.insert(project.identity).inserted else { continue }
             selected.append(project)
             if selected.count == limit { break }
         }
@@ -98,7 +70,7 @@ struct VSCodeHistory {
         return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
     }
 
-    private func project(from entry: [String: Any]) -> VSCodeProject? {
+    private func project(from entry: [String: Any]) -> ProjectTarget? {
         guard entry["remoteAuthority"] == nil, entry["fileUri"] == nil else { return nil }
         let folder = entry["folderUri"] as? String
         let workspace = entry["workspace"] as? [String: Any]
@@ -112,10 +84,10 @@ struct VSCodeHistory {
         let url = URL(fileURLWithPath: c.path, isDirectory: folder != nil).standardizedFileURL
         if workspace != nil {
             guard let id = workspace?["id"] as? String, !id.isEmpty,
-                  url.pathExtension.lowercased() == "code-workspace",
+                  url.pathExtension.lowercased() == ProjectMenuPreference.workspaceExtension,
                   !url.resolvingSymlinksInPath().path.hasPrefix(untitledWorkspaces.resolvingSymlinksInPath().path + "/")
             else { return nil }
         }
-        return VSCodeProject(url: url, isFolder: folder != nil)
+        return ProjectTarget(url: url, isFolder: folder != nil)
     }
 }
