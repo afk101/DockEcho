@@ -58,3 +58,12 @@ enum FolderFileLimits {
     static let maximumPixels = 100_000_000
     static let renderedEdge = 2_048
 }
+
+enum FolderFileLayout {
+    static let width: CGFloat = 520
+    static let header: CGFloat = 60
+    static let pageNumberWidth: CGFloat = 70
+    static let maximumZoom: CGFloat = 4
+    static let zoomStep: CGFloat = 1.5
+    static let refreshInterval: TimeInterval = 0.5
+}
