@@ -571,8 +571,7 @@ final class IconsView: NSView {
             else { return [] }
             return .move
         case .app:
-            guard UserDefaults.standard.object(forKey: FileTrayConstants.openWithDropKey) as? Bool
-                    ?? FileTrayConstants.openWithDropDefault,
+            guard UserDefaults.standard.openFilesOnDrop,
                   Bundle(url: item.url)?.bundleIdentifier == item.id,
                   !FileDrop.requiresRunConfirmation(appID: item.id, urls: urls ?? FileDrop.urls(from: board))
             else { return [] }
