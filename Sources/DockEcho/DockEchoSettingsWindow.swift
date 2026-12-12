@@ -23,6 +23,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         window.titlebarAppearsTransparent = true
         window.minSize = SettingsWindowLayout.minimumSize
         window.isReleasedWhenClosed = false
+        // Replacing the hosted page changes which controls Tab can reach.
+        window.autorecalculatesKeyViewLoop = true
         window.delegate = self
         configurePicker()
         configureCustomInput()

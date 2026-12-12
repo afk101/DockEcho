@@ -21,13 +21,16 @@ final class SettingsNavigationTests: XCTestCase {
             [view] + view.subviews.flatMap(descendants)
         }
         let sidebar = try XCTUnwrap(descendants(content).compactMap { $0 as? NSTableView }.first)
-        func arrow(_ character: Int, keyCode: UInt16) throws {
-            let text = String(try XCTUnwrap(UnicodeScalar(character)))
+        func key(_ text: String, code: UInt16, flags: NSEvent.ModifierFlags = []) throws {
             let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-                modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: keyCode))
-            sidebar.keyDown(with: event)
+                modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+            window.sendEvent(event)
             content.layoutSubtreeIfNeeded()
+        }
+        func arrow(_ character: Int, keyCode: UInt16) throws {
+            XCTAssertTrue(window.makeFirstResponder(sidebar))
+            try key(String(try XCTUnwrap(UnicodeScalar(character))), code: keyCode, flags: [.function, .numericPad])
         }
 
         window.setContentSize(window.minSize)
@@ -51,8 +54,11 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertTrue(picker.sendAction(picker.action, to: picker.target))
         XCTAssertEqual(UserDefaults(suiteName: name)?.object(forKey: "vsCodeRecentProjectLimit") as? Int, 0)
 
-        field.selectText(nil)
+        // With Full Keyboard Access, Tab stops at the picker before the editable field.
+        try key("\t", code: 48)
+        if window.firstResponder === picker { try key("\t", code: 48) }
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        XCTAssertTrue(window.firstResponder === editor)
         editor.insertText("501", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         try arrow(NSUpArrowFunctionKey, keyCode: 126)
         XCTAssertEqual(descendants(content).compactMap { ($0 as? NSSwitch)?.state }, [.on, .on, .off, .off])
