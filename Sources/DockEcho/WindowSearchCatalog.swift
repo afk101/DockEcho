@@ -10,11 +10,13 @@ struct WindowSearchApp {
     @MainActor static func current(frontOnly: Bool) -> [Self] {
         let workspace = NSWorkspace.shared
         let apps = frontOnly ? [workspace.frontmostApplication].compactMap { $0 } : workspace.runningApplications
-        return apps.compactMap { app in
-            guard app.activationPolicy == .regular, !app.isTerminated, app.processIdentifier != getpid(),
-                  let bundle = app.bundleIdentifier, !bundle.isEmpty else { return nil }
-            return Self(pid: app.processIdentifier, bundleID: bundle, name: app.localizedName ?? bundle, process: app)
-        }
+        return apps.compactMap(eligible)
+    }
+
+    static func eligible(_ app: NSRunningApplication) -> Self? {
+        guard app.activationPolicy == .regular, !app.isTerminated, app.processIdentifier != getpid(),
+              let bundle = app.bundleIdentifier, !bundle.isEmpty else { return nil }
+        return Self(pid: app.processIdentifier, bundleID: bundle, name: app.localizedName ?? bundle, process: app)
     }
 }
 
@@ -62,7 +64,7 @@ struct WindowSearchCatalog {
     var minimized: (AXUIElement) -> Bool = { AX.bool($0, kAXMinimizedAttribute) ?? false }
     var title: (AXUIElement) -> String = { AX.string($0, kAXTitleAttribute) ?? "" }
 
-    private static func windowFrame(_ element: AXUIElement, pid: pid_t, height: CGFloat) -> NSRect? {
+    static func windowFrame(_ element: AXUIElement, pid: pid_t, height: CGFloat) -> NSRect? {
         var owner: pid_t = 0
         guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
               AXUIElementSetMessagingTimeout(element, WindowSearchDefaults.elementTimeout) == .success,

@@ -4,11 +4,16 @@ import ApplicationServices
 /// Small helpers around the Accessibility API (more in Windows.swift).
 enum AX {
     static func windows(of pid: pid_t) -> [AXUIElement] {
+        knownWindows(of: pid) ?? []
+    }
+
+    /// A timeout does not prove that all of the app's windows were closed.
+    static func knownWindows(of pid: pid_t) -> [AXUIElement]? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.5)   // never hang on an unresponsive app
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let list = value as? [AXUIElement] else { return [] }
+              let list = value as? [AXUIElement] else { return nil }
         return list
     }
 
