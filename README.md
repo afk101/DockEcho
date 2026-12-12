@@ -42,6 +42,14 @@ press Return to restore and focus the selected window on its original display. E
 Search uses Accessibility, respects preview privacy rules and saves no title history.
 See [local verification and screenshots](.scratch/dockecho-suite/window-search/README.md).
 
+If two windows have the same title, turn on **窗口预览 → 启用固定窗口** (off by default).
+Right-click one window in its preview and choose **固定窗口…** to give it an optional alias.
+The pin icon on a copy and **固定窗口…** in the menu bar share a list of up to six windows.
+Use ↑/↓ and Return to focus the exact window on its original display, even in **本屏运行项**.
+Pins respect preview privacy. They never reconnect by title and are cleared when you switch
+Spaces, turn off the feature or quit. Only the switches persist.
+See [pinning controls and local checks](.scratch/dockecho-suite/window-pins/README.md).
+
 **最近项目** sets a per-app limit. Stable Visual Studio Code is enabled by default;
 Cursor, Xcode, Finder and pinned items are opt-in. Choose a preset (0–7, 10, 15, or 20), or type a whole number from 0 to
 500. The default is 5; 0 hides the list and skips reading history. Presets save immediately.

@@ -1,0 +1,93 @@
+DockEcho • 5/17 • Temporary window pins • local verification
+Base: 3753a802e06522ff7b87df49319bdf927767bb82
+macOS 26.5 arm64 | Swift 6.3 | 2026-12-13 UTC+08:00
+
+Earlier filtered SwiftPM passes by commit. Selections overlap; do not add them.
+fed09f8 Executed 6 tests, with 0 failures (0 unexpected) in 5.541 (5.544) seconds
+  FolderPreviewSettingsTests, PreviewPreferencesTests, PreviewSettingsTests, SettingsSuiteTests
+3c4c241 Executed 14 tests, with 0 failures (0 unexpected) in 0.022 (0.024) seconds
+  PreviewPrivacyTests, WindowActionTests, WindowPinsTests, WindowSearchCatalogTests
+e5546cb Executed 3 tests, with 0 failures (0 unexpected) in 0.561 (0.563) seconds
+  WindowPinPanelTests, WindowSearchPanelTests
+0b19bbe Executed 31 tests, with 0 failures (0 unexpected) in 3.885 (3.890) seconds
+  MoveUndoTests, PreviewPrivacyTests, WindowActionTests, WindowPinControllerTests, WindowPinPanelTests, WindowPinsTests, WindowSearchCommandsTests
+66c0e38 Executed 22 tests, with 0 failures (0 unexpected) in 7.734 (7.738) seconds
+  AppCommandsTests, FileTrayPanelTests, MouseGestureTests, RunningCopyTests, RunningItemTests, RunningWindowTests, SettingsSuiteTests, WindowPinCommandsTests
+66c0e38 Executed 1 test, with 0 failures (0 unexpected) in 0.332 (0.334) seconds
+  WindowPinCommandsTests
+782fce1 Executed 31 tests, with 0 failures (0 unexpected) in 3.558 (3.563) seconds
+  PreviewGroupTests, PreviewMenuTests, PreviewPanelTests, PreviewPrivacySettingsTests, PreviewPrivacyTests, PreviewSwitchTests, PreviewWorkTests, WindowPinCommandsTests, WindowPinControllerTests, WindowPinPanelTests, WindowPinsTests
+90dc6d7 Executed 3 tests, with 0 failures (0 unexpected) in 0.259 (0.261) seconds
+  WindowPinPanelTests
+
+$ swift test list --skip-build
+241 discovered; excluded only: CustomLimitWindowTests/testCommitOnEndEditingAndInvalidDraftsKeepTheLastLimit
+
+$ swift test --skip-build --filter 'WindowPin|WindowActionTests|WindowSearch|PreviewMenuTests|PreviewSettingsTests|PreviewPreferencesTests|PreviewPrivacyTests|RunningCopyTests|RunningItemTests|RunningWindowTests|AppCommandsTests|SettingsSuiteTests|FileTrayPanelTests|MouseGestureTests|MoveUndoTests'
+Test Suite 'Selected tests' passed at 2026-12-13 01:25:15.071.
+Executed 71 tests, with 0 failures (0 unexpected) in 13.235 (13.247) seconds
+
+$ swift test -j 4 --skip CustomLimitWindowTests
+Test Suite 'Selected tests' passed at 2026-12-13 01:23:46.894.
+Executed 240 tests, with 0 failures (0 unexpected) in 34.709 (34.737) seconds
+
+$ swift test -c release -j 4 --skip CustomLimitWindowTests
+Test Suite 'Selected tests' passed at 2026-12-13 01:25:00.787.
+Executed 240 tests, with 0 failures (0 unexpected) in 35.231 (35.263) seconds
+
+Pin-specific test cases passed in all three runs:
+PreviewMenuTests/testPinCommandsRequireMatchingPreviewOwnerAndExplicitOptIn
+WindowPinCommandsTests/testCopiesAndStatusShareLiveListEvenWithoutALocalRunningIcon
+WindowPinControllerTests/testAddEditOpenRemoteAndRemoveInMemoryOnly
+WindowPinControllerTests/testClosedWindowReleasesCapacityAndOldSelectionDoesNotOpenAnother
+WindowPinControllerTests/testQueuedFocusAndAliasChangesCannotSurviveRevocation
+WindowPinControllerTests/testRestrictionsClearOldContentAndLeaveOnlySafeExplanations
+WindowPinControllerTests/testSourceChangesDuringSlowReadAndWhilePanelOpen
+WindowPinPanelTests/testAliasIMEPartialTextAndBounds
+WindowPinPanelTests/testEscapeDismissesEmptyAndRestrictedLists
+WindowPinPanelTests/testListKeyboardSelectionScrollAndCommands
+WindowPinsTests/testCapacityEditRemovalAndFreshStore
+WindowPinsTests/testOnlyExactWindowEvenAcrossRenameAndReorder
+WindowPinsTests/testPrivacyChecksBothEndsBeforeTitleAndAfterItReturns
+
+$ swift build -c release -j 4
+Build complete! (16.92s)
+$ file .build/release/DockEcho
+.build/release/DockEcho: Mach-O 64-bit executable arm64
+$ xcrun vtool -show-build .build/release/DockEcho
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+
+$ bash .scratch/dockecho-suite/window-pins/check.sh
+Logical screens: [(1920.0, 1080.0)]
+Two same-title, same-frame NSWindows; selected #2 by AX reference.
+edit-light.png 420 190
+edit-dark.png 420 190
+Preview menu pin and edit passed after title change, minimize and reverse AX order.
+list-light.png 420 200
+list-dark.png 420 200
+minimized[2]=false;front=true;raise[2];main[2]=true;focus[2]=true
+Copy: only #2 restored, both frames unchanged.
+front=true;raise[2];main[2]=true;focus[2]=true
+Menu bar with copy launcher hidden: only #2, both frames unchanged.
+Reopened same title and frame as #3: no action; stale selection rejected.
+settings-light.png 520 724
+settings-dark.png 380 754
+PASS: unpin and shutdown checks; no ordered windows or captured screen.
+PASS: new process reads only two switches, no window pins or aliases.
+
+Offscreen views • SHA-256
+c79af738093eff6d0c927bc2458b336e190601c25d0854cf68d3f7e64c1b6d71  edit-dark.png
+8a2ddfa1ee1054fe0b888d8ee29735215a6b70fa0e45305f329090842b485b29  edit-light.png
+9dedcc36d4b0980d2cec9f7573c4aaf187aeed9bceb726ec22b9f21b80b1177c  list-dark.png
+ca76cb9eecad35b93553341dce0bc066b0e44edfc40d944cd4b23989c5a371c4  list-light.png
+082440b856036fe1d136ab4aa2b7f7cb9f687805c4f4652d019f182b68988dcd  settings-dark.png
+d679995064e84304fb88528893bba21786f64a155504fa6bbdab55ad856e3df9  settings-light.png
