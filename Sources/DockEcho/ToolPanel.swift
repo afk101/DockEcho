@@ -82,6 +82,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
 
 struct ToolsContent: View {
     @AppStorage(ToolPreferences.enabledKey) private var enabled = ToolPreferences.enabled
+    @AppStorage(ToolPreferences.musicKey) private var music = ToolPreferences.showsMusic
     @AppStorage(ToolPreferences.weatherKey) private var weather = ToolPreferences.showsWeather
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     let close: () -> Void
@@ -92,7 +93,8 @@ struct ToolsContent: View {
             VStack(alignment: .leading, spacing: ToolLayout.gap) {
                 if clock { LocalClock() }
                 if weather { WeatherCard() }
-                if !clock && !weather {
+                if music { MusicCard() }
+                if !clock && !weather && !music {
                     Text("在 DockEcho 设置中选择要显示的小工具。")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
