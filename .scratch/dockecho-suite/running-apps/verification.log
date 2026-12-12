@@ -1,0 +1,37 @@
+macOS 26.5, Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Local time: Asia/Shanghai (UTC+08:00)
+Selected XCTest output, including the synthetic display suite:
+Test Case '-[DockEchoTests.RunningAppsMenuTests testAllRunningAppsEntryDoesNotDependOnCopiesOrPermissions]' passed (0.253 seconds).
+Test Case '-[DockEchoTests.RunningCopyTests testDemandMembershipAndIndependentMarksAcrossARealCopy]' passed (0.035 seconds).
+Test Case '-[DockEchoTests.RunningCopyTests testHideThenRestoreRejectsDelayedSampleAndWaitsForCover]' passed (0.017 seconds).
+Test Case '-[DockEchoTests.RunningCopyTests testNativePickerFiltersTheLiveCopyButNotTheStatusMenu]' passed (0.167 seconds).
+Test Case '-[DockEchoTests.RunningItemTests testProfilesDecodeOldValuesAndRoundTripOneSelectionWithoutAffectingAnother]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.RunningItemTests testWindowMovesAndAddsWithoutReorderingPinsRecentsOrTrash]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.RunningWindowTests testAColdOrMixedGapCannotHideAllRunningItemsOrFreezeOldCounts]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.RunningWindowTests testLargestPositiveOverlapStableTieAndClonedDesktop]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.RunningWindowTests testOneTransientGapKeepsLastSampleButRealMinimizationAndFailureConverge]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.RunningWindowTests testRecycledIDAndDuplicateIdentityDoNotInheritLocalMembership]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.RunningWindowTests testVerticalStackMinimizedAndUnknownAreNotInventedLocalCounts]' passed (0.000 seconds).
+Test Suite 'Selected tests' passed at 2026-12-13 01:04:15.918.
+	 Executed 99 tests, with 0 failures (0 unexpected) in 11.548 (11.565) seconds
+Running app tests: physical screen frames [(0.0, 0.0, 1920.0, 1080.0)]
+
+swift build -c release; xcrun vtool -show-build .build/release/DockEcho
+[0/1] Planning build
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--58304C5D6DBC2206.txt
+[3/5] Compiling DockEcho AX.swift
+[3/5] Write Objects.LinkFileList
+[4/5] Linking DockEcho
+Build complete! (16.08s)
+.build/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8

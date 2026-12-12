@@ -68,6 +68,12 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 - If a display still gets no copy, use **Copy Diagnostics** in the menu and paste the result
   into a bug report: it lists the displays, the copies and their frames.
 
+In **显示器与外观 → 运行应用**, each display defaults to **镜像全部**. Choose **本屏运行项**
+to show unpinned running apps only when they have visible windows on that display. Pinned
+icons stay in place. Optional counts follow the display mode; notification badges do not.
+Use **全部运行应用** in the status menu to reopen apps even with no visible windows.
+See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
+
 ## Windows under a copy
 macOS keeps filled, zoomed and tiled windows clear of the real Dock only: on the other
 displays, they end up under DockEcho's copy. **为程序坞留出空间** (Keep Windows Clear of the Copies, on by
