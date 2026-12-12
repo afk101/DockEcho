@@ -14,7 +14,7 @@ final class WindowPinController {
     private let reads = OperationQueue()
     private var subscriptions = Set<AnyCancellable>()
     private var timer: AnyCancellable?
-    private var revision: UInt = 0
+    private(set) var revision: UInt = 0
     private var fromCopy = false
     private var notice: String?
     private(set) var pins = WindowPins()

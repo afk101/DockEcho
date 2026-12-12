@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !commandsStarted else { return }
         NSApp.applicationIconImage = Logo.image(size: 512)
 
+        previews.windowPins = windowPins
         controller.onHover = { [weak self] hover in self?.routeHover(hover) }
         controller.onDismissPreviews = { [weak self] in
             self?.previews.hideNow()

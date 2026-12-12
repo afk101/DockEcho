@@ -6,6 +6,18 @@ enum PreviewCommand {
     case move(CGDirectDisplayID)
 }
 
+struct PreviewPinMenu {
+    let owner: WindowSearchApp
+    let screen: NSScreen
+    weak var controller: WindowPinController?
+    let dismissPreview: (WindowInfo) -> Bool
+}
+
+private struct PinCommand {
+    let revision: UInt
+    let remove: UUID?
+}
+
 extension PreviewTileView {
     /// Query capabilities on demand, not once per tile on every hover over the Dock.
     func windowMenu() -> NSMenu {
@@ -26,6 +38,20 @@ extension PreviewTileView {
             item.isEnabled = enabled
         }
 
+        if let pinMenu, let controller = pinMenu.controller, controller.enabled, pinMenu.owner.pid == info.pid {
+            let pin = WindowPin(app: pinMenu.owner, element: info.element)
+            let existing = controller.existing(pin)
+            func pinItem(_ title: String, remove: UUID? = nil) {
+                let item = menu.addItem(withTitle: title, action: #selector(performPin(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = PinCommand(revision: controller.revision, remove: remove)
+                item.isEnabled = live
+            }
+            pinItem(existing == nil ? WindowPinDefaults.menuTitle : "修改临时别名…")
+            if let existing { pinItem("取消固定", remove: existing.id) }
+            menu.addItem(.separator())
+        }
+
         add(minimized ? "还原窗口" : "最小化", minimized ? .restore : .minimize,
             enabled: normal && AX.isSettable(element, kAXMinimizedAttribute))
         add("关闭窗口", .close, enabled: live && AX.element(element, kAXCloseButtonAttribute) != nil)
@@ -40,6 +66,19 @@ extension PreviewTileView {
         menu.addItem(.separator())
         add("最小化此应用的所有窗口", .minimizeAll, enabled: live)
         return menu
+    }
+
+    @objc private func performPin(_ item: NSMenuItem) {
+        guard item.isEnabled, let command = item.representedObject as? PinCommand,
+              let pinMenu, let controller = pinMenu.controller, controller.enabled,
+              command.revision == controller.revision, pinMenu.owner.pid == info.pid,
+              pinMenu.dismissPreview(info) else { return }
+        let pin = WindowPin(app: pinMenu.owner, element: info.element)
+        if let id = command.remove {
+            if controller.existing(pin)?.id == id { controller.remove(id) }
+        } else {
+            controller.show(on: pinMenu.screen, edit: pin)
+        }
     }
 
     @objc private func performCommand(_ item: NSMenuItem) {

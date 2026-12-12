@@ -3,6 +3,34 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewMenuTests: XCTestCase {
+    @MainActor func testPinCommandsRequireMatchingPreviewOwnerAndExplicitOptIn() throws {
+        let host = try PinHost()
+        defer { host.stop() }
+        let view = PreviewPanel().content
+        let info = WindowInfo(element: AXUIElementCreateApplication(-1), windowID: 0, pid: host.windows.app.pid,
+                              title: "不可公开的标题", isMinimized: false)
+        let pins = PreviewPinMenu(owner: host.windows.app, screen: host.screen, controller: host.controller) { _ in
+            XCTFail("An unavailable window must not start editing")
+            return false
+        }
+        let group = PreviewGroup(label: "本屏", windows: [info])
+        for mode in [PreviewMode.thumbnails, .list] {
+            _ = view.show(appName: "样本", groups: [group], placeholder: NSImage(),
+                          available: NSSize(width: 420, height: 320), mode: mode, size: .medium, pinMenu: pins)
+            let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
+            let tile = try XCTUnwrap(scroll.documentView?.subviews.compactMap { $0 as? PreviewTileView }.first)
+            let menu = tile.windowMenu()
+            XCTAssertFalse(try XCTUnwrap(menu.item(withTitle: WindowPinDefaults.menuTitle)).isEnabled)
+            XCTAssertFalse(menu.items.contains { $0.title.contains(info.title) })
+            host.defaults.set(false, forKey: WindowPinDefaults.enabled)
+            XCTAssertNil(tile.windowMenu().item(withTitle: WindowPinDefaults.menuTitle))
+            host.defaults.set(true, forKey: WindowPinDefaults.enabled)
+            let other = WindowSearchApp(pid: 812, bundleID: host.windows.app.bundleID, name: host.windows.app.name)
+            tile.pinMenu = PreviewPinMenu(owner: other, screen: host.screen, controller: host.controller) { _ in false }
+            XCTAssertNil(tile.windowMenu().item(withTitle: WindowPinDefaults.menuTitle))
+        }
+    }
+
     @MainActor func testHitTestingAndModifiersOnGridAndScrolledList() throws {
         _ = NSApplication.shared
         let panel = PreviewPanel()

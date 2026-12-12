@@ -7,6 +7,7 @@ final class PreviewTileView: NSView {
     var onSelect: ((Bool) -> Void)?
     var onCommand: ((PreviewCommand) -> Void)?
     weak var menuDelegate: NSMenuDelegate?
+    var pinMenu: PreviewPinMenu?
 
     private let isList: Bool
     private let thumb = NSImageView()

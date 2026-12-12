@@ -30,6 +30,7 @@ final class PreviewController {
     private let work: PreviewWork
     let privacy: PreviewPrivacy
     let preferences: PreviewPreferences
+    weak var windowPins: WindowPinController?
 
     var isEnabled: Bool {
         get { preferences.enabled }
@@ -167,7 +168,8 @@ final class PreviewController {
                                        sort: preferences.sort)
         let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
         let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
-                                      available: placement.region.size, mode: preferences.mode, size: preferences.size)
+                                      available: placement.region.size, mode: preferences.mode, size: preferences.size,
+                                      pinMenu: pinMenu(for: app, target: newTarget))
         panel.setFrame(placement.frame(for: size), display: false)
         guard validateVisible(windows) else { return }
         panel.orderFrontRegardless()
@@ -177,6 +179,18 @@ final class PreviewController {
         let candidates = groups.flatMap(\.windows).filter { !$0.isMinimized && $0.windowID != 0 }
         work.pendingCapture = request(candidates, size: CGFloat(preferences.size.rawValue)) { [weak self] id, image in
             self?.panel.content.setThumbnail(image, for: id)
+        }
+    }
+
+    /// Capture the process that supplied this preview. Never look up another instance by name.
+    private func pinMenu(for app: NSRunningApplication, target: HoverTarget) -> PreviewPinMenu? {
+        guard preferences.windowPinsEnabled, let windowPins, let owner = WindowSearchApp.eligible(app),
+              owner.bundleID == target.bundleID else { return nil }
+        let current = work.isCurrent()
+        return PreviewPinMenu(owner: owner, screen: target.screen, controller: windowPins) { [weak self] info in
+            guard let self, current(), target.sameIcon(as: self.target), self.validateVisible([info]) else { return false }
+            self.hideNow()
+            return true
         }
     }
 
