@@ -34,8 +34,26 @@ final class MoveUndoPanel: DockPopoverPanel {
     private let onUndo: () -> Void
     private(set) var button: NSButton?
 
-    init(notice: MoveUndo.Notice, undo: @escaping (UInt64) -> Void) {
-        let text = notice.text
+    convenience init(notice: MoveUndo.Notice, undo: @escaping (UInt64) -> Void) {
+        if case .available(let number) = notice {
+            self.init(text: notice.text, onUndo: { undo(number) })
+        } else {
+            self.init(text: notice.text)
+        }
+    }
+
+    /// Reuse only the nonactivating view. Pairing has no undo ticket or action.
+    convenience init?(pairResult: WindowPair.Result) {
+        switch pairResult {
+        case .placed: return nil
+        case .unavailable: self.init(text: ("macwindow", "无法并排", "窗口、焦点或屏幕已变化，请重新预览"))
+        case .rejected: self.init(text: ("exclamationmark.circle", "未能并排", "应用未接受新位置或大小"))
+        case .restored: self.init(text: ("arrow.uturn.backward.circle", "未能并排", "已恢复本次改动的窗口"))
+        case .incomplete: self.init(text: ("exclamationmark.triangle", "并排失败，未能完整恢复", "请检查两扇窗口的位置和大小"))
+        }
+    }
+
+    private init(text: (symbol: String, heading: String, detail: String), onUndo: (() -> Void)? = nil) {
         let heading = NSTextField(labelWithString: text.heading)
         heading.font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         let detail = NSTextField(labelWithString: text.detail)
@@ -54,15 +72,13 @@ final class MoveUndoPanel: DockPopoverPanel {
         let row = NSStackView(views: [icon, labels])
         row.spacing = C.gap
         row.alignment = .centerY
-        if case .available(let number) = notice {
+        self.onUndo = onUndo ?? {}
+        if onUndo != nil {
             let action = UndoButton(title: "撤销", target: nil, action: #selector(pressed))
             action.setAccessibilityLabel(C.menuTitle)
             action.widthAnchor.constraint(greaterThanOrEqualToConstant: C.actionWidth).isActive = true
             row.addArrangedSubview(action)
             button = action
-            onUndo = { undo(number) }
-        } else {
-            onUndo = {}
         }
         let background = MoveNoticeBackground()
         super.init(content: background)
@@ -79,8 +95,9 @@ final class MoveUndoPanel: DockPopoverPanel {
 
     @objc private func pressed() { onUndo() }
 
-    func place(in visible: NSRect) -> Bool {
-        let origin = NSPoint(x: floor(visible.midX - frame.width / 2), y: visible.maxY - C.edge - frame.height)
+    func place(in visible: NSRect, nearBottom: Bool = false) -> Bool {
+        let y = nearBottom ? visible.minY + C.edge : visible.maxY - C.edge - frame.height
+        let origin = NSPoint(x: floor(visible.midX - frame.width / 2), y: y)
         let rect = NSRect(origin: origin, size: frame.size)
         guard visible.contains(rect) else { return false }
         setFrame(rect, display: false)

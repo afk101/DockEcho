@@ -71,6 +71,32 @@ final class MoveUndoCommandsTests: XCTestCase {
         }
     }
 
+    func testPairErrorsUseNoUndoActionAndLeaveTheExistingOfferUnobscured() throws {
+        _ = NSApplication.shared
+        let visible = NSRect(x: -700, y: -50, width: 700, height: 540)
+        let offer = MoveUndoPanel(notice: .available(7)) { _ in XCTFail() }
+        XCTAssertTrue(offer.place(in: visible))
+        XCTAssertNil(MoveUndoPanel(pairResult: .placed))
+        for state in [WindowPair.Result.unavailable, .rejected, .restored, .incomplete] {
+            let panel = try XCTUnwrap(MoveUndoPanel(pairResult: state))
+            XCTAssertTrue(panel.place(in: visible, nearBottom: true))
+            XCTAssertFalse(panel.frame.intersects(offer.frame))
+            XCTAssertFalse(panel.canBecomeKey || panel.canBecomeMain || panel.isVisible)
+            XCTAssertTrue(panel.ignoresMouseEvents)
+            XCTAssertNil(panel.button)
+            let content = try XCTUnwrap(panel.contentView)
+            content.layoutSubtreeIfNeeded()
+            func descendants(_ node: NSView) -> [NSView] { [node] + node.subviews.flatMap(descendants) }
+            let labels = descendants(content).compactMap { $0 as? NSTextField }
+            XCTAssertEqual(labels.count, 2)
+            XCTAssertEqual(labels.contains { $0.stringValue.contains("未能完整恢复") }, state == .incomplete)
+            for label in labels {
+                XCTAssertGreaterThanOrEqual(label.frame.width, label.intrinsicContentSize.width - 1)
+                XCTAssertTrue(content.bounds.contains(label.convert(label.bounds, to: content)))
+            }
+        }
+    }
+
     func testEveryStateFitsOffsetScreenWithoutTruncatingTextOrCrossingBoundary() throws {
         _ = NSApplication.shared
         let visible = NSRect(x: -810, y: 120, width: 810, height: 570)
