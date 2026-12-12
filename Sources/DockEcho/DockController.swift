@@ -238,7 +238,8 @@ final class DockController: ObservableObject {
     private var screenWork: [DispatchWorkItem] = []
 
     var onHover: ((DockHover) -> Void)?
-    var onIconClick: (() -> Void)?
+    var onDismissPreviews: (() -> Void)?
+    private weak var hoverSource: DockWindow?
     let defaults: UserDefaults
     private let realDock: DockMonitoring
     private let cover: DockCovering
@@ -277,7 +278,6 @@ final class DockController: ObservableObject {
     @Published var copiesHidden = false {
         didSet {
             guard copiesHidden != oldValue else { return }
-            if copiesHidden { onHover?(.other) }
             refreshDisplayPreferences()
         }
     }
@@ -476,11 +476,38 @@ final class DockController: ObservableObject {
         items = DockModel.items(settings: settings, applications: regularApplications, defaults: defaults)
     }
 
+    func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
+        switch hover {
+        case .app, .folder:
+            if let hoverSource, hoverSource !== source { dismissPreviews() }
+            hoverSource = source
+        case .other: break    // A tracking menu can still own its preview.
+        case .away:
+            // A panel can outlive the pointer's departure from the icon.
+            guard hoverSource === source else { return }
+        }
+        onHover?(hover)
+    }
+
+    private func dismissPreviews() {
+        hoverSource = nil
+        if let onDismissPreviews { onDismissPreviews() }
+        else { onHover?(.other) }
+    }
+
+    private func removeCopy(_ id: CGDirectDisplayID) {
+        guard let window = windows.removeValue(forKey: id) else { return }
+        window.onHover = nil
+        window.onIconClick = nil
+        if hoverSource === window { dismissPreviews() }
+        window.orderOut(nil)
+        window.close()
+    }
+
     /// Recreates every copy from scratch (menu: Refresh Dock).
     func rebuildWindows() {
         cover.update(nil)
-        windows.values.forEach { $0.orderOut(nil); $0.close() }
-        windows.removeAll()
+        for id in windows.keys { removeCopy(id) }
         reconcileWindows()
     }
 
@@ -498,11 +525,7 @@ final class DockController: ObservableObject {
         let wanted = Self.mirrorTargets(connected: screens.map(ScreenGeometry.displayID),
                                         native: realDock.dockDisplay, covered: cover.coveredDisplay,
                                         enabled: Set(profiles.keys))
-        for (id, window) in windows where !wanted.contains(id) {
-            window.orderOut(nil)
-            window.close()
-            windows[id] = nil
-        }
+        for id in windows.keys where !wanted.contains(id) { removeCopy(id) }
         for screen in screens {
             let id = ScreenGeometry.displayID(screen)
             guard wanted.contains(id) else { continue }
@@ -511,8 +534,11 @@ final class DockController: ObservableObject {
                 let window = DockWindow(defaults: defaults)
                 window.updateBadges(badgeLabels)
                 window.updateWindowCounts(windowCounts)
-                window.onHover = { [weak self] target in self?.onHover?(target) }
-                window.onIconClick = { [weak self] in self?.onIconClick?() }
+                window.onHover = { [weak self, weak window] target in
+                    guard let self, let window, self.windows[id] === window else { return }
+                    self.routeHover(target, from: window)
+                }
+                window.onIconClick = { [weak self] in self?.dismissPreviews() }
                 windows[id] = window
             }
             if isNew || refreshExisting, let window = windows[id] {

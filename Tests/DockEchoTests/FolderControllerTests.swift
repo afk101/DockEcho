@@ -11,6 +11,59 @@ extension FolderPreviewTests {
         return defaults
     }
 
+    @MainActor func testRemovingCopyCancelsItsPendingAndPresentedFolder() throws {
+        _ = NSApplication.shared
+        let defaults = try folderDefaults()
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let key = ScreenGeometry.displayKey(screen)
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        var copy: DockWindow?
+        let host = DockController(realDock: dock, defaults: defaults, cover: dock) {
+            if $0.displayID == dock.dockDisplay { copy = $0 }
+        }
+        let folder = try makeFolder()
+        let anchor = NSRect(x: screen.frame.midX, y: screen.frame.minY, width: 50, height: 60)
+        let target = HoverTarget(bundleID: folder.path, anchor: anchor, screen: screen, orientation: .bottom)
+        let previews = PreviewController(defaults: defaults, capture: { _, _, _ in XCTFail(); return nil })
+        var responses = [(Result<[URL]?, Error>) -> Void]()
+        var panels = [FolderPreviewPanel]()
+        let folders = FolderPreviewController(defaults: defaults, privacy: previews.privacy, load: { _, _, _, reply in
+            responses.append(reply)
+            return Task {}
+        }, present: { panels.append($0) }, mouseLocation: { NSPoint(x: anchor.midX, y: anchor.midY) })
+        folders.preferences.enabled = true
+        folders.preferences.delay = 0
+        host.onHover = { previews.routeHover($0, folders: folders) }
+        host.observeDisplayPreferences()
+        host.includePrimaryScreen = true
+        dock.ready(true)
+        let old = try XCTUnwrap(copy)
+        let stale = try XCTUnwrap(old.onHover)
+        stale(.folder(folder, target))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        let reply = try XCTUnwrap(responses.first)
+        DisplayPreferences(isEnabled: false).save(for: key, defaults: defaults)
+        reply(.success([folder]))
+        XCTAssertTrue(panels.isEmpty)
+        XCTAssertNil(old.onHover)
+
+        DisplayPreferences().save(for: key, defaults: defaults)
+        dock.ready(true)
+        let fresh = try XCTUnwrap(copy)
+        XCTAssertFalse(old === fresh)
+        fresh.onHover?(.folder(folder, target))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(responses.count, 2)
+        try XCTUnwrap(responses.last)(.success([folder]))
+        let panel = try XCTUnwrap(panels.last)
+        stale(.other)
+        XCTAssertEqual(panel.content.table.items, [folder])
+        fresh.onHover?(.away)
+        dock.ready(false)
+        XCTAssertTrue(panel.content.table.items.isEmpty)
+        XCTAssertNil(fresh.onHover)
+    }
+
     @MainActor func testPrivacyStopsPendingReadsAndClearsDeliveredContents() throws {
         _ = NSApplication.shared
         let defaults = try folderDefaults()

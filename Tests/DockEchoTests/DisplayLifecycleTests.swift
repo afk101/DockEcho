@@ -87,6 +87,49 @@ final class DisplayLifecycleTests: XCTestCase {
         XCTAssertTrue(presented.allSatisfy { !$0.isVisible })
     }
 
+    @MainActor func testRemovalClearsCopyImagesButNotTheNewNativeHover() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        var copy: DockWindow?
+        let controller = DockController(realDock: dock, defaults: defaults, cover: dock) {
+            if $0.displayID == dock.dockDisplay { copy = $0 }
+        }
+        let before = NSApp.windows
+        let previews = PreviewController(defaults: defaults, capture: { _, _, _ in XCTFail(); return nil })
+        let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? PreviewPanel }.first { !before.contains($0) })
+        let target = HoverTarget(bundleID: "example.synthetic", anchor: .zero, screen: screen, orientation: .bottom)
+        func seed() {
+            let info = WindowInfo(element: AXUIElementCreateApplication(-1), windowID: 1, pid: -1,
+                                  title: "样本", isMinimized: false)
+            _ = panel.content.show(appName: "样本", groups: [PreviewGroup(label: "本屏", windows: [info])],
+                                   placeholder: NSImage(), available: NSSize(width: 480, height: 360),
+                                   mode: .thumbnails, size: .medium)
+            XCTAssertFalse(panel.content.isEmpty)
+        }
+        controller.onHover = previews.hover
+        controller.onDismissPreviews = previews.hideNow
+        controller.includePrimaryScreen = true
+        dock.ready(true)
+        try XCTUnwrap(copy).onHover?(.app(target))
+        seed()
+        let menu = NSMenu()
+        panel.content.menuWillOpen(menu)
+        dock.ready(false)
+        XCTAssertTrue(panel.content.isEmpty)
+        XCTAssertFalse(panel.content.isTrackingMenu)
+        dock.ready(true)
+        try XCTUnwrap(copy).onHover?(.app(target))
+        controller.routeHover(.app(target)) // native Dock now owns the pending preview
+        seed()
+        controller.copiesHidden = true
+        XCTAssertFalse(panel.content.isEmpty)
+        previews.hideNow()
+    }
+
     @MainActor func testAutomaticCopyRevealsOnlyOnItsOwnEdgeAndNeverReservesSpace() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)

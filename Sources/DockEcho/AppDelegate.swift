@@ -52,12 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.applicationIconImage = Logo.image(size: 512)
 
         controller.onHover = { [weak self] hover in self?.routeHover(hover) }
-        controller.onIconClick = { [weak self] in
+        controller.onDismissPreviews = { [weak self] in
             self?.previews.hideNow()
             self?.folderPreviews.hideNow()
         }
 
-        realDock.onHover = { [weak self] hover in self?.routeHover(hover) }
+        realDock.onHover = { [weak self] hover in self?.controller.routeHover(hover) }
         realDock.start(trackingBounds: controller.includePrimaryScreen)      // first, so the copies know which display already shows the real Dock
         realDock.onDockDisplayChange = { [weak self] in self?.controller.reconcileWindows() }
         realDock.onDockBoundsChange = { [weak self] in self?.controller.dockBoundsChanged() }
