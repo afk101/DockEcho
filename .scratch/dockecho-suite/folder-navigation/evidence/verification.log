@@ -1,0 +1,177 @@
+# .scratch/dockecho-suite/folder-navigation/check.sh • 11 / 17
+2026-12-13 03:33:52 +0800
+ProductName:		macOS
+ProductVersion:		26.5
+BuildVersion:		25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+debug: Executed 83 tests, with 0 failures (0 unexpected) in 16.327 (16.338) seconds
+release: Executed 83 tests, with 0 failures (0 unexpected) in 15.996 (16.006) seconds
+本机离屏实绘 settings-light 800×560
+本机离屏实绘 settings-dark 680×420
+本机离屏实绘 child-light 332×314
+本机离屏实绘 restored-light 332×314
+本机离屏实绘 child-dark 254×314
+本机离屏实绘 restored-dark 254×314
+reopen-write: Executed 1 test, with 0 failures (0 unexpected) in 0.509 (0.511) seconds
+reopen-read: Executed 1 test, with 0 failures (0 unexpected) in 0.790 (0.792) seconds
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (19.74s)
+./.build/arm64-apple-macosx/release/DockEcho: Mach-O 64-bit executable arm64
+./.build/arm64-apple-macosx/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+02ede9b87f398ce9a72f53eaee5b903242ab2d39eac64f2d66e3a68aac1f34a9  settings-dark.png
+7ed06b416089edffdef94dd77e5806b8d3da26ff7eb51fde0de79b94616591a0  settings-light.png
+4910943409e27d5c1d4581de0f92c10d82509e14c9b4b9887c1aa05091c9e725  child-dark.png
+3ef6b0b16361c8d35a6052ff151f9f31653504230cd78729f9393af04e673f3b  child-light.png
+30501f2df0fb7e0a460b91b532f075de4265243ab04321fb07fc6f6a700e214e  restored-dark.png
+09269489fbaa0882a7750aedf9da6e100d096ce9d7eb76322e72f8ae4dc6a6fb  restored-light.png
+2026-12-13 03:35:36 +0800
+# Earlier regressions before wiring the switch and validating a completed read (fixture prefix elided)
+./Tests/DockEchoTests/FolderPreviewSettingsTests.swift:25: error: -[DockEchoTests.FolderPreviewSettingsTests testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage] : XCTAssertEqual failed: ("3") is not equal to ("4")
+./Tests/DockEchoTests/FolderNavigationTests.swift:170: error: -[DockEchoTests.FolderPreviewTests testNavigationCancellationBackThenSiblingPrivacySwitchCloseLeaveAndLateReplacement] : XCTAssertEqual failed: ("[file:///FIXTURE/replacement/A/%E5%90%8C%E5%90%8D.txt]") is not equal to ("[]") - replacement
+# Rechecked: the same settings and late-callback assertions, plus the other folder tests
+debug
+Test Case '-[DockEchoTests.FolderPanelTests testCompactPanelScrollsToLastRowAndClearsOldSelection]' passed (0.289 seconds).
+Test Case '-[DockEchoTests.FolderPanelTests testPlacementIsOnScreenAndClearOfAllThreeDockEdges]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage]' passed (0.670 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testPageUsesPersistedOptionsAndInvalidatesLivePreview]' passed (0.029 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testBackgroundLoaderSeparatesOptionsAndInvalidatesChangedDirectories]' passed (0.005 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testBlockedDecoderCannotSurviveSelectionClosePauseSwitchOrDisable]' passed (1.034 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testCopyThroughRealListingAndReceiverOnAllEdges]' passed (1.123 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFilePreviewRefusesLinksDirectoriesEmptyOversizeAndOtherTypes]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFolderListsOnlyImmediateVisibleItemsInSelectedOrder]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFolderNavigationControlsAtMinimumWidthAndFocusOwnership]' passed (0.013 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFolderRestoresOnlyListedIdentityEvenAfterResorting]' passed (0.037 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testHoverAndKeyboardSelectionDoNotRenderBeforeSpaceOrWhileDisabled]' passed (0.138 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testHoverReportsFolderAndAnchorForEachDockEdge]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testInvalidOrDisguisedDataHasNoPreview]' passed (0.007 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLateResultsCannotFollowSwitchExitOrDisable]' passed (1.018 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLevelImmediateChildrenNaturalAndDateSortHiddenEmptyLongPaths]' passed (0.018 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLevelRejectsSymlinksAliasesBundlesMissingAndDeniedDirectories]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLevelReplacementOfRootParentOrLeafCannotInheritRouteOrActions]' passed (0.023 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testMissingDatesFallBackWithoutOverridingTheRequestedTimestamp]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNativeImageAndPDFRenderingRespectsSelectionPageAndBounds]' passed (0.010 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationCancellationBackThenSiblingPrivacySwitchCloseLeaveAndLateReplacement]' passed (1.669 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationDeniedReplacedAndEmptyAreDistinctAndRootChangeDismisses]' passed (0.649 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationNestedFileOpenRevealAndCopyOnlyDragUseExactChild]' passed (0.128 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationOnlyReadsOnDemandAndWorksWithoutTakingKeyboardOrEnablingSpace]' passed (0.143 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationSettingsFromFilesPageAndRelaunch]' passed (1.158 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationThreeRealLevelsKeyboardRestoresBothPositionsAndPDFOwnsArrows]' passed (0.392 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationTwoAppearancesKeepPointerTargetAndVisibleSelection]' passed (0.619 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNoHydrationEvenOnThrowAndRemoteOrUnavailableMetadataIsRejected]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testOffscreenClicksDragReceiverAndVanishedItem]' passed (0.028 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testOptInSnapshotIsNotReusedAcrossSettingsAndDoesNotAdoptReplacement]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testPageControlsRemainAccessibleAtMinimumWidthAndClearOnReset]' passed (0.011 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testPrivacyStopsPendingReadsAndClearsDeliveredContents]' passed (0.313 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testRemovingCopyCancelsItsPendingAndPresentedFolder]' passed (0.141 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testRotationUsesTheCroppedPageInLandscape]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testSelectedFileIdentityAndBoundedRead]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testSpaceNeedsKeyboardButtonSelectionAndUnmodifiedNonrepeatEvent]' passed (0.016 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testSpaceSwitchZoomPagingAndReturnKeepRealSelectionAndListPosition]' passed (0.172 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testVisibleFileBecomesUnavailableOnReplacementAndSelectionChanges]' passed (0.598 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+release
+Test Case '-[DockEchoTests.FolderPanelTests testCompactPanelScrollsToLastRowAndClearsOldSelection]' passed (0.285 seconds).
+Test Case '-[DockEchoTests.FolderPanelTests testPlacementIsOnScreenAndClearOfAllThreeDockEdges]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage]' passed (0.647 seconds).
+Test Case '-[DockEchoTests.FolderPreviewSettingsTests testPageUsesPersistedOptionsAndInvalidatesLivePreview]' passed (0.028 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testBackgroundLoaderSeparatesOptionsAndInvalidatesChangedDirectories]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testBlockedDecoderCannotSurviveSelectionClosePauseSwitchOrDisable]' passed (1.009 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testCopyThroughRealListingAndReceiverOnAllEdges]' passed (1.105 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFilePreviewRefusesLinksDirectoriesEmptyOversizeAndOtherTypes]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFolderListsOnlyImmediateVisibleItemsInSelectedOrder]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFolderNavigationControlsAtMinimumWidthAndFocusOwnership]' passed (0.010 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testFolderRestoresOnlyListedIdentityEvenAfterResorting]' passed (0.034 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testHoverAndKeyboardSelectionDoNotRenderBeforeSpaceOrWhileDisabled]' passed (0.134 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testHoverReportsFolderAndAnchorForEachDockEdge]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testInvalidOrDisguisedDataHasNoPreview]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLateResultsCannotFollowSwitchExitOrDisable]' passed (1.015 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLevelImmediateChildrenNaturalAndDateSortHiddenEmptyLongPaths]' passed (0.010 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLevelRejectsSymlinksAliasesBundlesMissingAndDeniedDirectories]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testLevelReplacementOfRootParentOrLeafCannotInheritRouteOrActions]' passed (0.016 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testMissingDatesFallBackWithoutOverridingTheRequestedTimestamp]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNativeImageAndPDFRenderingRespectsSelectionPageAndBounds]' passed (0.007 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationCancellationBackThenSiblingPrivacySwitchCloseLeaveAndLateReplacement]' passed (1.629 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationDeniedReplacedAndEmptyAreDistinctAndRootChangeDismisses]' passed (0.641 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationNestedFileOpenRevealAndCopyOnlyDragUseExactChild]' passed (0.125 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationOnlyReadsOnDemandAndWorksWithoutTakingKeyboardOrEnablingSpace]' passed (0.154 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationSettingsFromFilesPageAndRelaunch]' passed (1.088 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationThreeRealLevelsKeyboardRestoresBothPositionsAndPDFOwnsArrows]' passed (0.364 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationTwoAppearancesKeepPointerTargetAndVisibleSelection]' passed (0.586 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNoHydrationEvenOnThrowAndRemoteOrUnavailableMetadataIsRejected]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testOffscreenClicksDragReceiverAndVanishedItem]' passed (0.035 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testOptInSnapshotIsNotReusedAcrossSettingsAndDoesNotAdoptReplacement]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testPageControlsRemainAccessibleAtMinimumWidthAndClearOnReset]' passed (0.015 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testPrivacyStopsPendingReadsAndClearsDeliveredContents]' passed (0.317 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testRemovingCopyCancelsItsPendingAndPresentedFolder]' passed (0.149 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testRotationUsesTheCroppedPageInLandscape]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testSelectedFileIdentityAndBoundedRead]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testSpaceNeedsKeyboardButtonSelectionAndUnmodifiedNonrepeatEvent]' passed (0.014 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testSpaceSwitchZoomPagingAndReturnKeepRealSelectionAndListPosition]' passed (0.147 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testVisibleFileBecomesUnavailableOnReplacementAndSelectionChanges]' passed (0.584 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+reopen-write
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationSettingsFromFilesPageAndRelaunch]' passed (0.509 seconds).
+reopen-read
+Test Case '-[DockEchoTests.FolderPreviewTests testNavigationSettingsFromFilesPageAndRelaunch]' passed (0.790 seconds).
+# Related suites (release)
+Test Suite 'FileTrayPanelTests' passed at 2026-12-13 03:34:56.246.
+Executed 3 tests, with 0 failures (0 unexpected) in 0.210 (0.210) seconds
+Test Suite 'FileTraySettingsTests' passed at 2026-12-13 03:34:56.318.
+Executed 1 test, with 0 failures (0 unexpected) in 0.072 (0.073) seconds
+Test Suite 'FileTrayStoreTests' passed at 2026-12-13 03:34:56.326.
+Executed 2 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+Test Suite 'FolderPanelTests' passed at 2026-12-13 03:34:56.611.
+Executed 2 tests, with 0 failures (0 unexpected) in 0.285 (0.285) seconds
+Test Suite 'FolderPreviewSettingsTests' passed at 2026-12-13 03:34:57.287.
+Executed 2 tests, with 0 failures (0 unexpected) in 0.675 (0.676) seconds
+Test Suite 'FolderPreviewTests' passed at 2026-12-13 03:35:06.508.
+Executed 34 tests, with 0 failures (0 unexpected) in 9.218 (9.222) seconds
+Test Suite 'PresentationCopyTests' passed at 2026-12-13 03:35:06.572.
+Executed 1 test, with 0 failures (0 unexpected) in 0.064 (0.064) seconds
+Test Suite 'PresentationPanelTests' passed at 2026-12-13 03:35:07.279.
+Executed 3 tests, with 0 failures (0 unexpected) in 0.707 (0.707) seconds
+Test Suite 'PresentationPolicyTests' passed at 2026-12-13 03:35:07.285.
+Executed 2 tests, with 0 failures (0 unexpected) in 0.006 (0.006) seconds
+Test Suite 'PresentationSettingsTests' passed at 2026-12-13 03:35:09.375.
+Executed 3 tests, with 0 failures (0 unexpected) in 2.089 (2.090) seconds
+Test Suite 'PreviewGroupTests' passed at 2026-12-13 03:35:09.376.
+Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'PreviewMenuTests' passed at 2026-12-13 03:35:09.404.
+Executed 3 tests, with 0 failures (0 unexpected) in 0.028 (0.029) seconds
+Test Suite 'PreviewPanelTests' passed at 2026-12-13 03:35:09.562.
+Executed 4 tests, with 0 failures (0 unexpected) in 0.157 (0.158) seconds
+Test Suite 'PreviewPreferencesTests' passed at 2026-12-13 03:35:09.566.
+Executed 1 test, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'PreviewPrivacySettingsTests' passed at 2026-12-13 03:35:10.628.
+Executed 4 tests, with 0 failures (0 unexpected) in 1.061 (1.061) seconds
+Test Suite 'PreviewPrivacyTests' passed at 2026-12-13 03:35:10.636.
+Executed 5 tests, with 0 failures (0 unexpected) in 0.008 (0.008) seconds
+Test Suite 'PreviewSettingsTests' passed at 2026-12-13 03:35:11.866.
+Executed 2 tests, with 0 failures (0 unexpected) in 1.230 (1.230) seconds
+Test Suite 'PreviewSwitchTests' passed at 2026-12-13 03:35:11.866.
+Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'PreviewWorkTests' passed at 2026-12-13 03:35:11.874.
+Executed 4 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+Test Suite 'SettingsNavigationTests' passed at 2026-12-13 03:35:12.034.
+Executed 1 test, with 0 failures (0 unexpected) in 0.160 (0.160) seconds
+Test Suite 'TrayCopyFileTests' passed at 2026-12-13 03:35:12.038.
+Executed 1 test, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'WindowPreviewLayoutTests' passed at 2026-12-13 03:35:12.041.
+Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Executed 83 tests, with 0 failures (0 unexpected) in 15.996 (16.005) seconds
+Executed 83 tests, with 0 failures (0 unexpected) in 15.996 (16.006) seconds
