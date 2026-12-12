@@ -83,6 +83,7 @@ enum SettingsWindowFont {
 }
 
 enum SettingsWindowLayout {
+    static let displayIdentifierSuffixLength = 6
     static let groupRadius: CGFloat = 12
     static let rowSpacing: CGFloat = 11
     static let sidebarWidth: CGFloat = 148

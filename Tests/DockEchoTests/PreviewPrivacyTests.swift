@@ -4,9 +4,9 @@ import XCTest
 @testable import DockEcho
 
 enum PrivacySample {
-    static let left = PreviewPrivacyDisplay(id: "display-A", name: "Studio Display",
+    static let left = PreviewPrivacyDisplay(id: "display-A17D64", name: "Studio Display",
         frame: NSRect(x: -900, y: 0, width: 900, height: 600))
-    static let right = PreviewPrivacyDisplay(id: "display-B", name: "Studio Display",
+    static let right = PreviewPrivacyDisplay(id: "display-B86C4E", name: "Studio Display",
         frame: NSRect(x: 0, y: 0, width: 900, height: 600), mirrored: true)
     static let screens = [left, right]
     static let app = "org.dockecho.sample"
