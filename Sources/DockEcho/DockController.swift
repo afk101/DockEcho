@@ -196,6 +196,26 @@ final class DockWindow: NSPanel {
     }
 }
 
+/// The display loop needs only the Dock geometry and the readiness of its backing.
+protocol DockMonitoring {
+    var visibleDock: VisibleDock? { get }
+    var dockDisplay: CGDirectDisplayID? { get }
+    func badgeLabels() -> [String: String]
+    func trackBounds(_ enabled: Bool)
+}
+
+extension RealDockWatcher: DockMonitoring {}
+
+@MainActor
+protocol DockCovering: AnyObject {
+    var onVisibilityChange: (() -> Void)? { get set }
+    var coveredDisplay: CGDirectDisplayID? { get }
+    var diagnostics: String { get }
+    func update(_ region: DockCoverRegion?)
+}
+
+extension DockCover: DockCovering {}
+
 @MainActor
 final class DockController {
     private static let includePrimaryKey = "includePrimaryScreen"
@@ -216,16 +236,22 @@ final class DockController {
 
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
-    private let realDock: RealDockWatcher
-    private let cover = DockCover()
+    let defaults: UserDefaults
+    private let realDock: DockMonitoring
+    private let cover: DockCovering
+    private let present: @MainActor (DockWindow) -> Void
     private var badgeLabels: [String: String] = [:]
     private var windowCounts: [String: Int] = [:]
     private var countRefresh: Task<Void, Never>?
     private var countingWindows = false
 
-    init(realDock: RealDockWatcher) {
+    init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
+         present: @escaping @MainActor (DockWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.realDock = realDock
-        cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
+        self.defaults = defaults
+        self.cover = cover ?? DockCover()
+        self.present = present
+        self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
     }
 
     deinit {
@@ -236,9 +262,9 @@ final class DockController {
 
     /// By default the display showing the real Dock gets no copy.
     var includePrimaryScreen: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.includePrimaryKey) }
+        get { defaults.bool(forKey: Self.includePrimaryKey) }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.includePrimaryKey)
+            defaults.set(newValue, forKey: Self.includePrimaryKey)
             realDock.trackBounds(newValue)
             reconcileWindows()
         }
@@ -266,18 +292,26 @@ final class DockController {
 
     @objc private func refreshDisplayPreferences() {
         let workspace = NSWorkspace.shared
-        style = DockStyle(appearance: DockAppearance.load(),
+        style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
                           reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
                           reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
             for screen in NSScreen.screens {
-                let preferences = DisplayPreferences.load(for: ScreenGeometry.displayKey(screen))
+                let preferences = DisplayPreferences.load(for: ScreenGeometry.displayKey(screen), defaults: defaults)
                 if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = preferences }
             }
         }
         updateCover()
         syncMirrors(refreshExisting: true)
+    }
+
+    func observeDisplayPreferences() {
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences),
+                                               name: DisplayPreferenceConstants.didChange, object: defaults)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(refreshDisplayPreferences),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
     func start() {
@@ -286,12 +320,8 @@ final class DockController {
         refreshBadges()
         observeRunningApplications()
         reconcileWindows()
+        observeDisplayPreferences()
 
-        NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences),
-                                               name: DisplayPreferenceConstants.didChange, object: UserDefaults.standard)
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(refreshDisplayPreferences),
-            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         // Displays plugged / unplugged / reconfigured
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification,
@@ -479,7 +509,7 @@ final class DockController {
             }
             if isNew || refreshExisting, let window = windows[id] {
                 layout(window, on: screen)
-                window.orderFrontRegardless()
+                present(window)
             }
         }
         // A slider may update the layout many times per second. Sample only on a state change or timer tick.

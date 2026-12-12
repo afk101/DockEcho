@@ -8,7 +8,11 @@ struct DisplayPreferences: Codable, Equatable {
     var tileSize: CGFloat?
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
-        defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
+        var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
+        if let size = value.tileSize, !DisplayPreferenceConstants.iconSizes.contains(size) {
+            value.tileSize = nil
+        }
+        return value
     }
 
     func save(for display: String, defaults: UserDefaults = .standard) {
