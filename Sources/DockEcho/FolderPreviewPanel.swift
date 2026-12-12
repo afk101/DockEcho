@@ -158,7 +158,7 @@ final class FolderPreviewView: NSVisualEffectView {
             return true
         }
         guard modifiers.isEmpty else { return false }
-        if key == kVK_Space, let onPreview {
+        if key == kVK_Space, !event.modifierFlags.contains(.function), let onPreview {
             if !event.isARepeat, table.selectedRow >= 0 { onPreview() }
             return true
         }
