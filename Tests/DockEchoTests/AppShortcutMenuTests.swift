@@ -18,6 +18,7 @@ final class AppShortcutMenuTests: XCTestCase {
         view.appShortcuts.unavailable = { [weak self] in self?.failures += 1 }
         view.appShortcuts.chooseDirectory = { _ in XCTFail("Unexpected picker") }
         view.appShortcuts.hide = { _ in XCTFail("Unexpected hide"); return false }
+        view.appShortcuts.dockerInstances = { [] }
     }
 
     override func tearDownWithError() throws {
@@ -243,6 +244,46 @@ final class AppShortcutMenuTests: XCTestCase {
         }
         XCTAssertTrue(received.isEmpty)
         XCTAssertEqual(failures, 2)
+    }
+
+    func testDashboardIsOptInAndSentToTheChosenDockerDesktop() throws {
+        let id = "com.docker.docker"
+        let title = "打开 Docker 面板"
+        XCTAssertNil(try menu(id, enabled: false).item(withTitle: title))
+        XCTAssertNil(try menu("org.example.Docker", enabled: true).item(withTitle: title))
+        let enabled = try menu(id, enabled: true)
+        XCTAssertNil(enabled.item(withTitle: "新建窗口"))
+        XCTAssertTrue(received.isEmpty)
+        try click(title, in: enabled)
+        XCTAssertEqual(received.map(\.0), [.open(try XCTUnwrap(URL(string: "docker-desktop://dashboard/apps")))])
+        XCTAssertEqual(received.map(\.1), [view.items[0].url])
+    }
+
+    func testDockerStatusIsOnlyTheSelectedDesktopApplication() throws {
+        let id = "com.docker.docker"
+        let app = root.appendingPathComponent(id + ".app", isDirectory: true)
+        var queries = 0
+        var instances = [URL?]()
+        view.appShortcuts.dockerInstances = { queries += 1; return instances }
+        _ = try menu(id, enabled: false)
+        _ = try menu(id, enabled: true, actualID: "org.example.Other")
+        XCTAssertEqual(queries, 0)
+        func check(_ status: String, running: Bool = false) throws {
+            let menu = try self.menu(id, enabled: true, running: running)
+            let label = try XCTUnwrap(menu.item(withTitle: "Docker Desktop：" + status))
+            XCTAssertFalse(label.isEnabled)
+            XCTAssertNil(label.action)
+            XCTAssertTrue(received.isEmpty)
+        }
+        try check("未启动")
+        try check("状态未知", running: true)
+        instances = [nil]
+        try check("状态未知")
+        instances = [root.appendingPathComponent("Other.app")]
+        try check("状态未知")
+        instances = [app]
+        try check("已启动")
+        XCTAssertEqual(queries, 5)
     }
 
     func testPrivateWindowMatchesBrowserAndOthersDoNotOfferIt() throws {

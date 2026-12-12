@@ -47,8 +47,16 @@ enum AppLaunch: Equatable {
 
     func isAvailable(for item: DockItem) -> Bool {
         guard Self.matches(item) else { return false }
-        if case .open(let url) = self { return Self.isLocalDirectory(url) }
-        return true
+        switch item.id {
+        case AppShortcutConstants.docker:
+            return self == .open(AppShortcutConstants.dashboard)
+        case AppShortcutConstants.terminal, AppShortcutConstants.iTerm:
+            guard case .open(let url) = self else { return false }
+            return Self.isLocalDirectory(url)
+        default:
+            guard case .arguments = self else { return false }
+            return Self.newWindow(for: item.id) != nil
+        }
     }
 
     func perform(in application: URL) {
@@ -84,6 +92,10 @@ extension DockActions {
 final class AppShortcutMenu: NSObject {
     var defaults = UserDefaults.standard
     var profiles = BrowserProfiles()
+    var dockerInstances: () -> [URL?] = {
+        NSRunningApplication.runningApplications(withBundleIdentifier: AppShortcutConstants.docker)
+            .filter { !$0.isTerminated }.map { $0.isFinishedLaunching ? $0.bundleURL : nil }
+    }
     var hide: (DockItem) -> Bool = { item in
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: item.id)
         guard let app = apps.first(where: { !$0.isTerminated && $0.isFinishedLaunching &&
@@ -119,6 +131,8 @@ final class AppShortcutMenu: NSObject {
             addWindowActions(window, to: menu, for: item)
         } else if AppShortcutConstants.chatIDs.contains(item.id), AppLaunch.matches(item) {
             addPrivacy(to: menu, for: item)
+        } else if item.id == AppShortcutConstants.docker, AppLaunch.matches(item) {
+            addDocker(to: menu, for: item)
         } else {
             return
         }
@@ -137,6 +151,22 @@ final class AppShortcutMenu: NSObject {
             add("在文件夹中打开…", to: menu) {
                 self.chooseDirectory { self.launch(.open($0), for: item) }
             }
+        }
+    }
+
+    private func addDocker(to menu: NSMenu, for item: DockItem) {
+        // This is the local Desktop application, not the engine or a container health check.
+        let instances = dockerInstances()
+        let status: String
+        if instances.contains(where: { $0?.standardizedFileURL.path == item.url.standardizedFileURL.path }) {
+            status = "已启动"
+        } else {
+            status = instances.isEmpty && !item.isRunning ? "未启动" : "状态未知"
+        }
+        let label = menu.addItem(withTitle: "Docker Desktop：\(status)", action: nil, keyEquivalent: "")
+        label.isEnabled = false
+        add("打开 Docker 面板", to: menu) {
+            self.launch(.open(AppShortcutConstants.dashboard), for: item)
         }
     }
 
