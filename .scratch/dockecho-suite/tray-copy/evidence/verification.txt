@@ -1,0 +1,178 @@
+文件暂存 · 多目录复制，第 10 项 / 17
+基线 17060756713a7ef70dcf86c8a04e59973efbc703
+d8877c175b670fb505ea3196cd5fe0d0dc1ab22c 以原件与目录句柄独占创建暂存副本，逐项拒绝替换、链接和未下载内容
+a289cbb3fc752fcd25f7d2736b49676ad9559556 在文件与暂存中添加独立复制开关和可持久、可移除的本地常用目录
+abe3b5dc66c843cdc373794ddf5c9d0ce2e9a579 确认后后台逐项复核与复制，防重复提交并在取消或演示保护时停止余项
+3b76d21aa98daa14418463c986c70c7550763f7d 从暂存多选进入同窗勾选确认，逐项显示结果并在演示保护时清空旧界面
+
+一、开发中分步检查（Debug，不合计重复运行）
+起点的多选测试找不到复制按钮。初始样本所在系统临时路径不满足目录校验，改在工作树 .build 下建立各自的独立目录，未放宽校验。
+早期复制方式未满足对已有目标的保护要求，已去掉该实现，改为独占创建。以下 01-exclusive 起记录修正后各步结果。
+最初缓存透明内容区未捕捉面板背景；改用自有面板框架。设置页滚动到复制分组再取图，避免裁掉目录行。
+
+01-exclusive: Executed 11 tests, with 0 failures (0 unexpected) in 0.036 (0.038) seconds
+Test Case '-[DockEchoTests.TrayCopyFileTests testConcurrentNameAndDanglingLinkStayUntouched]' passed (0.008 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testExclusiveCopyNeverReplacesOrSharesLaterChanges]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testInterruptedWriteDoesNotRemoveAnyEntry]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testLastCancellationCheckIsAfterOpeningBothHandles]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testNoDirectoryCloudURLAliasOrLinkedPath]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testPreflightDoesNotLicenseMovedOrReplacedItems]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testSameNamesAndAnEmptySourceFollowSelectionOrder]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testUnwritableAndSpaceOrIOFailureDoNotRetryOrDelete]' passed (0.003 seconds).
+
+02-labels: Executed 9 tests, with 0 failures (0 unexpected) in 4.578 (4.581) seconds
+Test Case '-[DockEchoTests.TrayCopySettingsTests testActualSettingsPageDetachesFoldersDuringPresentation]' passed (0.444 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testIndependentSwitchAddRemoveAndReadBackFoldersOnly]' passed (1.166 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testPickerCrossingProtectionAndDamagedCatalogNeverWrite]' passed (0.245 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testRelaunchWithSavedLocalIdentity]' passed (0.405 seconds).
+
+02-reopen-write: Executed 1 test, with 0 failures (0 unexpected) in 0.350 (0.351) seconds
+
+02-reopen-read: Executed 1 test, with 0 failures (0 unexpected) in 0.167 (0.168) seconds
+
+03-worker: Executed 12 tests, with 0 failures (0 unexpected) in 0.063 (0.065) seconds
+Test Case '-[DockEchoTests.TrayCopyBatchTests testPreflightFailureDoesNotStopOrAdoptAnInvalidSource]' passed (0.012 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testProtectionAndBothSwitchesRetireQueuedWorkEvenAfterImmediateReenable]' passed (0.015 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testReplacementBetweenJobsAndUnrelatedSourceCanStillSucceed]' passed (0.007 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testSingleSubmissionAndCancelAfterSuccess]' passed (0.006 seconds).
+
+04-first: Executed 1 test, with 0 failures (0 unexpected) in 0.245 (0.246) seconds
+Test Case '-[DockEchoTests.TrayCopyPanelTests testCopyActionOnlyAppearsWhenEnabled]' passed (0.245 seconds).
+
+04-actions: Executed 5 tests, with 0 failures (0 unexpected) in 3.074 (3.076) seconds
+Test Case '-[DockEchoTests.TrayCopyPanelTests testCancelAndImmediatePresentationDismissalDuringOneOperation]' passed (1.180 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testEscapeFromReviewReturnsWithoutStarting]' passed (0.495 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testKeyboardAndOnePreexistingNameLeaveThreeSuccessfulCopies]' passed (0.368 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testNativeDropCheckAndConfirmTwoByTwoPreservesSelectionThenExportsWithFeatureOff]' passed (0.866 seconds).
+
+04-framed: Executed 2 tests, with 0 failures (0 unexpected) in 1.447 (1.448) seconds
+
+04-privacy: Executed 6 tests, with 0 failures (0 unexpected) in 4.118 (4.119) seconds
+
+04-layout: Executed 21 tests, with 0 failures (0 unexpected) in 4.611 (4.615) seconds
+
+上述分步测试共 21 个不同的新增用例，每个用例只列一条通过记录。两进程写入和读取另计。
+同名、移走、身份变更、权限和中断等的分步检查不计入最终重跑数；空间与 I/O 错误使用模拟返回，未实际塞满磁盘。
+
+二、最终复验（工作树根目录：.scratch/dockecho-suite/tray-copy/check.sh）
+仅筛选相关用例；不是整个项目的测试总数。以下为执行摘要、构建及截图 SHA-256。
+2026-12-13 03:15:58 +0800
+ProductName:        macOS
+ProductVersion:     26.5
+BuildVersion:       25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+debug:   Executed 35 tests, with 0 failures (0 unexpected) in 7.101 (7.107) seconds
+release:     Executed 35 tests, with 0 failures (0 unexpected) in 6.927 (6.931) seconds
+release-restart-write:   Executed 1 test, with 0 failures (0 unexpected) in 0.348 (0.350) seconds
+release-restart-read:    Executed 1 test, with 0 failures (0 unexpected) in 0.159 (0.160) seconds
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (19.84s)
+./.build/arm64-apple-macosx/release/DockEcho: Mach-O 64-bit executable arm64
+./.build/arm64-apple-macosx/release/DockEcho:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+e3d74f0fe47f714ec47c2e098d10b6f2bdf2b7b9f198dbefc137dc70d8edcb4e  tray-light.png
+1ce5d75c510aa095ccea612dc5596c6bb4c61c4aacf3c487b45328de2df10011  confirm-light.png
+92638eef9bb20b3ac7be9d1efe7056ef64b50998cdb59b8a2ba4215fc0a2359a  confirm-compact.png
+54948713f7a26659a77ae70bfe3df49979393a270cd9b5c95cbf0e45fcf9fad8  results-dark.png
+9997a7f7de632328d184cf16c402fab4116c7cab8f391ee7d1660f8a79a9dee3  page-light.png
+8935758267d58acaa1926db45fb158720001c5a155a90f0938ed6cb5d8b02565  page-compact.png
+2026-12-13 03:17:22 +0800
+
+debug: Executed 35 tests, with 0 failures (0 unexpected) in 7.101 (7.107) seconds
+Test Case '-[DockEchoTests.FileTrayPanelTests testDropOnOneCopyAndCollectFromAnother]' passed (0.130 seconds).
+Test Case '-[DockEchoTests.FileTrayPanelTests testOnlyTraySlotChangesWhenSettingsAreToggled]' passed (0.030 seconds).
+Test Case '-[DockEchoTests.FileTraySettingsTests testSettingsSwitchesPersistIndependently]' passed (0.084 seconds).
+Test Case '-[DockEchoTests.FileTrayStoreTests testIndependentDefaultsAndFreshReaders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNoHydrationEvenOnThrowAndRemoteOrUnavailableMetadataIsRejected]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.PresentationPanelTests testNativePickerTrackingCancelsOnEntry]' passed (0.012 seconds).
+Test Case '-[DockEchoTests.PresentationPolicyTests testPresentationBlocksBeforeDiscoveryAndInvalidatesEvenAcrossFastToggle]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PresentationPolicyTests testPresentationDoesNotResumeAnExistingPauseOrChangeOtherPreferences]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PresentationSettingsTests testKeyboardPathAndImmediateExitDoNotReconstructPrivateRows]' passed (0.331 seconds).
+Test Case '-[DockEchoTests.PresentationSettingsTests testMenuDetachesActiveEditorMasksPagesAndRequiresExplicitReveal]' passed (1.479 seconds).
+Test Case '-[DockEchoTests.PresentationSettingsTests testRelaunchReopensProtectedAndRetainsRestrictions]' passed (0.197 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]' passed (0.010 seconds).
+Test Case '-[DockEchoTests.SettingsNavigationTests testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated]' passed (0.200 seconds).
+Test Case '-[DockEchoTests.ShortcutRecorderTests testLightAndDarkSettingsWrapAtNarrowWidthWithoutSideEffects]' passed (0.070 seconds).
+Test Case '-[DockEchoTests.ShortcutRecorderTests testLocalButtonRecordsCommandEquivalentCancelsRebindsAndDeletesWithoutPostingEvents]' passed (0.010 seconds).
+Test Case '-[DockEchoTests.TrashDropTests testOnlyMovableFilesOverTheTrashAreAccepted]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.TrashDropTests testRegistersForFinderFileURLs]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.TrashStateTests testFinderTransitionsUpdateTheRasterWithoutReadingTheHomeTrash]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.TrashStateTests testUnreadableTrashKeepsLastStateAndReadableHomeRemainsAFallback]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testProtectionAndBothSwitchesRetireQueuedWorkEvenAfterImmediateReenable]' passed (0.019 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testSingleSubmissionAndCancelAfterSuccess]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testExclusiveCopyNeverReplacesOrSharesLaterChanges]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testSameNamesAndAnEmptySourceFollowSelectionOrder]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testCancelAndImmediatePresentationDismissalDuringOneOperation]' passed (1.087 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testCopyActionOnlyAppearsWhenEnabled]' passed (0.153 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testEscapeFromReviewReturnsWithoutStarting]' passed (0.479 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testKeyboardAndOnePreexistingNameLeaveThreeSuccessfulCopies]' passed (0.368 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testNativeDropCheckAndConfirmTwoByTwoPreservesSelectionThenExportsWithFeatureOff]' passed (0.968 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testActualSettingsPageDetachesFoldersDuringPresentation]' passed (1.071 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testRelaunchWithSavedLocalIdentity]' passed (0.368 seconds).
+
+release: Executed 35 tests, with 0 failures (0 unexpected) in 6.927 (6.931) seconds
+Test Case '-[DockEchoTests.FileTrayPanelTests testDropOnOneCopyAndCollectFromAnother]' passed (0.106 seconds).
+Test Case '-[DockEchoTests.FileTrayPanelTests testOnlyTraySlotChangesWhenSettingsAreToggled]' passed (0.011 seconds).
+Test Case '-[DockEchoTests.FileTraySettingsTests testSettingsSwitchesPersistIndependently]' passed (0.077 seconds).
+Test Case '-[DockEchoTests.FileTrayStoreTests testIndependentDefaultsAndFreshReaders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.FolderPreviewTests testNoHydrationEvenOnThrowAndRemoteOrUnavailableMetadataIsRejected]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.PresentationPanelTests testNativePickerTrackingCancelsOnEntry]' passed (0.019 seconds).
+Test Case '-[DockEchoTests.PresentationPolicyTests testPresentationBlocksBeforeDiscoveryAndInvalidatesEvenAcrossFastToggle]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PresentationPolicyTests testPresentationDoesNotResumeAnExistingPauseOrChangeOtherPreferences]' passed (0.001 seconds).
+Test Case '-[DockEchoTests.PresentationSettingsTests testKeyboardPathAndImmediateExitDoNotReconstructPrivateRows]' passed (0.336 seconds).
+Test Case '-[DockEchoTests.PresentationSettingsTests testMenuDetachesActiveEditorMasksPagesAndRequiresExplicitReveal]' passed (1.459 seconds).
+Test Case '-[DockEchoTests.PresentationSettingsTests testRelaunchReopensProtectedAndRetainsRestrictions]' passed (0.190 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testDisconnectedChoiceSurvivesReopenAndReordering]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testInvalidArrayIsNotOverwrittenOrTreatedAsAnEmptyAllowList]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testMirroringIsOptInAndPausedStateAlsoAppliesToFolders]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.PreviewPrivacyTests testShortcutUsesTheSameStringArrayAndImmediatelyInvalidates]' passed (0.002 seconds).
+Test Case '-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]' passed (0.009 seconds).
+Test Case '-[DockEchoTests.SettingsNavigationTests testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated]' passed (0.167 seconds).
+Test Case '-[DockEchoTests.ShortcutRecorderTests testLightAndDarkSettingsWrapAtNarrowWidthWithoutSideEffects]' passed (0.070 seconds).
+Test Case '-[DockEchoTests.ShortcutRecorderTests testLocalButtonRecordsCommandEquivalentCancelsRebindsAndDeletesWithoutPostingEvents]' passed (0.007 seconds).
+Test Case '-[DockEchoTests.TrashDropTests testOnlyMovableFilesOverTheTrashAreAccepted]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.TrashDropTests testRegistersForFinderFileURLs]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.TrashStateTests testFinderTransitionsUpdateTheRasterWithoutReadingTheHomeTrash]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.TrashStateTests testUnreadableTrashKeepsLastStateAndReadableHomeRemainsAFallback]' passed (0.000 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testProtectionAndBothSwitchesRetireQueuedWorkEvenAfterImmediateReenable]' passed (0.018 seconds).
+Test Case '-[DockEchoTests.TrayCopyBatchTests testSingleSubmissionAndCancelAfterSuccess]' passed (0.006 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testExclusiveCopyNeverReplacesOrSharesLaterChanges]' passed (0.004 seconds).
+Test Case '-[DockEchoTests.TrayCopyFileTests testSameNamesAndAnEmptySourceFollowSelectionOrder]' passed (0.003 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testCancelAndImmediatePresentationDismissalDuringOneOperation]' passed (1.068 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testCopyActionOnlyAppearsWhenEnabled]' passed (0.162 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testEscapeFromReviewReturnsWithoutStarting]' passed (0.471 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testKeyboardAndOnePreexistingNameLeaveThreeSuccessfulCopies]' passed (0.387 seconds).
+Test Case '-[DockEchoTests.TrayCopyPanelTests testNativeDropCheckAndConfirmTwoByTwoPreservesSelectionThenExportsWithFeatureOff]' passed (0.927 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testActualSettingsPageDetachesFoldersDuringPresentation]' passed (1.024 seconds).
+Test Case '-[DockEchoTests.TrayCopySettingsTests testRelaunchWithSavedLocalIdentity]' passed (0.385 seconds).
+
+release-restart-write: Executed 1 test, with 0 failures (0 unexpected) in 0.348 (0.350) seconds
+Test Case '-[DockEchoTests.TrayCopySettingsTests testRelaunchWithSavedLocalIdentity]' passed (0.348 seconds).
+
+release-restart-read: Executed 1 test, with 0 failures (0 unexpected) in 0.159 (0.160) seconds
+Test Case '-[DockEchoTests.TrayCopySettingsTests testRelaunchWithSavedLocalIdentity]' passed (0.159 seconds).
+
+三、结果核验范围
+表格多选 2 份原件，勾选 2 个目录，确认前两处均空，确认后 4/4 内容相符；另一次 1 项预置同名不变、3 项内容相符。原件与暂存列表未变。
+在首项已开始后取消或开启演示保护，首项可结束，剩下 3 项未执行。立即关闭保护不重显结果。关闭入口后仍能把选中项写到独立拖放粘贴板。
+AppKit 在隐藏窗口内直接触发；用受控选择结果验证添加目录，不打开实际系统选择器。真实访达拖动、真实远端或外接盘、真实满盘、macOS 12.3 真机和安装版不在复验内。

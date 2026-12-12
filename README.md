@@ -232,6 +232,14 @@ Hovering alone does not claim Space. See [screenshots and local checks](.scratch
 Dropping onto apps is off until you enable **文件与暂存 → 拖到应用图标打开**. Saved choices are preserved.
 The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
 
+To copy a selection to several folders, enable the file tray and **文件与暂存 → 多目录复制**
+and choose local destinations with **添加目录…**. Select files in the tray, click **复制到…** (⇧⌘C),
+check the folders and choose **确认复制**. Nothing is written before confirmation.
+Each file and folder pair has its own result. Existing names are skipped, never replaced.
+**取消余项** and presentation protection stop pending copies, not a system copy already
+in progress. Check the destination if a write was interrupted. Originals stay in place.
+See [screenshots and checks](.scratch/dockecho-suite/tray-copy/README.md).
+
 To find a specific window during a file drag, enable **文件与暂存 → 拖动悬停唤窗** (off by default).
 Pause on a running app's icon in a copy, then on a title in the list. Each pause defaults to 0.6 s.
 Keep holding the file and drag into the raised window's own drop area before releasing.
