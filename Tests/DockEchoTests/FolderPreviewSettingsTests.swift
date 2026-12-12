@@ -3,6 +3,53 @@ import XCTest
 @testable import DockEcho
 
 final class FolderPreviewSettingsTests: XCTestCase {
+    @MainActor func testNativeSwitchesAndMenuSelectionsSurviveReopeningThePage() throws {
+        _ = NSApplication.shared
+        let suite = "DockEcho.FolderControls." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func page(_ preferences: FolderPreviewPreferences) -> NSWindow {
+            let host = NSHostingView(rootView: FolderPreviewSettingsPage(preferences: preferences).frame(width: 340))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            return window
+        }
+        func descendants(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(descendants) }
+        let controller = FolderPreviewController(defaults: defaults)
+        let window = page(controller.preferences)
+        let controls = descendants(try XCTUnwrap(window.contentView))
+        let switches = controls.compactMap { $0 as? NSSwitch }
+        let menus = controls.compactMap { $0 as? NSPopUpButton }
+        XCTAssertEqual(switches.count, 2)
+        XCTAssertEqual(menus.count, 2)
+        XCTAssertTrue(menus.allSatisfy { !$0.isEnabled })
+        try XCTUnwrap(switches.first).performClick(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertTrue(controller.preferences.enabled)
+        XCTAssertTrue(menus.allSatisfy(\.isEnabled))
+        try XCTUnwrap(menus.first?.menu).performActionForItem(at: 3)
+        try XCTUnwrap(menus.last?.menu).performActionForItem(at: 1)
+        try XCTUnwrap(switches.last).performClick(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertFalse(window.isVisible)
+        window.contentView = nil
+        let prefs = FolderPreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        XCTAssertTrue(prefs.enabled && prefs.showHidden)
+        XCTAssertEqual(prefs.delay, 0.5)
+        XCTAssertEqual(prefs.sort, .modified)
+        let reopened = page(prefs)
+        let saved = descendants(try XCTUnwrap(reopened.contentView))
+        let toggles = saved.compactMap { $0 as? NSSwitch }
+        XCTAssertEqual(toggles.map(\.state), [.on, .on])
+        XCTAssertEqual(saved.compactMap { ($0 as? NSPopUpButton)?.indexOfSelectedItem }, [3, 1])
+        try XCTUnwrap(toggles.first).performClick(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertFalse(FolderPreviewPreferences(defaults: defaults).enabled)
+        XCTAssertFalse(reopened.isVisible)
+    }
+
     @MainActor func testPageUsesPersistedOptionsAndInvalidatesLivePreview() throws {
         _ = NSApplication.shared
         let suite = "DockEcho.FolderSettings." + UUID().uuidString
