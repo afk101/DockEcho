@@ -55,4 +55,6 @@ enum FolderFileLimits {
         "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp", "webp", "pdf"
     ]
     static let maximumBytes = 64 * 1_024 * 1_024
+    static let maximumPixels = 100_000_000
+    static let renderedEdge = 2_048
 }
