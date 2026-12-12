@@ -16,7 +16,7 @@ final class DockPanels {
 
 final class DockWindow: NSPanel {
     private let root = DockRootView()
-    private var items: [DockItem] = []
+    private(set) var items: [DockItem] = []
     private var settings = DockSettings()
     private var metrics = DockMetrics(settings: DockSettings())
     private var screenFrame = NSRect.zero
@@ -248,7 +248,7 @@ final class DockController: ObservableObject {
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
     @Published private(set) var settings = DockSettings()
     private var style = DockStyle()
-    private var profiles: [CGDirectDisplayID: DisplayPreferences] = [:]
+    private var profiles: [CGDirectDisplayID: (key: String, preferences: DisplayPreferences)] = [:]
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
     private var autohideTimer: Timer?
@@ -266,8 +266,13 @@ final class DockController: ObservableObject {
     private let present: @MainActor (DockWindow) -> Void
     private var badgeLabels: [String: String] = [:]
     private var windowSample = DockWindowSample()
-    private var countRefresh: Task<Void, Never>?
+    private(set) var countRefresh: Task<Void, Never>?
     private var countingWindows = false
+    private var sampleDisplays: [MoveDisplay] = []
+    private var changingScreens = false
+    var readWindows: @Sendable ([pid_t: String], [MoveDisplay]) -> DockWindowCounts? = {
+        DockWindowCounts.read(owners: $0, displays: $1)
+    }
 
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
          privacy: PreviewPrivacy? = nil,
@@ -282,6 +287,7 @@ final class DockController: ObservableObject {
     }
 
     deinit {
+        countRefresh?.cancel()
         runningApplicationsObservation?.invalidate()
         // Stop observing before the dictionary releases the application objects.
         policyObservations.values.forEach { $0.invalidate() }
@@ -324,8 +330,9 @@ final class DockController: ObservableObject {
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
             for screen in NSScreen.screens {
-                let preferences = DisplayPreferences.load(for: ScreenGeometry.displayKey(screen), defaults: defaults)
-                if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = preferences }
+                let key = ScreenGeometry.displayKey(screen)
+                let preferences = DisplayPreferences.load(for: key, defaults: defaults)
+                if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
             }
         }
         updateCover()
@@ -416,9 +423,14 @@ final class DockController: ObservableObject {
     /// macOS posts several notifications while displays are reconfigured, sometimes with a
     /// transient list of screens: reconcile once things settle, then once more a bit later.
     @objc private func screensChanged() {
+        changingScreens = true
+        cancelWindowRead()
         screenWork.forEach { $0.cancel() }
         screenWork = [0.3, 1.5].map { delay in
-            let work = DispatchWorkItem { [weak self] in self?.reconcileWindows() }
+            let work = DispatchWorkItem { [weak self] in
+                self?.changingScreens = false
+                self?.reconcileWindows()
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             return work
         }
@@ -431,26 +443,39 @@ final class DockController: ObservableObject {
         windows.values.forEach { $0.updateBadges(labels) }
     }
 
-    /// Use one background snapshot per refresh for all displays. Never sample when disabled.
-    private func refreshWindowCounts() {
-        guard countingWindows else {
-            countRefresh?.cancel()
-            countRefresh = nil
+    private func cancelWindowRead() {
+        countRefresh?.cancel()
+        countRefresh = nil
+    }
+
+    private func updateWindowSampling() {
+        let local = windows.keys.contains { profiles[$0]?.preferences.runningItems == .local }
+        let enabled = local || (style.appearance.showsWindowCounts && !windows.isEmpty)
+        // Include screens without a copy so their windows cannot be attributed to another screen.
+        let displays = local ? MoveDisplay.connected() : []
+        guard enabled != countingWindows || displays != sampleDisplays else { return }
+        cancelWindowRead()
+        sampleDisplays = displays
+        countingWindows = enabled
+        guard enabled else {
             windowSample = DockWindowSample()
-            windows.values.forEach { $0.updateWindowCounts([:]) }
             return
         }
-        guard countRefresh == nil else { return }
+        // Surviving keys keep their last result until the new topology is sampled.
+        refreshWindowCounts()
+    }
+
+    /// Use one background snapshot per refresh for all displays. Never sample when disabled.
+    func refreshWindowCounts() {
+        guard countingWindows, !changingScreens, countRefresh == nil else { return }
         var owners: [pid_t: String] = [:]
         for app in regularApplications { owners[app.processIdentifier] = app.bundleIdentifier }
-        countRefresh = Task { [weak self, owners] in
+        countRefresh = Task { [weak self, owners, sampleDisplays, readWindows] in
             guard !Task.isCancelled else { return }
-            let counts = await Task.detached(priority: .utility) { DockWindowCounts.read(owners: owners) }.value
+            let counts = await Task.detached(priority: .utility) { readWindows(owners, sampleDisplays) }.value
             guard !Task.isCancelled, let self else { return }
             self.countRefresh = nil
-            if self.windowSample.receive(counts) {
-                self.windows.values.forEach { $0.updateWindowCounts(counts?.all ?? [:]) }
-            }
+            if self.windowSample.receive(counts) { self.layoutWindows(sampleOnly: true) }
         }
     }
 
@@ -492,12 +517,13 @@ final class DockController: ObservableObject {
     }
 
     private func refreshItems() {
-        updateItems()
+        cancelWindowRead()
+        items = modelItems(for: settings)
         layoutWindows()
     }
 
-    private func updateItems() {
-        items = DockModel.items(settings: settings, applications: regularApplications, defaults: defaults)
+    private func modelItems(for settings: DockSettings) -> [DockItem] {
+        DockModel.items(settings: settings, applications: regularApplications, defaults: defaults)
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
@@ -538,10 +564,15 @@ final class DockController: ObservableObject {
     /// One copy per target display: copies of displays that are still there are kept,
     /// new displays get one, displays that are gone (or now show the real Dock) lose theirs.
     func reconcileWindows() {
-        settings = DockSettings.load()
-        updateItems()
-        refreshDisplayPreferences()
+        let system = DockSettings.load()
+        applyDockSnapshot(system, items: modelItems(for: system))
         updateAutohideTimer()
+    }
+
+    func applyDockSnapshot(_ system: DockSettings, items: [DockItem]) {
+        settings = system
+        self.items = items
+        refreshDisplayPreferences()
     }
 
     private func syncMirrors(refreshExisting: Bool) {
@@ -557,7 +588,6 @@ final class DockController: ObservableObject {
             if isNew {
                 let window = DockWindow(panels: panels)
                 window.updateBadges(badgeLabels)
-                window.updateWindowCounts(windowSample.latest?.all ?? [:])
                 window.onHover = { [weak self, weak window] target in
                     guard let self, let window, self.windows[id] === window else { return }
                     self.routeHover(target, from: window)
@@ -571,24 +601,25 @@ final class DockController: ObservableObject {
             }
         }
         // A slider may update the layout many times per second. Sample only on a state change or timer tick.
-        let needsCounts = style.appearance.showsWindowCounts && !windows.isEmpty
-        if countingWindows != needsCounts {
-            countingWindows = needsCounts
-            refreshWindowCounts()
-        }
+        updateWindowSampling()
     }
 
-    private func layoutWindows() {
+    private func layoutWindows(sampleOnly: Bool = false) {
         for (id, window) in windows {
             guard let screen = ScreenGeometry.screen(withID: id) else { continue }
-            layout(window, on: screen)
+            layout(window, on: screen, sampleOnly: sampleOnly)
         }
     }
 
-    private func layout(_ window: DockWindow, on screen: NSScreen) {
+    private func layout(_ window: DockWindow, on screen: NSScreen, sampleOnly: Bool = false) {
         let id = ScreenGeometry.displayID(screen)
         guard let profile = profiles[id] else { return }
-        window.update(items: items, settings: profile.applying(to: settings), on: screen,
+        let copy = DockModel.contents(items, on: profile.key, mode: profile.preferences.runningItems,
+                                      sample: windowSample.latest)
+        window.updateWindowCounts(style.appearance.showsWindowCounts ? copy.counts : [:])
+        // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
+        guard !sampleOnly || window.items != copy.items else { return }
+        window.update(items: copy.items, settings: profile.preferences.applying(to: settings), on: screen,
                       centerTiles: cover.coveredDisplay == id, style: style)
     }
 

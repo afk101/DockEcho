@@ -75,7 +75,7 @@ final class IconsView: NSView {
     var trashIsFull = FinderTrash.isFull
 
     private var badges: [String: String] = [:]
-    private var windowCounts: [String: Int] = [:]
+    private(set) var windowCounts: [String: Int] = [:]
     private var countLayers: [Int: CALayer] = [:]
     private var centerTiles = false
     private var style = DockStyle()
@@ -201,6 +201,7 @@ final class IconsView: NSView {
     }
 
     func updateWindowCounts(_ counts: [String: Int]) {
+        guard counts != windowCounts else { return }
         let previous = windowCounts
         windowCounts = counts
         guard style.appearance.showsWindowCounts else { return }

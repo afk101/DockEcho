@@ -30,14 +30,23 @@ final class RunningWindowTests: XCTestCase {
         let left = Sample.left, right = Sample.right
         let rows = [Sample.row(-151), Sample.row(-149), Sample.row(-150), Sample.row(-150, pid: 2)]
         let normal = Sample.read(rows)
-        XCTAssertEqual(normal.local[left.id], ["Notes": 2, "Messages": 1])
-        XCTAssertEqual(normal.local[right.id], ["Notes": 1])
+        XCTAssertEqual(normal.local[left.key], ["Notes": 2, "Messages": 1])
+        XCTAssertEqual(normal.local[right.key], ["Notes": 1])
         XCTAssertEqual(normal, Sample.read(rows, displays: [right, left]))
         let clone = Sample.screen(24, "C", x: -1000)
         let mirrored = Sample.read(rows, displays: [right, clone, left])
-        XCTAssertEqual(mirrored.local[clone.id], normal.local[left.id])
-        XCTAssertEqual(mirrored.local[right.id], normal.local[right.id])
+        XCTAssertEqual(mirrored.local[clone.key], normal.local[left.key])
+        XCTAssertEqual(mirrored.local[right.key], normal.local[right.key])
         XCTAssertEqual(mirrored.all, ["Notes": 3, "Messages": 1])
+    }
+
+    func testRecycledIDAndDuplicateIdentityDoNotInheritLocalMembership() {
+        let original = Sample.read([Sample.row(-600)])
+        let replacement = Sample.screen(Sample.left.id, "replacement", x: -1000)
+        XCTAssertNil(original.local[replacement.key])
+        let ambiguous = Sample.read([Sample.row(-600)], displays: [Sample.left, Sample.left])
+        XCTAssertTrue(ambiguous.local.isEmpty)
+        XCTAssertEqual(ambiguous.all, ["Notes": 1])
     }
 
     func testVerticalStackMinimizedAndUnknownAreNotInventedLocalCounts() {
@@ -48,9 +57,9 @@ final class RunningWindowTests: XCTestCase {
                     Sample.row(1000), missing]
         let counts = Sample.read(rows, displays: [upper, Sample.right])
         XCTAssertEqual(counts.all, ["Notes": 3])
-        XCTAssertEqual(counts.local[upper.id], ["Notes": 1])
-        XCTAssertEqual(counts.local[Sample.right.id], ["Notes": 1])
-        XCTAssertNil(counts.local[Sample.left.id])
+        XCTAssertEqual(counts.local[upper.key], ["Notes": 1])
+        XCTAssertEqual(counts.local[Sample.right.key], ["Notes": 1])
+        XCTAssertNil(counts.local[Sample.left.key])
         XCTAssertEqual(counts.unplaced, ["Notes", "Messages"])
     }
 

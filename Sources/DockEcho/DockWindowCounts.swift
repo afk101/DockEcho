@@ -4,7 +4,7 @@ import AppKit
 /// One WindowServer snapshot for every copy. Frames and displays are both in Quartz points.
 struct DockWindowCounts: Equatable {
     private(set) var all: [String: Int] = [:]
-    private(set) var local: [CGDirectDisplayID: [String: Int]] = [:]
+    private(set) var local: [String: [String: Int]] = [:]
     private(set) var unplaced = Set<String>()
 
     static func read(owners: [pid_t: String], displays: [MoveDisplay] = []) -> Self? {
@@ -19,7 +19,9 @@ struct DockWindowCounts: Equatable {
         let minimum = WindowCountConstants.minimumSize
         var counts = Self()
         // A known empty screen and a display absent from this sample are different.
-        for display in displays { counts.local[display.id] = [:] }
+        // Ambiguous identity: still supply global counts but do not filter either copy.
+        let displays = Set(displays.map(\.key)).count == displays.count ? displays : []
+        for display in displays { counts.local[display.key] = [:] }
         for row in rows {
             guard let pid = (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let id = owners[pid], (row[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
@@ -35,7 +37,7 @@ struct DockWindowCounts: Equatable {
             guard let frame = owner(of: rect, in: displays) else { counts.unplaced.insert(id); continue }
             // Mirrored outputs share one logical desktop. Never count a window twice in the total.
             for display in displays where display.frame == frame {
-                counts.local[display.id, default: [:]][id, default: 0] += 1
+                counts.local[display.key, default: [:]][id, default: 0] += 1
             }
         }
         return counts

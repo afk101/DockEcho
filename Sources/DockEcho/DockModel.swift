@@ -159,7 +159,7 @@ enum DockModel {
     }
 
     /// Project the complete ordered model. Never destructively filter the source or its recents.
-    static func contents(_ items: [DockItem], on display: CGDirectDisplayID, mode: RunningItemMode,
+    static func contents(_ items: [DockItem], on display: String, mode: RunningItemMode,
                          sample: DockWindowCounts?) -> (items: [DockItem], counts: [String: Int]) {
         guard mode == .local else { return (items, sample?.all ?? [:]) }
         guard let sample, let local = sample.local[display] else { return (items, [:]) }

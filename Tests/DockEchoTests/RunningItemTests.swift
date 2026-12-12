@@ -60,11 +60,11 @@ final class RunningItemTests: XCTestCase {
         }
         func check(_ sample: DockWindowCounts?, _ screen: MoveDisplay, _ notes: Int, _ messages: Int,
                    fallback: Bool = false) {
-            let local = DockModel.contents(items, on: screen.id, mode: .local, sample: sample)
+            let local = DockModel.contents(items, on: screen.key, mode: .local, sample: sample)
             XCTAssertEqual(local.items, items.filter { $0.id != noteID || notes > 0 || fallback })
             XCTAssertEqual(local.counts[noteID, default: 0], notes)
             XCTAssertEqual(local.counts[pinID, default: 0], messages)
-            let mirror = DockModel.contents(items, on: screen.id, mode: .mirror, sample: sample)
+            let mirror = DockModel.contents(items, on: screen.key, mode: .mirror, sample: sample)
             XCTAssertEqual(mirror.items, items)
             XCTAssertEqual(mirror.counts, sample?.all ?? [:])
         }
