@@ -69,7 +69,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         if !window.isVisible {
             refreshControls()
             settings.system.login.refresh()
-            settings.system.shortcuts.refreshFileTray()
+            settings.system.shortcuts.refreshAvailability()
         }
         window.animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .default
         NSApp.activate(ignoringOtherApps: true)

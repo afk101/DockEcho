@@ -119,6 +119,28 @@ final class SettingsSuiteTests: XCTestCase {
                 }
                 XCTAssertEqual(picker.titleOfSelectedItem, MouseAction.originalScreen.title)
             case .system:
+                try edit(1)
+                let scope = try XCTUnwrap(controls(NSPopUpButton.self).first)
+                if !reopening {
+                    XCTAssertEqual(scope.titleOfSelectedItem, "全部应用")
+                    let options = try XCTUnwrap(scope.menu)
+                    let front = try XCTUnwrap(options.item(withTitle: "仅前台应用"))
+                    options.performActionForItem(at: options.index(of: front))
+                    layout()
+                }
+                XCTAssertTrue(reader.windowSearchEnabled && reader.windowSearchFrontOnly)
+                XCTAssertEqual(scope.titleOfSelectedItem, "仅前台应用")
+                let search = try XCTUnwrap(controls(ShortcutRecordButton.self).first { $0.command == .openWindowSearch })
+                XCTAssertTrue(search.isEnabled)
+                if !reopening {
+                    search.performClick(nil)
+                    let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option, .command],
+                        timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                        characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 2))
+                    XCTAssertTrue(window.performKeyEquivalent(with: key))
+                    layout()
+                }
+                XCTAssertEqual(settings.system.shortcuts.choices[.openWindowSearch]?.key.label, "⌥⌘D")
                 let recorder = try XCTUnwrap(controls(NSButton.self).first { $0.title == "录制…" })
                 recorder.performClick(nil)
                 XCTAssertNotNil(settings.system.shortcuts.recording)

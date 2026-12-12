@@ -12,12 +12,13 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private(set) var feedback: [ShortcutAction: String] = [:]
     @Published private(set) var recording: ShortcutAction?
     @Published private(set) var trayEnabled = false
+    @Published private(set) var searchEnabled = false
 
     private let defaults: UserDefaults
     private let registrar: ShortcutRegistrar
     private let notifications: NotificationCenter
     private let pointerDisplay: () -> CGDirectDisplayID?
-    private var registrations: [ShortcutAction: AnyCancellable] = [:]
+    private var registrations: [ShortcutAction: (id: UUID, token: AnyCancellable)] = [:]
     private var observer: AnyCancellable?
 
     convenience init(defaults: UserDefaults = .standard) {
@@ -39,8 +40,9 @@ final class DockEchoShortcuts: ObservableObject {
         guard observer == nil else { return }
         observer = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshFileTray() }
+            .sink { [weak self] _ in self?.refreshAvailability() }
         trayEnabled = defaults.fileTrayEnabled
+        searchEnabled = defaults.windowSearchEnabled
         for action in ShortcutAction.allCases {
             guard let data = defaults.data(forKey: action.rawValue),
                   let choice = try? JSONDecoder().decode(ShortcutPreference.self, from: data),
@@ -58,6 +60,15 @@ final class DockEchoShortcuts: ObservableObject {
         feedback.removeAll()
     }
 
+    func refreshAvailability() {
+        refreshFileTray()
+        let enabled = defaults.windowSearchEnabled
+        guard observer != nil, searchEnabled != enabled else { return }
+        searchEnabled = enabled
+        if !enabled && recording == .openWindowSearch { cancelRecording() }
+        restore(.openWindowSearch)
+    }
+
     func refreshFileTray() {
         let enabled = defaults.fileTrayEnabled
         guard observer != nil, trayEnabled != enabled else { return }
@@ -67,7 +78,7 @@ final class DockEchoShortcuts: ObservableObject {
     }
 
     func canRecord(_ action: ShortcutAction) -> Bool {
-        observer != nil && (action != .openFileTray || trayEnabled)
+        observer != nil && (action != .openFileTray || trayEnabled) && (action != .openWindowSearch || searchEnabled)
     }
 
     func beginRecording(_ action: ShortcutAction) {
@@ -131,10 +142,11 @@ final class DockEchoShortcuts: ObservableObject {
             if registrations.keys.contains(where: { $0 != action && choices[$0]?.key == key }) {
                 throw ShortcutRegistrationError.conflict
             }
+            let id = UUID()
             let token = try registrar.register(key) { [weak self] in
-                self?.pressed(key, for: action)
+                self?.pressed(key, for: action, registration: id)
             }
-            registrations[action] = token
+            registrations[action] = (id, token)
             return true
         } catch {
             let reason = error as? ShortcutRegistrationError == .conflict ? "快捷键已被占用。" : "无法注册快捷键。"
@@ -143,9 +155,9 @@ final class DockEchoShortcuts: ObservableObject {
         }
     }
 
-    private func pressed(_ key: ShortcutKey, for action: ShortcutAction) {
-        refreshFileTray()
-        guard registrations[action] != nil, choices[action]?.key == key else { return }
+    private func pressed(_ key: ShortcutKey, for action: ShortcutAction, registration: UUID) {
+        refreshAvailability()
+        guard registrations[action]?.id == registration, choices[action]?.key == key else { return }
         // A chord already owned by DockEcho arrives here instead of the local recorder.
         if recording != nil {
             finishRecording(key)
@@ -154,9 +166,11 @@ final class DockEchoShortcuts: ObservableObject {
         switch action {
         case .toggleCopies:
             notifications.post(name: .dockEchoToggleCopiesRequested, object: nil)
-        case .openFileTray:
-            guard trayEnabled, let id = pointerDisplay(), id != 0 else { return }
-            notifications.post(name: .dockEchoOpenFileTrayRequested, object: nil,
+        case .openFileTray, .openWindowSearch:
+            guard canRecord(action), let id = pointerDisplay(), id != 0 else { return }
+            let request: Notification.Name = action == .openFileTray
+                ? .dockEchoOpenFileTrayRequested : .dockEchoOpenWindowSearchRequested
+            notifications.post(name: request, object: nil,
                                userInfo: [ShortcutConstants.displayIDKey: id])
         }
     }
