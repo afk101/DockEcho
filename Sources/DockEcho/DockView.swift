@@ -60,6 +60,7 @@ struct DockMetrics {
 final class IconsView: NSView {
     private(set) var metrics = DockMetrics(settings: DockSettings())
     private(set) var items: [DockItem] = []
+    let appShortcuts = AppShortcutMenu()
 
     private var badges: [String: String] = [:]
     private var centerTiles = false
@@ -592,7 +593,7 @@ final class IconsView: NSView {
         menu.addItem(title)
         menu.addItem(.separator())
         addRecentProjects(to: menu, for: item)
-        addAppShortcuts(to: menu, for: item)
+        appShortcuts.add(to: menu, for: item)
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))

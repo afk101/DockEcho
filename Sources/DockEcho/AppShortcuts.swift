@@ -22,6 +22,35 @@ enum AppLaunch: Equatable {
         .arguments([AppShortcutConstants.newWindow] + options + [AppShortcutConstants.blankPage])
     }
 
+    /// Re-read the clicked bundle: Bundle(url:) may still describe a previous installation.
+    static func matches(_ item: DockItem) -> Bool {
+        guard item.kind == .app, item.url.isFileURL, item.url.host?.isEmpty != false,
+              item.url.pathExtension.lowercased() == "app",
+              let info = CFBundleCopyInfoDictionaryForURL(item.url as CFURL) as? [String: Any],
+              info["CFBundlePackageType"] as? String == "APPL",
+              info["CFBundleIdentifier"] as? String == item.id else { return false }
+        return item.id != AppShortcutConstants.cursor || info["CFBundleName"] as? String == AppShortcutConstants.cursorName
+    }
+
+    // The panel's file type filter and a trailing slash are not proof of a directory.
+    static func isLocalDirectory(_ url: URL) -> Bool {
+        guard url.isFileURL, url.host?.isEmpty != false, url.path.hasPrefix("/"),
+              url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
+              !url.path.utf8.contains(0) else { return false }
+        let current = URL(fileURLWithPath: url.path, isDirectory: true)
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .volumeIsLocalKey,
+                                         .isReadableKey, .isExecutableKey]
+        guard let values = try? current.resourceValues(forKeys: keys) else { return false }
+        return values.isDirectory == true && values.isSymbolicLink == false && values.volumeIsLocal == true
+            && values.isReadable == true && values.isExecutable == true
+    }
+
+    func isAvailable(for item: DockItem) -> Bool {
+        guard Self.matches(item) else { return false }
+        if case .open(let url) = self { return Self.isLocalDirectory(url) }
+        return true
+    }
+
     func perform(in application: URL) {
         let config = NSWorkspace.OpenConfiguration()
         config.allowsRunningApplicationSubstitution = false
@@ -46,39 +75,66 @@ extension DockActions {
     /// Returned true means the app supports this request, not that its new window is ready.
     @discardableResult
     static func openNewWindow(_ item: DockItem) -> Bool {
-        guard item.kind == .app, let request = AppLaunch.newWindow(for: item.id) else { return false }
+        guard let request = AppLaunch.newWindow(for: item.id), request.isAvailable(for: item) else { return false }
         request.perform(in: item.url)
         return true
     }
 }
 
-extension IconsView {
-    private struct LaunchRequest {
-        let app: URL
-        let command: AppLaunch
+final class AppShortcutMenu: NSObject {
+    var defaults = UserDefaults.standard
+    var open: (AppLaunch, URL) -> Void = { $0.perform(in: $1) }
+    var chooseDirectory: (@escaping (URL) -> Void) -> Void = { selected in
+        let panel = NSOpenPanel()
+        panel.prompt = "打开"
+        panel.message = "选择一个本地文件夹。"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { response in
+            if response == .OK, let url = panel.url { selected(url) }
+        }
+    }
+    var unavailable: () -> Void = {
+        let alert = NSAlert()
+        alert.messageText = "应用或所选项目已不可用"
+        alert.informativeText = "请重新打开快捷菜单并选择。"
+        alert.runModal()
     }
 
-    func addAppShortcuts(to menu: NSMenu, for item: DockItem) {
-        guard item.kind == .app, UserDefaults.standard.bool(forKey: AppShortcutConstants.enabledKey),
-              let newWindow = AppLaunch.newWindow(for: item.id) else { return }
-        addLaunch("新建窗口", command: newWindow, application: item.url, to: menu)
+    private var enabled: Bool { defaults.bool(forKey: AppShortcutConstants.enabledKey) }
+
+    func add(to menu: NSMenu, for item: DockItem) {
+        guard enabled, let newWindow = AppLaunch.newWindow(for: item.id), AppLaunch.matches(item) else { return }
+        add("新建窗口", to: menu) { self.launch(newWindow, for: item) }
         if item.id == AppShortcutConstants.chrome || item.id == AppShortcutConstants.edge {
             let chrome = item.id == AppShortcutConstants.chrome
             let option = chrome ? AppShortcutConstants.incognito : AppShortcutConstants.inPrivate
             let title = chrome ? "新建无痕窗口" : "新建 InPrivate 窗口"
-            addLaunch(title, command: .browserWindow(options: [option]), application: item.url, to: menu)
+            add(title, to: menu) { self.launch(.browserWindow(options: [option]), for: item) }
+        } else if item.id == AppShortcutConstants.terminal || item.id == AppShortcutConstants.iTerm {
+            add("在文件夹中打开…", to: menu) {
+                self.chooseDirectory { self.launch(.open($0), for: item) }
+            }
         }
         menu.addItem(.separator())
     }
 
-    private func addLaunch(_ title: String, command: AppLaunch, application: URL, to menu: NSMenu) {
-        let row = menu.addItem(withTitle: title, action: #selector(performLaunch(_:)), keyEquivalent: "")
-        row.representedObject = LaunchRequest(app: application, command: command)
+    private func launch(_ request: AppLaunch, for item: DockItem) {
+        guard enabled else { return }
+        guard request.isAvailable(for: item) else { return unavailable() }
+        open(request, item.url)
+    }
+
+    private func add(_ title: String, to menu: NSMenu, action: @escaping () -> Void) {
+        let row = menu.addItem(withTitle: title, action: #selector(performShortcut(_:)), keyEquivalent: "")
+        row.representedObject = action
         row.target = self
     }
 
-    @objc private func performLaunch(_ sender: NSMenuItem) {
-        guard let request = sender.representedObject as? LaunchRequest else { return }
-        request.command.perform(in: request.app)
+    @objc private func performShortcut(_ sender: NSMenuItem) {
+        guard enabled, let action = sender.representedObject as? () -> Void else { return }
+        action()
     }
 }
