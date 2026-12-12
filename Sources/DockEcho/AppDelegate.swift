@@ -4,6 +4,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: DockController!
     private let previews = PreviewController()
+    private let folderPreviews = FolderPreviewController()
     private var assistant: PermissionsAssistant?
     private lazy var settingsWindow = DockEchoSettingsWindow()
     private let realDock = RealDockWatcher()
@@ -24,10 +25,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.applicationIconImage = Logo.image(size: 512)
 
         controller = DockController(realDock: realDock)
-        controller.onHover = { [weak self] hover in self?.previews.hover(hover) }
-        controller.onIconClick = { [weak self] in self?.previews.hideNow() }
+        controller.onHover = { [weak self] hover in self?.routeHover(hover) }
+        controller.onIconClick = { [weak self] in
+            self?.previews.hideNow()
+            self?.folderPreviews.hideNow()
+        }
 
-        realDock.onHover = { [weak self] hover in self?.previews.hover(hover) }
+        realDock.onHover = { [weak self] hover in self?.routeHover(hover) }
         realDock.start(trackingBounds: controller.includePrimaryScreen)      // first, so the copies know which display already shows the real Dock
         realDock.onDockDisplayChange = { [weak self] in self?.controller.reconcileWindows() }
         realDock.onDockBoundsChange = { [weak self] in self?.controller.dockBoundsChanged() }
@@ -38,6 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if PermissionsAssistant.shouldShowAtLaunch { showPermissionsAssistant() }
 
         buildMenu()
+    }
+
+    // Only copies emit .folder. Both presenters must see a switch even if one is disabled.
+    private func routeHover(_ hover: DockHover) {
+        previews.hover(hover)
+        folderPreviews.hover(hover)
     }
 
     // MARK: Menu

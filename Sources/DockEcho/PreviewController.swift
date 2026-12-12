@@ -18,7 +18,8 @@ struct HoverTarget {
 /// What the pointer is on, in the real Dock or one of its copies.
 enum DockHover {
     case app(HoverTarget)   // a running app's icon
-    case other              // another icon (not running, folder, Trash...): previews go away
+    case folder(URL, HoverTarget)  // a pinned file or folder on a copy
+    case other              // another icon (not running, Trash...): previews go away
     case away               // no icon: the pointer may be on its way to the previews
 }
 
@@ -88,7 +89,7 @@ final class PreviewController {
         case .away:
             switchCandidate = nil
             return                          // the tracker decides when to hide
-        case .other: hideNow(); return
+        case .other, .folder: hideNow(); return
         case .app(let t): newTarget = t
         }
         guard allowsTarget(newTarget) else { hideNow(); return }

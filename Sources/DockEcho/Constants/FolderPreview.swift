@@ -1,5 +1,41 @@
 import Foundation
 
+enum FolderPreviewDefaults {
+    static let enabled = "showFolderPreviews"
+    static let delay = "folderPreviewDelay"
+    static let sort = "folderPreviewSort"
+    static let showHidden = "folderPreviewShowHidden"
+
+    static let enabledByDefault = false
+    static let hiddenByDefault = false
+    static let delaySeconds: TimeInterval = 0.3
+    static let delays: [TimeInterval] = [0, 0.15, delaySeconds, 0.5, 0.8, 1]
+    static let defaultSort = FolderSort.added
+}
+
+enum FolderPreviewCache {
+    static let lifetime: TimeInterval = 1
+    static let folders = 4
+    static let maximumItems = 2_000
+}
+
+enum FolderPanelMetrics {
+    static let margin: CGFloat = 8
+    static let width: CGFloat = 332
+    static let minimumWidth: CGFloat = 176
+    static let header: CGFloat = 54
+    static let row: CGFloat = 36
+    static let visibleRows = 11
+    static let padding: CGFloat = 8
+    static let icon: CGFloat = 22
+    static let button: CGFloat = 26
+    static let caption: CGFloat = 16
+    static let title: CGFloat = 20
+    static let dragThreshold: CGFloat = 4
+    static let trackingInterval: TimeInterval = 1 / 30
+    static let dismissDelay: TimeInterval = 0.25
+}
+
 enum FolderSort: String, CaseIterable {
     case added, modified, name
 
