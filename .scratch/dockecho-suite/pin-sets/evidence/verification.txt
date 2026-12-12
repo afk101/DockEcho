@@ -1,0 +1,53 @@
+2026-12-13 04:31:01 +0800
+ProductName:		macOS
+ProductVersion:		26.5
+BuildVersion:		25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+Source guard: no application actions or Dock writes in PinSet*.swift; no preference setters in DockSettings.swift.
+debug: 	 Executed 217 tests, with 0 failures (0 unexpected) in 47.633 (47.662) seconds
+release: 	 Executed 217 tests, with 0 failures (0 unexpected) in 44.476 (44.518) seconds
+Identical debug/release lists. Pin set cases:
+-[DockEchoTests.PinSetEntryTests testDisplayPageHasAnIndependentOptInAndStatusMenu]
+-[DockEchoTests.PinSetMenuTests testProtectionRetiresPrivateSubmenusAndCommandsWithoutChangingTheCatalog]
+-[DockEchoTests.PinSetMenuTests testStatusAndTwoFinderMenusShareOrderAndRetirePendingHover]
+-[DockEchoTests.PinSetMenuTests testTickDropsAReplacedInstallationAndRestoresOnlyTheOriginal]
+-[DockEchoTests.PinSetModelTests testOnlyPinsChangeAndRunningAppsAreFilteredAfterProjection]
+-[DockEchoTests.PinSetModelTests testRunningPeerCannotClaimPinMarksActionsOrDelayedPreview]
+-[DockEchoTests.PinSetSettingsTests testAbandonedApplicationPickerCannotAddAfterProtection]
+-[DockEchoTests.PinSetSettingsTests testNativeLightAndCompactDarkWithPathBoundMarks]
+-[DockEchoTests.PinSetSettingsTests testSettingsThroughMenusAndRestart]
+-[DockEchoTests.PinSetStoreTests testEditingAndReopeningTwoGroupsIncludingExplicitSystemAndEmptyGroup]
+-[DockEchoTests.PinSetStoreTests testExactInstallationsAndStaleExecutablesAreNotRebound]
+-[DockEchoTests.PinSetStoreTests testRejectedWritesDoNotPublishAndUnreadableOrChangedBytesSurvive]
+AppKit: settings-light 543 × 436
+AppKit: copy-light 1020 × 230
+AppKit: settings-dark 380 × 380
+AppKit: copy-dark 876 × 230
+Pin sets: combined, PID 51402, [(0.0, 0.0, 1920.0, 1080.0)], 开发 2 / 评审 1, 两副本一致
+reopen-write: 	 Executed 1 test, with 0 failures (0 unexpected) in 1.522 (1.523) seconds
+Pin sets: write, PID 51592, [(0.0, 0.0, 1920.0, 1080.0)], 开发 2 / 评审 1, 两副本一致
+reopen-read: 	 Executed 1 test, with 0 failures (0 unexpected) in 0.955 (0.956) seconds
+Pin sets: read, PID 51620, [(0.0, 0.0, 1920.0, 1080.0)], 开发 2 / 评审 1, 两副本一致
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (22.61s)
+Mach-O 64-bit executable arm64
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+ee0eed842fbb43b22d53baf4079d299aa71e1dd482cb07e7ebe5c52867331f6d  copy-light.png
+dc7afdfddf101b4b98d4935684af97527689920e8dbb714a70e76fc34ac9e897  copy-dark.png
+f85c6045f2bf37af98fbcd05840d388b564197802f760367ac53e21c2eeb90ac  settings-light.png
+2bec84d45d54ba4e0cb5c65831d34106ea5a2644e40484a962dc16485e41ac49  settings-dark.png
+2026-12-13 04:33:57 +0800

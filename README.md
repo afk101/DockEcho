@@ -104,6 +104,12 @@ icons stay in place. Optional counts follow the display mode; notification badge
 Use **全部运行应用** in the status menu to reopen apps even with no visible windows.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
 
+In **显示器与外观 → 固定工具集**, enable custom pin sets to change the pinned apps on all
+copies at once. Create a set, add local apps and arrange them with **上移** and **下移**.
+Switch sets from the menu bar or the Finder context menu on any copy. This changes no
+system pins and never starts or quits apps. Choose **跟随系统** to follow the Dock again.
+See [native views and verification limits](.scratch/dockecho-suite/pin-sets/README.md).
+
 ## Windows under a copy
 macOS keeps filled, zoomed and tiled windows clear of the real Dock only: on the other
 displays, they end up under DockEcho's copy. **为程序坞留出空间** (Keep Windows Clear of the Copies, on by
@@ -230,7 +236,8 @@ See [native views, readbacks and limits](.scratch/dockecho-suite/window-pair/REA
 The `com.apple.dock` preferences are watched continuously (notification + a check every second):
 any change made in System Settings > Desktop & Dock, or to the pinned apps of the real Dock,
 is applied to every copy within about a second. Per-display overrides of size, position and
-auto-hide take precedence until reset.
+auto-hide take precedence until reset. A selected custom pin set replaces only the system
+app pins and their spacers on copies, even in “show only open applications” mode.
 
 Supported settings:
 - Icon size (`tilesize`), magnification (`magnification`, `largesize`)
