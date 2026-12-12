@@ -9,9 +9,14 @@ final class CustomLimitWindowTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
 
+        // Use the real command and its lazy, reusable window without registering a status item.
+        let host = DockEchoSettings.isolated(defaults).isolatedHost().app
+        let menu = host.startCommands()
+        defer { host.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let command = try XCTUnwrap(menu.item(withTitle: SettingsWindowText.title + "…"))
+        let action = try XCTUnwrap(command.action)
         let existing = NSApp.windows
-        let settings = DockEchoSettingsWindow(settings: .isolated(defaults))
-        settings.show()
+        XCTAssertTrue(NSApp.sendAction(action, to: command.target, from: command))
         let window = try XCTUnwrap(NSApp.windows.first {
             !existing.contains($0) && $0.title == SettingsWindowText.title
         })
@@ -83,7 +88,8 @@ final class CustomLimitWindowTests: XCTestCase {
         window.performClose(nil)
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(defaults.vsCodeRecentProjectLimit, 500)
-        settings.show()
+        XCTAssertTrue(NSApp.sendAction(action, to: command.target, from: command))
+        XCTAssertTrue(window.isVisible)
         XCTAssertEqual(field.stringValue, "500")
         XCTAssertEqual(picker.selectedTag(), VSCodeRecentProjectLimit.customTag)
         _ = try replaceDraft("31")

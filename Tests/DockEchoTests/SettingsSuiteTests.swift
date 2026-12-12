@@ -17,9 +17,7 @@ final class SettingsSuiteTests: XCTestCase {
 
     private func visit(_ defaults: UserDefaults, reopening: Bool) throws {
         let settings = DockEchoSettings.isolated(defaults)
-        let tools = ToolPanel(defaults: defaults, viewport: { _ in nil }) { _ in XCTFail("unexpected tools") }
-        let app = AppDelegate(settings: settings, notifications: NotificationCenter(), tools: tools,
-                              showTray: { _ in XCTFail("unexpected tray") }, permissionState: { (false, false) })
+        let (app, tools) = settings.isolatedHost()
         let menu = app.startCommands()
         defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
         let existing = Set(NSApp.windows)
