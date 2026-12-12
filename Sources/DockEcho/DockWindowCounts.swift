@@ -1,27 +1,79 @@
 import AppKit
 
 /// Normal windows on this desktop, across displays. No AX calls, window titles or image capture.
-enum DockWindowCounts {
-    static func read(owners: [pid_t: String]) -> [String: Int] {
+/// One WindowServer snapshot for every copy. Frames and displays are both in Quartz points.
+struct DockWindowCounts: Equatable {
+    private(set) var all: [String: Int] = [:]
+    private(set) var local: [CGDirectDisplayID: [String: Int]] = [:]
+    private(set) var unplaced = Set<String>()
+
+    static func read(owners: [pid_t: String], displays: [MoveDisplay] = []) -> Self? {
         guard !owners.isEmpty,
               let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                   kCGNullWindowID) as? [[String: Any]] else { return [:] }
-        return counts(in: rows, owners: owners)
+                                                   kCGNullWindowID) as? [[String: Any]],
+              !rows.isEmpty else { return nil }
+        return counts(in: rows, owners: owners, displays: displays)
     }
 
-    static func counts(in rows: [[String: Any]], owners: [pid_t: String]) -> [String: Int] {
+    static func counts(in rows: [[String: Any]], owners: [pid_t: String], displays: [MoveDisplay] = []) -> Self {
         let minimum = WindowCountConstants.minimumSize
-        var counts: [String: Int] = [:]
+        var counts = Self()
+        // A known empty screen and a display absent from this sample are different.
+        for display in displays { counts.local[display.id] = [:] }
         for row in rows {
             guard let pid = (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let id = owners[pid], (row[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  let alpha = row[kCGWindowAlpha as String] as? NSNumber, alpha.doubleValue > 0,
-                  let bounds = row[kCGWindowBounds as String] as? NSDictionary,
+                  (row[kCGWindowIsOnscreen as String] as? Bool) != false,
+                  let alpha = row[kCGWindowAlpha as String] as? NSNumber, alpha.doubleValue > 0 else { continue }
+            guard let bounds = row[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-                  rect.width >= minimum.width, rect.height >= minimum.height else { continue }
-            counts[id, default: 0] += 1
+                  rect.origin.x.isFinite, rect.origin.y.isFinite, rect.size.width.isFinite, rect.size.height.isFinite
+            else { counts.unplaced.insert(id); continue }
+            guard rect.size.width >= minimum.width, rect.size.height >= minimum.height else { continue }
+            counts.all[id, default: 0] += 1
+            guard !displays.isEmpty else { continue }
+            guard let frame = owner(of: rect, in: displays) else { counts.unplaced.insert(id); continue }
+            // Mirrored outputs share one logical desktop. Never count a window twice in the total.
+            for display in displays where display.frame == frame {
+                counts.local[display.id, default: [:]][id, default: 0] += 1
+            }
         }
         return counts
+    }
+
+    /// Positive overlap only. Break exact ties by stable display key, not current NSScreen order.
+    private static func owner(of rect: CGRect, in displays: [MoveDisplay]) -> CGRect? {
+        var best: MoveDisplay?
+        var area: CGFloat = 0
+        for display in displays {
+            let part = rect.intersection(display.frame)
+            guard !part.isEmpty else { continue }
+            let overlap = part.width * part.height
+            if overlap > area || (overlap == area && display.key < (best?.key ?? "")) {
+                best = display
+                area = overlap
+            }
+        }
+        return best?.frame
+    }
+}
+
+/// Keep one in-memory aggregate, not a history. A single bad read cannot empty the shelf.
+/// Two failures fall back to mirroring; two successful observations of zero allow minimization.
+struct DockWindowSample {
+    private enum Gap { case failure, empty }
+    private var pending: Gap?
+    private(set) var latest: DockWindowCounts?
+
+    mutating func receive(_ counts: DockWindowCounts?) -> Bool {
+        guard counts != latest else { pending = nil; return false }
+        if latest != nil, counts?.all.isEmpty != false {
+            let gap: Gap = counts == nil ? .failure : .empty
+            guard pending == gap else { pending = gap; return false }
+        }
+        pending = nil
+        latest = counts
+        return true
     }
 }
 

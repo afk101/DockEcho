@@ -265,7 +265,7 @@ final class DockController: ObservableObject {
     private var privacyObservation: AnyCancellable?
     private let present: @MainActor (DockWindow) -> Void
     private var badgeLabels: [String: String] = [:]
-    private var windowCounts: [String: Int] = [:]
+    private var windowSample = DockWindowSample()
     private var countRefresh: Task<Void, Never>?
     private var countingWindows = false
 
@@ -436,7 +436,8 @@ final class DockController: ObservableObject {
         guard countingWindows else {
             countRefresh?.cancel()
             countRefresh = nil
-            applyWindowCounts([:])
+            windowSample = DockWindowSample()
+            windows.values.forEach { $0.updateWindowCounts([:]) }
             return
         }
         guard countRefresh == nil else { return }
@@ -447,14 +448,10 @@ final class DockController: ObservableObject {
             let counts = await Task.detached(priority: .utility) { DockWindowCounts.read(owners: owners) }.value
             guard !Task.isCancelled, let self else { return }
             self.countRefresh = nil
-            self.applyWindowCounts(counts)
+            if self.windowSample.receive(counts) {
+                self.windows.values.forEach { $0.updateWindowCounts(counts?.all ?? [:]) }
+            }
         }
-    }
-
-    private func applyWindowCounts(_ counts: [String: Int]) {
-        guard counts != windowCounts else { return }
-        windowCounts = counts
-        windows.values.forEach { $0.updateWindowCounts(counts) }
     }
 
     /// Re-reads Dock preferences, badges and Trash state.
@@ -560,7 +557,7 @@ final class DockController: ObservableObject {
             if isNew {
                 let window = DockWindow(panels: panels)
                 window.updateBadges(badgeLabels)
-                window.updateWindowCounts(windowCounts)
+                window.updateWindowCounts(windowSample.latest?.all ?? [:])
                 window.onHover = { [weak self, weak window] target in
                     guard let self, let window, self.windows[id] === window else { return }
                     self.routeHover(target, from: window)

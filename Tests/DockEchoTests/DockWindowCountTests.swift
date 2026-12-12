@@ -10,9 +10,9 @@ final class DockWindowCountTests: XCTestCase {
         }
         let sample = [window(1), window(1), window(2), window(3), window(4), window(1, layer: 3),
                       window(2, alpha: 0), window(3, width: 20), [:]]
-        XCTAssertEqual(DockWindowCounts.counts(in: sample, owners: [1: "A", 2: "B", 3: "A"]), ["A": 3, "B": 1])
-        XCTAssertTrue(DockWindowCounts.counts(in: [], owners: [1: "A"]).isEmpty)
-        XCTAssertTrue(DockWindowCounts.read(owners: [:]).isEmpty)
+        XCTAssertEqual(DockWindowCounts.counts(in: sample, owners: [1: "A", 2: "B", 3: "A"]).all, ["A": 3, "B": 1])
+        XCTAssertTrue(DockWindowCounts.counts(in: [], owners: [1: "A"]).all.isEmpty)
+        XCTAssertNil(DockWindowCounts.read(owners: [:]))
     }
 
     @MainActor func testCountsNeverPaintInsideNotificationBand() throws {
