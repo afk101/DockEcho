@@ -11,7 +11,8 @@ final class ToolPanelTests: XCTestCase {
         let view = IconsView(frame: NSRect(x: 0, y: 0, width: 180, height: 90))
         let screen = NSRect(x: 40, y: 50, width: 320, height: 130)
         var presented: [NSPanel] = []
-        view.toolPanel = ToolPanel(defaults: defaults, viewport: { _ in screen }) { presented.append($0) }
+        view.defaults = defaults
+        view.panels.tools = ToolPanel(defaults: defaults, viewport: { _ in screen }) { presented.append($0) }
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 90, y: 35),
             modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         func toolsItem(_ id: String) -> NSMenuItem? {

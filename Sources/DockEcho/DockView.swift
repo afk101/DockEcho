@@ -62,7 +62,11 @@ final class IconsView: NSView {
     private(set) var items: [DockItem] = []
     let appShortcuts = AppShortcutMenu()
     let mouseShortcuts = MouseShortcuts()
-    var defaults = UserDefaults.standard {
+    var defaults: UserDefaults {
+        get { panels.defaults }
+        set { panels = DockPanels(defaults: newValue) }
+    }
+    var panels = DockPanels(defaults: .standard) {
         didSet {
             mouseShortcuts.defaults = defaults
             appShortcuts.defaults = defaults
@@ -94,7 +98,7 @@ final class IconsView: NSView {
     private var anchor: Int?
     private var dropIndex: Int?
     private var dropApplication: ApplicationTarget?
-    lazy var fileTray = FileTray.shared
+    var fileTray: FileTray { panels.fileTray }
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
     private let driver = FrameDriver()
@@ -102,7 +106,7 @@ final class IconsView: NSView {
     /// The item under the pointer (nil when none), its drawn rect for placement, and its hover area for tracking.
     var onHoverItem: ((DockItem?, NSRect, NSRect) -> Void)?
     var onPress: (() -> Void)?
-    lazy var toolPanel = ToolPanel.shared
+    var toolPanel: ToolPanel { panels.tools }
     private var reportedIndex: Int?
     private var reportedArea = NSRect.zero
 

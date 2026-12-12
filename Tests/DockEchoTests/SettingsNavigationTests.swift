@@ -5,14 +5,16 @@ import XCTest
 extension DockEchoSettings {
     @MainActor func isolatedHost() -> (app: AppDelegate, tools: ToolPanel) {
         let tools = ToolPanel(defaults: controller.defaults, viewport: { _ in nil }) { _ in XCTFail("unexpected tools") }
-        let host = AppDelegate(settings: self, notifications: NotificationCenter(), tools: tools,
-                               showTray: { _ in XCTFail("unexpected tray") }, permissionState: { (false, false) })
+        controller.panels.tools = tools
+        controller.panels.fileTray = OffscreenTray(store: FileTrayStore(), defaults: controller.defaults)
+        let host = AppDelegate(settings: self, notifications: NotificationCenter(), permissionState: { (false, false) })
         return (host, tools)
     }
 
-    @MainActor static func isolated(_ defaults: UserDefaults, shortcuts: DockEchoShortcuts? = nil) -> Self {
+    @MainActor static func isolated(_ defaults: UserDefaults, shortcuts: DockEchoShortcuts? = nil,
+                                    controller: DockController? = nil) -> Self {
         let dock = SampleDock(id: CGMainDisplayID())
-        let controller = DockController(realDock: dock, defaults: defaults, cover: dock) { _ in }
+        let controller = controller ?? DockController(realDock: dock, defaults: defaults, cover: dock) { _ in }
         let login = LoginItemService(status: { .disabled }, setEnabled: { _ in XCTFail("login") },
                                      openSettings: { XCTFail("settings"); return false })
         let updates = ReleaseSettings(lookup: { XCTFail("unexpected update"); return .unavailable },

@@ -1,6 +1,17 @@
 import AppKit
 import Combine
 
+/// One lazy pair per host. Recreating a copy must not discard its tray or open a second tool window.
+@MainActor
+final class DockPanels {
+    let defaults: UserDefaults
+    lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
+        : FileTray(store: FileTrayStore(), defaults: defaults)
+    lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
+
+    init(defaults: UserDefaults) { self.defaults = defaults }
+}
+
 final class DockWindow: NSPanel {
     private let root = DockRootView()
     private var items: [DockItem] = []
@@ -20,7 +31,11 @@ final class DockWindow: NSPanel {
 
     private let mouseLocation: () -> NSPoint
 
-    init(defaults: UserDefaults = .standard, mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+    convenience init(defaults: UserDefaults = .standard, mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+        self.init(panels: DockPanels(defaults: defaults), mouseLocation: mouseLocation)
+    }
+
+    init(panels: DockPanels, mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
         self.mouseLocation = mouseLocation
         super.init(contentRect: .zero,
                    styleMask: [.borderless, .nonactivatingPanel],
@@ -34,7 +49,7 @@ final class DockWindow: NSPanel {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         contentView = root
-        root.icons.defaults = defaults
+        root.icons.panels = panels
         root.icons.onHoverItem = { [weak self] item, icon, hit in self?.reportHover(item, icon, hit) }
         root.icons.onPress = { [weak self] in self?.onIconClick?() }
     }
@@ -240,7 +255,8 @@ final class DockController: ObservableObject {
     var onHover: ((DockHover) -> Void)?
     var onDismissPreviews: (() -> Void)?
     private weak var hoverSource: DockWindow?
-    let defaults: UserDefaults
+    let panels: DockPanels
+    var defaults: UserDefaults { panels.defaults }
     private let realDock: DockMonitoring
     private let cover: DockCovering
     private let present: @MainActor (DockWindow) -> Void
@@ -252,7 +268,7 @@ final class DockController: ObservableObject {
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
          present: @escaping @MainActor (DockWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.realDock = realDock
-        self.defaults = defaults
+        self.panels = DockPanels(defaults: defaults)
         self.cover = cover ?? DockCover()
         self.present = present
         self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
@@ -531,7 +547,7 @@ final class DockController: ObservableObject {
             guard wanted.contains(id) else { continue }
             let isNew = windows[id] == nil
             if isNew {
-                let window = DockWindow(defaults: defaults)
+                let window = DockWindow(panels: panels)
                 window.updateBadges(badgeLabels)
                 window.updateWindowCounts(windowCounts)
                 window.onHover = { [weak self, weak window] target in

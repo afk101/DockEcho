@@ -14,8 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     )
     private var controller: DockController { settings.controller }
     private lazy var settingsWindow = DockEchoSettingsWindow(settings: settings)
-    private let tools: ToolPanel
-    private let showTray: (NSScreen?) -> Void
     private let permissionState: () -> (accessibility: Bool, recording: Bool)
     private let notifications: NotificationCenter
     private var commandsStarted = false
@@ -37,11 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let toolsItem = NSMenuItem(title: ToolLayout.menuTitle, action: nil, keyEquivalent: "")
 
     init(settings: DockEchoSettings? = nil, notifications: NotificationCenter = .default,
-         tools: ToolPanel? = nil, showTray: @escaping @MainActor (NSScreen?) -> Void = { FileTray.shared.show(on: $0) },
          permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
         self.notifications = notifications
-        self.tools = tools ?? .shared
-        self.showTray = showTray
         self.permissionState = permissionState
         super.init()
         if let settings { self.settings = settings }
@@ -172,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fitItem.state = GeneralPreference.keepWindowsClearOfDock.value(in: defaults) ? .on : .off
         controller.refreshFileTray()
         trayItem.isHidden = !defaults.fileTrayEnabled
-        toolsItem.isHidden = !tools.isEnabled
+        toolsItem.isHidden = !controller.panels.tools.isEnabled
     }
 
     /// Refreshes checkmarks every time the menu opens.
@@ -207,15 +202,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard controller.defaults.fileTrayEnabled,
               let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
               let screen = ScreenGeometry.screen(withID: id) else { return }
-        showTray(screen)
+        controller.panels.fileTray.show(on: screen)
     }
 
     @objc private func openTray() {
         guard controller.defaults.fileTrayEnabled else { return }
-        showTray(NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
+        controller.panels.fileTray.show(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
     }
 
-    @objc private func openTools() { tools.show() }
+    @objc private func openTools() { controller.panels.tools.show() }
 
     @objc private func showPermissionsAssistant() {
         if let assistant {

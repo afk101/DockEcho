@@ -4,6 +4,11 @@ import XCTest
 
 /// Exercise presentation and layout without taking focus from the user's current app.
 final class OffscreenTray: FileTray {
+    var screens = [CGDirectDisplayID?]()
+    override func show(on target: NSScreen?) {
+        screens.append(target.map(ScreenGeometry.displayID))
+        super.show(on: target)
+    }
     var presentations = 0
     override func makeKeyAndOrderFront(_ sender: Any?) { presentations += 1 }
 }
@@ -31,6 +36,9 @@ final class FileTrayPanelTests: XCTestCase {
         XCTAssertTrue(view.defaults === defaults)
         XCTAssertTrue(view.mouseShortcuts.defaults === defaults)
         XCTAssertTrue(view.appShortcuts.defaults === defaults)
+        XCTAssertTrue(view.fileTray.tray.defaults === defaults)
+        defaults.set(true, forKey: ToolPreferences.enabledKey)
+        XCTAssertTrue(view.toolPanel.isEnabled)
         var items = [DockItem(id: "dir", url: url, name: "目录", isRunning: false, kind: .folder),
                      DockItem(id: "trash", url: url, name: "Trash", isRunning: false, kind: .trash)]
         XCTAssertFalse(DockModel.syncFileTray(in: &items, defaults: defaults))
@@ -67,7 +75,7 @@ final class FileTrayPanelTests: XCTestCase {
         let first = DockWindow(), other = DockWindow()
         func configure(_ window: DockWindow, _ panel: FileTray, _ orientation: DockOrientation) throws -> IconsView {
             let root = try XCTUnwrap(window.contentView as? DockRootView)
-            root.icons.fileTray = panel
+            root.icons.panels.fileTray = panel
             var settings = DockSettings()
             settings.orientation = orientation
             window.update(items: [item, trash], settings: settings, on: screen)

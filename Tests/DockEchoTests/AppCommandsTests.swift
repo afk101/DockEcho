@@ -5,6 +5,67 @@ import XCTest
 /// Production menu, action targets and notifications. No status bar item, real
 /// hotkeys, app monitoring, login item, permission checks or foreground windows.
 final class AppCommandsTests: XCTestCase {
+    @MainActor func testCopyMenusShareTheHostPanelsAfterCopyRecreation() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let defaults = f.defaults
+        defaults.set(true, forKey: FileTrayConstants.enabledKey)
+        defaults.set(true, forKey: ToolPreferences.enabledKey)
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        var copy: DockWindow?
+        let host = DockController(realDock: dock, defaults: defaults, cover: dock) {
+            if $0.displayID == dock.dockDisplay { copy = $0 }
+        }
+        let tray = OffscreenTray(store: FileTrayStore(), defaults: defaults)
+        var displayed = [NSPanel]()
+        let tools = ToolPanel(defaults: defaults, viewport: { _ in screen.visibleFrame }) { displayed.append($0) }
+        host.panels.fileTray = tray
+        host.panels.tools = tools
+        let delegate = AppDelegate(settings: .isolated(defaults, controller: host), notifications: f.center,
+                                   permissionState: { (false, false) })
+        defer {
+            delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+            tray.close()
+            tools.close()
+        }
+        let status = delegate.startCommands()
+        host.includePrimaryScreen = true
+        dock.ready(true)
+        let window = try XCTUnwrap(copy)
+        let root = try XCTUnwrap(window.contentView as? DockRootView)
+        let icons = root.icons
+        XCTAssertTrue(icons.fileTray === tray && icons.toolPanel === tools)
+        let finder = DockItem(id: TrashMenuConstants.finderID, url: TrashMenuConstants.finderURL,
+                              name: "访达", isRunning: true, kind: .app)
+        func click(_ menu: NSMenu, _ title: String) throws {
+            let entry = try XCTUnwrap(menu.item(withTitle: title))
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(entry.action), to: entry.target, from: entry))
+        }
+        for (item, title) in [(finder, ToolLayout.menuTitle),
+                              (try XCTUnwrap(DockModel.fileTrayItem(defaults: defaults)), FileTrayConstants.menuTitle)] {
+            window.update(items: [item], settings: DockSettings(), on: screen)
+            root.layoutSubtreeIfNeeded()
+            let location = icons.convert(NSPoint(x: icons.bounds.midX, y: icons.metrics.base / 2), to: nil)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: location,
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 0))
+            try click(try XCTUnwrap(icons.menu(for: event)), title)
+            try click(status, title)
+        }
+        XCTAssertEqual(tray.presentations, 2)
+        XCTAssertEqual(displayed.count, 2)
+        XCTAssertTrue(try XCTUnwrap(displayed.first) === displayed.last)
+        dock.ready(false)
+        dock.ready(true)
+        let next = try XCTUnwrap(copy)
+        XCTAssertFalse(next === window)
+        let nextIcons = try XCTUnwrap((next.contentView as? DockRootView)?.icons)
+        XCTAssertTrue(nextIcons.fileTray === tray && nextIcons.toolPanel === tools)
+        XCTAssertFalse(tray.isVisible || window.isVisible || next.isVisible)
+    }
+
     @MainActor func testStatusMenuAndShortcutReceiversUseTheSameLiveOptions() throws {
         _ = NSApplication.shared
         let f = ShortcutFixture()
@@ -17,15 +78,11 @@ final class AppCommandsTests: XCTestCase {
         var presented = [NSPanel]()
         let tools = ToolPanel(defaults: defaults, viewport: { _ in screen.visibleFrame }) { presented.append($0) }
         defer { tools.close() }
-        var trays = [CGDirectDisplayID?]()
         let panel = OffscreenTray(store: FileTrayStore(), defaults: defaults)
         defer { panel.close() }
-        let delegate = AppDelegate(settings: settings, notifications: f.center, tools: tools,
-                                   showTray: {
-                                       trays.append($0.map(ScreenGeometry.displayID))
-                                       panel.show(on: $0)
-                                   },
-                                   permissionState: { (false, false) })
+        settings.controller.panels.tools = tools
+        settings.controller.panels.fileTray = panel
+        let delegate = AppDelegate(settings: settings, notifications: f.center, permissionState: { (false, false) })
         let menu = delegate.startCommands()
         let count = menu.items.count
         XCTAssertTrue(delegate.startCommands() === menu)
@@ -59,7 +116,7 @@ final class AppCommandsTests: XCTestCase {
         XCTAssertFalse(tray.isHidden || tool.isHidden)
         try click(tray)
         try click(tool)
-        XCTAssertEqual(trays.count, 1)
+        XCTAssertEqual(panel.screens.count, 1)
         XCTAssertEqual(presented.count, 1)
         XCTAssertFalse(try XCTUnwrap(presented.first).isVisible)
 
@@ -78,11 +135,11 @@ final class AppCommandsTests: XCTestCase {
         open()
         f.display = CGDirectDisplayID.max
         open()
-        XCTAssertEqual(trays.count, 1)
+        XCTAssertEqual(panel.screens.count, 1)
         f.display = id
         open()
-        XCTAssertEqual(trays.count, 2)
-        XCTAssertEqual(try XCTUnwrap(trays.last), id)
+        XCTAssertEqual(panel.screens.count, 2)
+        XCTAssertEqual(try XCTUnwrap(panel.screens.last), id)
         XCTAssertTrue(screen.visibleFrame.contains(panel.frame))
         XCTAssertFalse(panel.isVisible)
         defaults.set(false, forKey: FileTrayConstants.enabledKey)
@@ -92,7 +149,7 @@ final class AppCommandsTests: XCTestCase {
         try click(tray)
         try click(tool)
         XCTAssertNil(f.registrar.callbacks[f.second])
-        XCTAssertEqual(trays.count, 2)
+        XCTAssertEqual(panel.screens.count, 2)
         XCTAssertEqual(presented.count, 1)
         XCTAssertEqual(panel.presentations, 2)
         delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))

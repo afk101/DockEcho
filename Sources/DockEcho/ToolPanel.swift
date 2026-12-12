@@ -3,14 +3,19 @@ import SwiftUI
 /// Created only on request. Releasing the content on close stops the clock and any visible tools.
 @MainActor
 final class ToolPanel: NSObject, NSWindowDelegate {
-    static let shared = ToolPanel(defaults: .standard, viewport: { screen in
-        let target = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-            ?? NSScreen.main
-        return target?.visibleFrame
-    }, present: { panel in
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
-    })
+    static let shared = ToolPanel(defaults: .standard)
+
+    convenience init(defaults: UserDefaults) {
+        self.init(defaults: defaults, viewport: { screen in
+            let target = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+                ?? NSScreen.main
+            return target?.visibleFrame
+        }, present: { panel in
+            NSApp.activate(ignoringOtherApps: true)
+            panel.makeKeyAndOrderFront(nil)
+        })
+    }
+
     private let defaults: UserDefaults
     private let viewport: (NSScreen?) -> NSRect?
     private let present: (NSPanel) -> Void
