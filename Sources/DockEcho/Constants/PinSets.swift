@@ -1,0 +1,18 @@
+import Foundation
+
+enum PinSetDefaults {
+    static let key = "copyPinSets.v1"
+    static let title = "固定工具集"
+    static let system = "跟随系统"
+    static let newGroup = "新工具集"
+    static let nameLimit = 100
+    static let maximumBytes = 1_048_576
+}
+
+enum PinSetIssue: String {
+    case damaged = "无法读取工具集。副本跟随系统，原数据已保留。"
+    case write = "未能保存，仍使用原设置。请检查写入权限后重试。"
+    case invalidName = "请换一个不重复的组名，不能留空、换行或使用“跟随系统”。"
+    case application = "请选择可用的本机应用。访达已固定，无需添加。"
+    case duplicate = "组内已有这个应用。要更换安装位置，请先移除旧条目。"
+}
