@@ -293,6 +293,23 @@ extension ProjectMenuTests {
 
 extension ProjectMenuTests {
     @MainActor
+    func testOpenRefusesAnotherInstallationAtTheOriginalPath() throws {
+        let finder = try app(TrashMenuConstants.finderID)
+        defaults.set(true, forKey: ProjectMenuPreference.pinningKey)
+        let store = try XCTUnwrap(AppProjects(app: finder, defaults: defaults))
+        XCTAssertTrue(store.pin(try folder("project")))
+        let icons = IconsView(), menu = NSMenu()
+        var calls = 0, errors = [String]()
+        let receiver = ProjectReceiver(open: { _, _, _ in calls += 1 }, report: { title, _ in errors.append(title) })
+        icons.addRecentProjects(to: menu, for: finder, defaults: defaults, history: source(), receiver: receiver)
+        try FileManager.default.moveItem(at: finder.url, to: root.appendingPathComponent("previous.app"))
+        _ = try app(TrashMenuConstants.finderID)
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(calls, 0)
+        XCTAssertEqual(errors, ["应用已不可用"])
+    }
+
+    @MainActor
     func testOpenRejectsReplacementPermissionLossAndChangedApplication() throws {
         let app = try app("com.apple.finder")
         let target = try folder("selected")
@@ -391,7 +408,7 @@ extension ProjectMenuTests {
             var receipts: [[String]] = []
             let receiver = ProjectReceiver(open: { target, bundle, complete in
                 do {
-                    receipts.append(try self.receive(target, in: bundle))
+                    receipts.append(try self.receive(target, in: bundle.url))
                     complete(nil)
                 } catch { XCTFail("Synthetic receiver failed: \(error)") }
             }, report: { title, _ in XCTFail(title) })

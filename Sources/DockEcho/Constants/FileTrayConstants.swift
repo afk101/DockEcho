@@ -1,6 +1,7 @@
 import AppKit
 
 enum FileTrayConstants {
+    static let unconfirmedTarget = "无法确认接收文件的是所选应用。请核对安装路径，未尝试其他应用。"
     static let enabledKey = "fileTrayEnabled"
     static let enabledDefault = false
     static let itemsChanged = Notification.Name("DockEchoFileTrayItemsChanged")

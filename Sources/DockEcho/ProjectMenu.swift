@@ -3,10 +3,8 @@ import UniformTypeIdentifiers
 
 /// Deliver a URL to the exact application bundle under the pointer, never its default handler.
 struct ProjectReceiver {
-    var open: (URL, URL, @escaping (Error?) -> Void) -> Void = { url, app, completion in
-        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) {
-            _, error in completion(error)
-        }
+    var open: (URL, ApplicationTarget, @escaping (Error?) -> Void) -> Void = { url, app, completion in
+        app.open([url], completion: completion)
     }
     var report: (String, String) -> Void = { title, detail in
         let alert = NSAlert()
@@ -123,7 +121,7 @@ extension IconsView {
             action.receiver.report("应用已不可用", app.url.path)
             return
         }
-        action.receiver.open(action.project.url, app.url) { error in
+        action.receiver.open(action.project.url, action.collection.application) { error in
             if let error { DispatchQueue.main.async {
                 action.receiver.report("未能用 \(app.name) 打开项目", error.localizedDescription)
             } }

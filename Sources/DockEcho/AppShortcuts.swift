@@ -23,19 +23,23 @@ enum AppLaunch: Equatable {
     }
 
     /// Re-read the clicked bundle: Bundle(url:) may still describe a previous installation.
-    static func matches(_ item: DockItem) -> Bool {
+    static func matches(_ item: DockItem) -> Bool { information(for: item) != nil }
+
+    static func information(for item: DockItem) -> [String: Any]? {
         guard item.kind == .app, item.url.isFileURL, item.url.host?.isEmpty != false,
               item.url.pathExtension.lowercased() == "app",
               let info = CFBundleCopyInfoDictionaryForURL(item.url as CFURL) as? [String: Any],
               info["CFBundleIdentifier"] as? String == item.id,
-              let kind = info["CFBundlePackageType"] as? String else { return false }
+              let kind = info["CFBundlePackageType"] as? String else { return nil }
         // The system Finder is a FNDR package, not a regular APPL bundle.
         if kind == TrashMenuConstants.finderPackage {
-            return item.id == TrashMenuConstants.finderID
-                && item.url.resolvingSymlinksInPath().path == TrashMenuConstants.finderURL.path
-        }
-        guard kind == "APPL" else { return false }
-        return item.id != AppShortcutConstants.cursor || info["CFBundleName"] as? String == AppShortcutConstants.cursorName
+            guard item.id == TrashMenuConstants.finderID,
+                  item.url.resolvingSymlinksInPath().path == TrashMenuConstants.finderURL.path else { return nil }
+        } else if kind != "APPL" { return nil }
+        // The same ToDesktop identifier may also be used by a renamed product.
+        if item.id == AppShortcutConstants.cursor,
+           info["CFBundleName"] as? String != AppShortcutConstants.cursorName { return nil }
+        return info
     }
 
     // The panel's file type filter and a trailing slash are not proof of a directory.

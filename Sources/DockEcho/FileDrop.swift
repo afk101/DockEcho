@@ -3,14 +3,39 @@ import AppKit
 /// Bind one user selection to the resolved installation, not just its bundle identifier.
 struct ApplicationTarget: Equatable {
     let identifier: String
+    let version: String?
     private let installation: FileTrayItem
     var url: URL { installation.url }
 
     init?(_ item: DockItem) {
-        guard AppLaunch.matches(item),
+        guard let info = AppLaunch.information(for: item),
               let installation = FileTrayItem(item.url.resolvingSymlinksInPath()) else { return nil }
         self.installation = installation
         identifier = item.id
+        version = info["CFBundleShortVersionString"] as? String
+    }
+
+    typealias Submit = ([URL], URL, NSWorkspace.OpenConfiguration, @escaping (URL?, String?, Error?) -> Void) -> Void
+
+    func open(_ urls: [URL], submit: Submit = { files, app, config, reply in
+        NSWorkspace.shared.open(files, withApplicationAt: app, configuration: config) { running, error in
+            reply(running?.bundleURL, running?.bundleIdentifier, error)
+        }
+    }, completion: @escaping (Error?) -> Void) {
+        let config = NSWorkspace.OpenConfiguration()
+        // Ask Launch Services for this installation only. Never retry via another handler.
+        config.allowsRunningApplicationSubstitution = false
+        config.promptsUserIfNeeded = false
+        submit(urls, url, config) { actual, id, error in
+            if let error { return completion(error) }
+            guard id == identifier, let actual, actual.isFileURL, actual.host?.isEmpty != false,
+                  FileTrayItem(actual.resolvingSymlinksInPath()) == installation else {
+                return completion(CocoaError(.fileReadUnknown, userInfo: [
+                    NSLocalizedDescriptionKey: FileTrayConstants.unconfirmedTarget
+                ]))
+            }
+            completion(nil)
+        }
     }
 }
 

@@ -39,6 +39,34 @@ final class FileDropSafetyTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), Data([1, 2]))
     }
 
+    func testWorkspaceRequiresTheExactCallbackAndNeverRetries() throws {
+        let fixtures = ToolApplications()
+        defer { fixtures.clean() }
+        let selected = try fixtures.make("甲/样本")
+        let other = try fixtures.make("乙/样本")
+        let id = "example.synthetic"
+        let target = try XCTUnwrap(ApplicationTarget(DockItem(id: id, url: selected, name: "样本",
+                                                               isRunning: false, kind: .app)))
+        let replies: [(URL?, String?, Error?)] = [(other, id, nil), (selected, "other", nil),
+            (nil, id, nil), (selected, nil, nil), (selected, id, CocoaError(.fileReadNoPermission)), (selected, id, nil)]
+        for (path, identifier, error) in replies {
+            var calls = 0, completions = 0
+            target.open([fixtures.root], submit: { files, app, config, reply in
+                calls += 1
+                XCTAssertEqual(files, [fixtures.root])
+                XCTAssertEqual(app.path, selected.standardizedFileURL.path)
+                XCTAssertFalse(config.allowsRunningApplicationSubstitution)
+                XCTAssertFalse(config.promptsUserIfNeeded)
+                reply(path, identifier, error)
+            }) { result in
+                completions += 1
+                XCTAssertEqual(result == nil, path == selected && identifier == id && error == nil)
+            }
+            XCTAssertEqual(calls, 1)
+            XCTAssertEqual(completions, 1)
+        }
+    }
+
     func testTerminalPolicyOnlyAllowsVerifiedDirectories() throws {
         let folder = FileManager.default.temporaryDirectory
         let missing = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -64,7 +92,7 @@ final class FileDropSafetyTests: XCTestCase {
         let view = IconsView(frame: NSRect(x: 0, y: 0, width: 320, height: 110))
         view.configure(items: applications, settings: DockSettings())
         var deliveries: [([URL], URL)] = []
-        view.openDroppedFiles = { deliveries.append(($0, $1)) }
+        view.openDroppedFiles = { deliveries.append(($0, $1.url)) }
         let drag = FileDrag()
         defer { drag.draggingPasteboard.releaseGlobally() }
         let layout = view.metrics.baseLayout(applications)

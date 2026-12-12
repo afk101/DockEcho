@@ -641,9 +641,8 @@ final class IconsView: NSView {
 
     // MARK: Drag and drop
 
-    var openDroppedFiles: ([URL], URL) -> Void = { urls, app in
-        NSWorkspace.shared.open(urls, withApplicationAt: app,
-                                configuration: NSWorkspace.OpenConfiguration()) { _, error in
+    var openDroppedFiles: ([URL], ApplicationTarget) -> Void = { urls, app in
+        app.open(urls) { error in
             if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
         }
     }
@@ -720,7 +719,7 @@ final class IconsView: NSView {
         case .app:
             // Bundle(url:) may cache a previous installation even after an update.
             guard let selected = dropApplication, selected == ApplicationTarget(items[i]) else { return false }
-            openDroppedFiles(urls, selected.url)
+            openDroppedFiles(urls, selected)
         default: return false
         }
         return true
