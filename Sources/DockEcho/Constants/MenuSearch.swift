@@ -35,3 +35,9 @@ enum MenuSearchLimits {
         kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12"
     ]
 }
+
+enum MenuSearchLayout {
+    static let compactWidth: CGFloat = 360
+    static let scopeFraction: CGFloat = 0.33
+    static let missingShortcut = "未提供"
+}
