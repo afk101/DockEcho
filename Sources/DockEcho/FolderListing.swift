@@ -3,10 +3,12 @@ import Foundation
 struct FolderListing {
     let items: [URL]
     let previews: [URL: FolderLocalFile]?
+    let level: FolderLevel?
 
-    init(items: [URL], previews: [URL: FolderLocalFile]? = nil) {
+    init(items: [URL], previews: [URL: FolderLocalFile]? = nil, level: FolderLevel? = nil) {
         self.items = items
         self.previews = previews
+        self.level = level
     }
 
     static func date(for sort: FolderSort, added: Date?, created: Date?, modified: Date?) -> Date {
@@ -15,6 +17,15 @@ struct FolderListing {
         case .modified: return modified ?? created ?? .distantPast
         case .name: return .distantPast
         }
+    }
+
+    typealias Entry = (url: URL, name: String, date: Date)
+
+    static func ordered(_ entries: [Entry]) -> [URL] {
+        entries.sorted {
+            if $0.date != $1.date { return $0.date > $1.date }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }.map(\.url)
     }
 
     /// The Dock's "persistent-others" includes documents and packages. Only show a
@@ -34,7 +45,7 @@ struct FolderListing {
         let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys),
                                                               options: showHidden ? [] : .skipsHiddenFiles)
         // Gather metadata once. Do not perform file access from the sort comparator.
-        let entries = try urls.map { url -> (url: URL, name: String, date: Date) in
+        let entries = try urls.map { url -> Entry in
             try Task.checkCancellation()
             let values = keys.isEmpty ? nil : try? url.resourceValues(forKeys: keys)
             let timestamp = date(for: sort, added: values?.addedToDirectoryDate, created: values?.creationDate,
@@ -42,10 +53,7 @@ struct FolderListing {
             return (url, url.lastPathComponent, timestamp)
         }
         try Task.checkCancellation()
-        return entries.sorted {
-            if $0.date != $1.date { return $0.date > $1.date }
-            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }.map(\.url)
+        return ordered(entries)
     }
 }
 

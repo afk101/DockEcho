@@ -18,9 +18,16 @@ enum FolderLocalIO {
         guard url.isFileURL, url.host?.isEmpty != false, url.user == nil, url.password == nil,
               url.port == nil, url.query == nil, url.fragment == nil, url.path.hasPrefix("/"),
               !url.path.utf8.contains(0), !url.pathComponents.contains("..") else { return false }
+        guard let remote = excludedMounts() else { return false }
+        return !remote.contains { url.path == $0 || url.path.hasPrefix($0 + "/") }
+    }
+
+    /// Also check immediate mount points before requesting metadata for a directory entry.
+    static func excludedMounts() -> Set<String>? {
+        var paths = Set<String>()
         var mounts: UnsafeMutablePointer<statfs>?
         let count = getmntinfo_r_np(&mounts, MNT_NOWAIT)
-        guard count > 0, let mounts else { return false }
+        guard count > 0, let mounts else { return nil }
         defer { free(mounts) }
         for index in 0..<Int(count) {
             var volume = mounts[index]
@@ -28,9 +35,9 @@ enum FolderLocalIO {
             let path = withUnsafeBytes(of: &volume.f_mntonname) {
                 String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
             }
-            if url.path == path || url.path.hasPrefix(path + "/") { return false }
+            paths.insert(path)
         }
-        return true
+        return paths
     }
 }
 
@@ -42,11 +49,13 @@ struct FolderLocalFile {
     private let listed: stat
 
     /// Called on the listing worker for children of an already checked local folder.
-    init?(listed url: URL) {
-        var info = stat()
+    /// The navigable list already obtained these attributes relative to its open directory.
+    init?(listed url: URL, attributes: stat? = nil) {
+        var info = attributes ?? stat()
         guard url.isFileURL, url.host?.isEmpty != false, !url.hasDirectoryPath,
               C.extensions.contains(url.pathExtension.lowercased()),
-              lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              attributes != nil || lstat(url.path, &info) == 0,
+              info.st_mode & S_IFMT == S_IFREG,
               info.st_flags & UInt32(SF_DATALESS) == 0, info.st_size > 0, info.st_size <= C.maximumBytes
         else { return nil }
         self.url = url
