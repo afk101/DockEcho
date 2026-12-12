@@ -17,5 +17,8 @@ enum DisplayPreferenceConstants {
     static let defaultOpacity: CGFloat = 1
     static let cornerRadii: ClosedRange<CGFloat> = 0...36
     static let tintOpacity: CGFloat = 0.72
+    static let controlWidth: CGFloat = 224
+    static let displayPickerWidth: CGFloat = 136
+    static let percentWidth: CGFloat = 46
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
 }

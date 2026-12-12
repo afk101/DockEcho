@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 final class DockWindow: NSPanel {
     private let root = DockRootView()
@@ -217,7 +218,7 @@ protocol DockCovering: AnyObject {
 extension DockCover: DockCovering {}
 
 @MainActor
-final class DockController {
+final class DockController: ObservableObject {
     private static let includePrimaryKey = "includePrimaryScreen"
 
     /// One copy per display, keyed by display id (stable when displays are added, removed or reordered).
@@ -226,7 +227,7 @@ final class DockController {
     private var regularApplications: [NSRunningApplication] = []
     private var runningApplicationsObservation: NSKeyValueObservation?
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
-    private var settings = DockSettings()
+    @Published private(set) var settings = DockSettings()
     private var style = DockStyle()
     private var profiles: [CGDirectDisplayID: DisplayPreferences] = [:]
     private var lastRaw: NSDictionary = [:]
@@ -271,7 +272,7 @@ final class DockController {
     }
 
     /// A shortcut may temporarily hide all copies without changing any saved display settings.
-    var copiesHidden = false {
+    @Published var copiesHidden = false {
         didSet {
             guard copiesHidden != oldValue else { return }
             if copiesHidden { onHover?(.other) }
