@@ -11,6 +11,7 @@ struct DisplayPreferences: Codable, Equatable {
     var autohide: Bool?
     var tileSize: CGFloat?
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
+    var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
@@ -46,6 +47,8 @@ extension DisplayPreferences {
         tileSize = try values.decodeIfPresent(CGFloat.self, forKey: .tileSize)
         runningItems = (try? values.decode(RunningItemMode.self, forKey: .runningItems))
             ?? DisplayPreferenceConstants.defaultRunningItems
+        hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))
+            ?? DisplayPreferenceConstants.defaultHideOnOverlap
     }
 }
 
