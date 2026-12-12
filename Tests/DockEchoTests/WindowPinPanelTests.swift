@@ -71,6 +71,20 @@ final class WindowPinPanelTests: XCTestCase {
         XCTAssertEqual(panel.table.numberOfRows, 0)
     }
 
+    func testEscapeDismissesEmptyAndRestrictedLists() throws {
+        _ = NSApplication.shared
+        let frame = try XCTUnwrap(WindowPinPanel.placement(in: visible, count: 0, editing: false))
+        for hint in [nil, "此屏幕受预览隐私限制"] {
+            let panel = WindowPinPanel(frame: frame)
+            panel.list([], total: 0, hint: hint)
+            var dismissed = false
+            panel.onDismiss = { dismissed = true }
+            try panel.press(kVK_Escape)
+            XCTAssertTrue(dismissed)
+            panel.clear()
+        }
+    }
+
     func testAliasIMEPartialTextAndBounds() throws {
         _ = NSApplication.shared
         let frame = try XCTUnwrap(WindowPinPanel.placement(in: visible, count: 1, editing: true))
