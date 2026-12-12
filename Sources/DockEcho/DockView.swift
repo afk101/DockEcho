@@ -596,6 +596,10 @@ final class IconsView: NSView {
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))
         }
+        if item.kind == .app, item.id == TrashMenuConstants.finderID,
+           UserDefaults.standard.bool(forKey: ToolPreferences.enabledKey) {
+            add(ToolLayout.menuTitle, #selector(menuTools))
+        }
         if item.kind == .app && item.isRunning && item.id != "com.apple.finder" {
             add("Hide", #selector(menuHide(_:)))
             add("Quit", #selector(menuQuit(_:)))
@@ -647,6 +651,8 @@ final class IconsView: NSView {
         alert.informativeText = detail
         alert.runModal()
     }
+
+    @objc private func menuTools() { ToolPanel.shared.show(on: window?.screen) }
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
