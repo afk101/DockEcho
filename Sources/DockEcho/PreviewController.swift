@@ -38,6 +38,7 @@ final class PreviewController {
     private var lastPoint = NSPoint.zero
     private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
+    private var placement: PreviewPlacement?
     private var pendingShow: DispatchWorkItem?
     private var pendingCapture: Task<Void, Never>?
     private var pendingCloseCheck: DispatchWorkItem?
@@ -117,6 +118,7 @@ final class PreviewController {
         tracker = nil
         outsideSince = nil
         target = nil
+        placement = nil
         switchCandidate = nil
         panel.orderOut(nil)
         panel.content.clear()
@@ -131,42 +133,29 @@ final class PreviewController {
             return
         }
         let windows = WindowList.windows(of: app)
-        guard preferences.shouldShow(windowCount: windows.count) else { hideNow(); return }
+        guard preferences.shouldShow(windowCount: windows.count),
+              let placement = PreviewPlacement(visible: newTarget.screen.visibleFrame, anchor: newTarget.anchor,
+                                               orientation: newTarget.orientation) else { hideNow(); return }
 
         cancelPendingWork()
         let current = generation
         target = newTarget
-        let maxWidth = (newTarget.orientation == .bottom ? newTarget.screen.frame.width
-                                                         : newTarget.screen.frame.width / 2) - 40
+        self.placement = placement
+        let groups = PreviewGroup.make(windows, local: ScreenGeometry.displayID(newTarget.screen),
+                                       sort: preferences.sort)
         let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
-        let size = panel.content.show(appName: app.localizedName ?? "", windows: windows,
-                                      placeholder: icon, maxWidth: maxWidth)
-        place(size)
+        let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
+                                      available: placement.region.size, mode: preferences.mode, size: preferences.size)
+        panel.setFrame(placement.frame(for: size), display: true)
         panel.orderFrontRegardless()
         startTracking()
 
-        let ids = windows.filter { !$0.isMinimized }.map(\.windowID)
-        pendingCapture = Thumbnailer.capture(ids, maxPoints: 220) { [weak self] id, image in
+        guard !panel.content.isList else { return }
+        let ids = groups.flatMap(\.windows).filter { !$0.isMinimized }.map(\.windowID)
+        pendingCapture = Thumbnailer.capture(ids, maxPoints: CGFloat(preferences.size.rawValue)) { [weak self] id, image in
             guard let self, self.generation == current else { return }
             self.panel.content.setThumbnail(image, for: id)
         }
-    }
-
-    /// Next to the icon, on the side away from the screen edge, kept on the same display.
-    private func place(_ size: NSSize) {
-        guard let t = target else { return }
-        let bounds = t.screen.frame.insetBy(dx: 8, dy: 8)
-        let gap: CGFloat = 8
-        var origin: NSPoint
-        switch t.orientation {
-        case .bottom: origin = NSPoint(x: t.anchor.midX - size.width / 2, y: t.anchor.maxY + gap)
-        case .left:   origin = NSPoint(x: t.anchor.maxX + gap, y: t.anchor.midY - size.height / 2)
-        case .right:  origin = NSPoint(x: t.anchor.minX - gap - size.width, y: t.anchor.midY - size.height / 2)
-        }
-        origin.x = min(max(origin.x, bounds.minX), bounds.maxX - size.width)
-        origin.y = min(max(origin.y, bounds.minY), bounds.maxY - size.height)
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
-        panel.content.layoutTiles()
     }
 
     // MARK: Hiding when the pointer leaves
@@ -252,7 +241,11 @@ final class PreviewController {
         guard let screen = target?.screen else { return }
         guard WindowActions.close(info) else { NSSound.beep(); return }
         let size = panel.content.remove(info)
-        if panel.content.isEmpty { hideNow() } else { place(size) }
+        if panel.content.isEmpty {
+            hideNow()
+        } else if let placement {
+            panel.setFrame(placement.frame(for: size), display: true)
+        }
         // The app may ask to save first: if the window is still there, bring it forward
         // (on the same display) so its dialog can be seen.
         pendingCloseCheck?.cancel()

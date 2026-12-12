@@ -66,5 +66,6 @@ extension PreviewPanelConstants {
     static let fallbackSide: CGFloat = 60
     static let buttonSide: CGFloat = 24
     static let titleHeight: CGFloat = 18
+    static let captionOpacity: CGFloat = 0.78
     static let captionHeight: CGFloat = 16
 }
