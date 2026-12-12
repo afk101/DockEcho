@@ -137,14 +137,31 @@ final class SettingsSuiteTests: XCTestCase {
                 let key = try XCTUnwrap(DisplayChoice.connected().first?.id)
                 XCTAssertFalse(DisplayPreferences.load(for: key, defaults: reader).isEnabled)
             case .files:
-                try edit(0)
+                // SwiftUI's backing NSSwitch instances can have no native AX label.
+                // Identify each by its unique binding in this isolated domain, then
+                // restore and click the real switch. Never click a neighbouring row.
+                func editFile(_ key: String, update: ((Bool) -> Void)? = nil) throws {
+                    let set = update ?? { reader.set($0, forKey: key) }
+                    XCTAssertEqual(reader.bool(forKey: key), reopening, key)
+                    let original = toggles.map(\.state)
+                    set(!reopening)
+                    layout()
+                    let matches = toggles.indices.filter { toggles[$0].state != original[$0] }
+                    set(reopening)
+                    layout()
+                    XCTAssertEqual(matches.count, 1, key)
+                    let index = try XCTUnwrap(matches.first, key)
+                    XCTAssertEqual(original[index], reopening ? .on : .off, key)
+                    try edit(index)
+                }
+                try editFile(FileTrayConstants.openWithDropKey)
                 XCTAssertTrue(reader.openFilesOnDrop)
-                let dwell = try XCTUnwrap(pickers.first)
+                let dwell = try XCTUnwrap(pickers.first { $0.itemTitles.contains("0.9 秒") })
                 if !reopening {
                     XCTAssertFalse(dwell.isEnabled)
                     XCTAssertEqual(dwell.titleOfSelectedItem, "0.6 秒")
                 }
-                try edit(1)
+                try editFile(DragWindowDefaults.enabled)
                 XCTAssertTrue(reader.dragWindowsEnabled)
                 XCTAssertTrue(dwell.isEnabled)
                 if !reopening {
@@ -155,8 +172,9 @@ final class SettingsSuiteTests: XCTestCase {
                 }
                 XCTAssertEqual(reader.dragWindowDelay, 0.9)
                 XCTAssertEqual(dwell.titleOfSelectedItem, "0.9 秒")
-                try edit(2)
-                try edit(3)
+                try editFile(FileTrayConstants.enabledKey)
+                try editFile(FolderPreviewDefaults.enabled) { settings.folders.enabled = $0 }
+                XCTAssertFalse(reader.trayCopyEnabled)
                 XCTAssertTrue(settings.folders.enabled)
                 XCTAssertTrue(settings.system.shortcuts.trayEnabled)
                 XCTAssertEqual(menu.item(withTitle: FileTrayConstants.menuTitle)?.isHidden, false)
