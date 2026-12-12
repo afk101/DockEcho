@@ -1,11 +1,16 @@
 import AppKit
 
+enum RunningItemMode: String, Codable {
+    case mirror, local
+}
+
 /// Unspecified properties continue to follow the system Dock, including subsequent changes.
 struct DisplayPreferences: Codable, Equatable {
     var isEnabled = DisplayPreferenceConstants.defaultEnabled
     var orientation: DockOrientation?
     var autohide: Bool?
     var tileSize: CGFloat?
+    var runningItems = DisplayPreferenceConstants.defaultRunningItems
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
@@ -28,6 +33,19 @@ struct DisplayPreferences: Codable, Equatable {
             settings.largeSize = max(settings.largeSize, tileSize)
         }
         return settings
+    }
+}
+
+extension DisplayPreferences {
+    /// Adding the mode must not discard an earlier position, size or disabled display.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try values.decode(Bool.self, forKey: .isEnabled)
+        orientation = try values.decodeIfPresent(DockOrientation.self, forKey: .orientation)
+        autohide = try values.decodeIfPresent(Bool.self, forKey: .autohide)
+        tileSize = try values.decodeIfPresent(CGFloat.self, forKey: .tileSize)
+        runningItems = (try? values.decode(RunningItemMode.self, forKey: .runningItems))
+            ?? DisplayPreferenceConstants.defaultRunningItems
     }
 }
 

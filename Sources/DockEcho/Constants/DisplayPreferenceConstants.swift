@@ -12,6 +12,7 @@ enum WindowCountConstants {
 enum DisplayPreferenceConstants {
     static let keyPrefix = "displaySettings."
     static let defaultEnabled = true
+    static let defaultRunningItems = RunningItemMode.mirror
     static let runningMenuTitle = "全部运行应用"
     static let runningMenuIcon = NSSize(width: 16, height: 16)
     static let defaultTheme = DockAppearance.Theme.system

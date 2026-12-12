@@ -1,12 +1,14 @@
 import AppKit
 
-struct DockItem {
+struct DockItem: Equatable {
     enum Kind { case app, folder, fileTray, trash, separator, spacer }
     let id: String
     let url: URL
     let name: String
     let isRunning: Bool
     let kind: Kind
+    // True only for an extra app supplied by the running list, never a system tile.
+    var runningOnly = false
 
     var isTile: Bool { kind == .app || kind == .folder || kind == .fileTray || kind == .trash }
 }
@@ -84,18 +86,27 @@ enum DockModel {
                       defaults: UserDefaults = .standard) -> [DockItem] {
         let running = applications
             .sorted { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
-        let runningIDs = Set(running.compactMap { $0.bundleIdentifier })
+        return items(settings: settings, urls: running.compactMap(\.bundleURL),
+                     runningIDs: Set(running.compactMap(\.bundleIdentifier)), defaults: defaults, entries: entries)
+    }
 
+    static func items(settings: DockSettings, urls: [URL], runningIDs: Set<String>, defaults: UserDefaults,
+                      entries: (String) -> [[String: Any]]) -> [DockItem] {
         var result: [DockItem] = []
         var seen = Set<String>()
         var counter = 0
 
-        func addApp(_ url: URL) {
+        let pins = entries("persistent-apps")
+        // "Show only open applications" keeps launch order and never inserts closed pins.
+        let pinnedIDs = settings.staticOnly ? Set(pins.compactMap { tile($0).map { appID(for: $0.url) } }) : []
+        func addApp(_ url: URL, runningOnly: Bool = false) {
             let id = appID(for: url)
             guard seen.insert(id).inserted else { return }
+            let isRunning = runningIDs.contains(id)
             result.append(DockItem(id: id, url: url,
                                    name: FileManager.default.displayName(atPath: url.path),
-                                   isRunning: runningIDs.contains(id), kind: .app))
+                                   isRunning: isRunning, kind: .app,
+                                   runningOnly: runningOnly && isRunning && !pinnedIDs.contains(id)))
         }
         func addDivider(_ kind: DockItem.Kind) {
             counter += 1
@@ -105,19 +116,16 @@ enum DockModel {
 
         // 1. Applications
         addApp(finderURL)
-        if settings.staticOnly {
-            // "Show only open applications"
-            for app in running { if let url = app.bundleURL { addApp(url) } }
-        } else {
-            for entry in entries("persistent-apps") {
+        if !settings.staticOnly {
+            for entry in pins {
                 if let type = entry["tile-type"] as? String, type.contains("spacer") {
                     addDivider(.spacer)
                 } else if let t = tile(entry) {
                     addApp(t.url)
                 }
             }
-            for app in running { if let url = app.bundleURL { addApp(url) } }
         }
+        for url in urls { addApp(url, runningOnly: true) }
 
         // 2. Recent apps
         if settings.showRecents && !settings.staticOnly {
@@ -148,6 +156,15 @@ enum DockModel {
                                name: "Trash", isRunning: false, kind: .trash))
         syncFileTray(in: &result, defaults: defaults)
         return result
+    }
+
+    /// Project the complete ordered model. Never destructively filter the source or its recents.
+    static func contents(_ items: [DockItem], on display: CGDirectDisplayID, mode: RunningItemMode,
+                         sample: DockWindowCounts?) -> (items: [DockItem], counts: [String: Int]) {
+        guard mode == .local else { return (items, sample?.all ?? [:]) }
+        guard let sample, let local = sample.local[display] else { return (items, [:]) }
+        let visible = items.filter { !$0.runningOnly || local[$0.id] != nil || sample.unplaced.contains($0.id) }
+        return (visible, local)
     }
 }
 
