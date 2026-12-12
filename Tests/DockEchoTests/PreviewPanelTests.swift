@@ -3,6 +3,21 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewPanelTests: XCTestCase {
+    @MainActor func testHidingDropsTilesEvenBeforePanelAppears() throws {
+        _ = NSApplication.shared
+        let existing = NSApp.windows
+        let controller = PreviewController()
+        let view = try XCTUnwrap(NSApp.windows.compactMap { $0 as? PreviewPanel }
+            .first { !existing.contains($0) }?.content)
+        let window = WindowInfo(element: AXUIElementCreateApplication(getpid()), windowID: 0,
+                                pid: getpid(), title: "样例", isMinimized: true)
+        _ = view.show(appName: "测试", windows: [window], placeholder: NSImage(), maxWidth: 300)
+        XCTAssertFalse(view.isEmpty)
+        controller.hideNow()
+        XCTAssertTrue(view.isEmpty)
+        XCTAssertNil(Thumbnailer.capture([0], maxPoints: 200) { _, _ in XCTFail("missing id") })
+    }
+
     func testMaterialMaskHasTransparentCornersAndFixedCapInsets() throws {
         _ = NSApplication.shared
         let view = PreviewPanel().content

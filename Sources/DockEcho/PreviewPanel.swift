@@ -35,11 +35,17 @@ final class PreviewContentView: NSVisualEffectView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    func clear() {
+        header.stringValue = ""
+        tiles.forEach { $0.removeFromSuperview() }
+        tiles.removeAll()
+    }
+
     /// Replaces the tiles; returns the size the panel needs.
     func show(appName: String, windows: [WindowInfo], placeholder: NSImage, maxWidth: CGFloat) -> NSSize {
+        clear()
         self.maxWidth = maxWidth
         header.stringValue = appName
-        tiles.forEach { $0.removeFromSuperview() }
         tiles = windows.map { info in
             let tile = PreviewTileView(info: info, placeholder: placeholder)
             tile.onSelect = { [weak self] in self?.onSelect?(info) }

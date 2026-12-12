@@ -42,6 +42,8 @@ final class PreviewController {
     private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
     private var pendingShow: DispatchWorkItem?
+    private var pendingCapture: Task<Void, Never>?
+    private var pendingCloseCheck: DispatchWorkItem?
     private var tracker: Timer?
     private var outsideSince: Date?
     private var generation = 0
@@ -56,6 +58,12 @@ final class PreviewController {
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.hideNow()
         }
+    }
+
+    deinit {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        tracker?.invalidate()
+        pendingCapture?.cancel()
     }
 
     func requestPermissionsIfNeeded() {
@@ -92,16 +100,25 @@ final class PreviewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
-    func hideNow() {
+    private func cancelPendingWork() {
+        pendingCapture?.cancel()
+        pendingCapture = nil
+        pendingCloseCheck?.cancel()
+        pendingCloseCheck = nil
         pendingShow?.cancel()
         pendingShow = nil
         generation += 1                      // late thumbnails are ignored
+    }
+
+    func hideNow() {
+        cancelPendingWork()
         tracker?.invalidate()
         tracker = nil
         outsideSince = nil
         target = nil
         switchCandidate = nil
         panel.orderOut(nil)
+        panel.content.clear()
     }
 
     // MARK: Showing
@@ -115,7 +132,7 @@ final class PreviewController {
         let windows = WindowList.windows(of: app)
         guard !windows.isEmpty else { hideNow(); return }
 
-        generation += 1
+        cancelPendingWork()
         let current = generation
         target = newTarget
         let maxWidth = (newTarget.orientation == .bottom ? newTarget.screen.frame.width
@@ -128,7 +145,7 @@ final class PreviewController {
         startTracking()
 
         let ids = windows.filter { !$0.isMinimized }.map(\.windowID)
-        Thumbnailer.capture(ids, maxPoints: 220) { [weak self] id, image in
+        pendingCapture = Thumbnailer.capture(ids, maxPoints: 220) { [weak self] id, image in
             guard let self, self.generation == current else { return }
             self.panel.content.setThumbnail(image, for: id)
         }
@@ -237,10 +254,13 @@ final class PreviewController {
         if panel.content.isEmpty { hideNow() } else { place(size) }
         // The app may ask to save first: if the window is still there, bring it forward
         // (on the same display) so its dialog can be seen.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard WindowList.contains(info) else { return }
-            self?.hideNow()
+        pendingCloseCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, WindowList.contains(info) else { return }
+            self.hideNow()
             WindowActions.focus(info, onto: screen)
         }
+        pendingCloseCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + PreviewSwitchConstants.closeCheckDelay, execute: check)
     }
 }
