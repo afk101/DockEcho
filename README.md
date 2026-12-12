@@ -36,6 +36,12 @@ Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appea
 The update check and optional weather searches contact GitHub and Open-Meteo only on request.
 Music controls use Apple Events only when clicked and may require Automation permission.
 
+In **小工具**, enable **启用小工具** and **声音输出** (both off by default). Open **小工具…**
+from the menu bar or the Finder menu on a copy. **当前** marks the default output. Click **切换**
+next to a device, or focus its button and press Space, to change the macOS default output.
+Music controls are independent. Closing the panel or enabling presentation protection stops
+observation and clears device names. See [native views and verification](.scratch/dockecho-suite/audio-output/README.md).
+
 Before sharing your screen, open the DockEcho status menu, select **演示保护** with
 the arrow keys and press Return. Look for the shield and checkmark. The same switch is
 in **预览隐私**. It starts off and remembers your choice across restarts. On all displays

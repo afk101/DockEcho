@@ -1,0 +1,114 @@
+# 第 16 项：分段检查（摘录，测试集相互重叠，不累计计数）
+8ef6897becdad25766d56dbeadb6e990b8d06b91
+2026-12-13 04:58:56 +0800
+baseline: no output selection in settings, tools or Core Audio writer
+
+baseline-tool: Executed 1 test, with 0 failures (0 unexpected) in 1.795 (1.796) seconds
+route: Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+model-gated: Executed 9 tests, with 0 failures (0 unexpected) in 1.798 (1.801) seconds
+UI 接线前的预期失败：
+Tests/DockEchoTests/ToolInterfaceTests.swift:45: error: -[DockEchoTests.ToolInterfaceTests testSettingsReopenFocusAndIndependentTools] : XCTUnwrap failed: expected non-nil value of type "Array<NSSwitch>" - 应有七个独立的设置开关，实际为 6
+red: Executed 1 test, with 1 failure (0 unexpected) in 0.345 (0.346) seconds
+tool-wired: Executed 12 tests, with 0 failures (0 unexpected) in 4.368 (4.371) seconds
+panel-system: Executed 4 tests, with 0 failures (0 unexpected) in 4.495 (4.498) seconds
+
+# DOCKECHO_AUDIO_READ=1 .scratch/dockecho-suite/audio-output/check.sh
+2026-12-13 05:07:11 +0800
+ProductName:		macOS
+ProductVersion:		26.5
+BuildVersion:		25F71
+swift-driver version: 1.148.6 Apple Swift version 6.3 (swiftlang-6.3.0.123.5 clang-2100.0.123.102)
+Target: arm64-apple-macosx26.0
+macOS SDK: 26.4
+Checked commit: 3b39184a8fbe760e7fbdb11d096c207f8e2e4cfc
+debug: 	 Executed 38 tests, with 0 failures (0 unexpected) in 16.186 (16.195) seconds
+release: 	 Executed 38 tests, with 0 failures (0 unexpected) in 16.206 (16.213) seconds
+Same cases passed in Debug and Release:
+-[DockEchoTests.AppCommandsTests testCopyMenusShareTheHostPanelsAfterCopyRecreation]
+-[DockEchoTests.AppCommandsTests testStatusMenuAndShortcutReceiversUseTheSameLiveOptions]
+-[DockEchoTests.AudioOutputPanelTests testCompactLongLabelsVirtualOutputRejectionAndUnplug]
+-[DockEchoTests.AudioOutputPanelTests testStatusMenuSwitchKeyboardReadbackAndRetirement]
+-[DockEchoTests.AudioOutputRouteTests testHotUnplugIDReuseAndDuplicateUIDFailClosed]
+-[DockEchoTests.AudioOutputRouteTests testOnlyUsableOutputsExposeNamesAndSameNamesKeepTheirOwnIdentity]
+-[DockEchoTests.AudioOutputRouteTests testRechecksTheConnectionBetweenListingAndSubmission]
+-[DockEchoTests.AudioOutputRouteTests testUnknownIsNotTheFirstRowAndReadFailuresNeverWrite]
+-[DockEchoTests.PresentationCopyTests testRedactLayersAndStopFetchingOnSurvivingCopy]
+-[DockEchoTests.PresentationPanelTests testNativePickerTrackingCancelsOnEntry]
+-[DockEchoTests.PresentationPanelTests testPinnedAliasAcrossDisplaysSurvivesButNeverReappearsByItself]
+-[DockEchoTests.PresentationPanelTests testStatusCommandHidesEveryPanelAndDoesNotRestoreOldContent]
+-[DockEchoTests.PresentationPolicyTests testPresentationBlocksBeforeDiscoveryAndInvalidatesEvenAcrossFastToggle]
+-[DockEchoTests.PresentationPolicyTests testPresentationDoesNotResumeAnExistingPauseOrChangeOtherPreferences]
+-[DockEchoTests.PresentationSettingsTests testKeyboardPathAndImmediateExitDoNotReconstructPrivateRows]
+-[DockEchoTests.PresentationSettingsTests testMenuDetachesActiveEditorMasksPagesAndRequiresExplicitReveal]
+-[DockEchoTests.PresentationSettingsTests testRelaunchReopensProtectedAndRetainsRestrictions]
+-[DockEchoTests.SettingsComponentsTests testNarrowSettingsPageWrapsLongDescriptions]
+-[DockEchoTests.SettingsNavigationTests testKeyboardNavigationKeepsGeneralSwitchesAndProjectLimitIsolated]
+-[DockEchoTests.SettingsSuiteTests testEveryPageAndReopen]
+-[DockEchoTests.ToolAudioOutputTests testLateReadCannotPublishNamesAcrossAReopen]
+-[DockEchoTests.ToolAudioOutputTests testReadbackWithoutDefaultNotificationTimesOutAndDoesNotRetry]
+-[DockEchoTests.ToolAudioOutputTests testRefusalUnplugMissingCurrentAndObserverFailureAreNotSuccess]
+-[DockEchoTests.ToolAudioOutputTests testSingleExplicitWriteNeedsDefaultNotificationAndMatchingReadback]
+-[DockEchoTests.ToolAudioOutputTests testStopDuringPreflightCancelsTheWriteAndRetiresOldActionsAndListeners]
+-[DockEchoTests.ToolInterfaceTests testOffscreenAppearancesAndCompactScroll]
+-[DockEchoTests.ToolInterfaceTests testSecondKeyboardShortcutUsesTheSelectedCopy]
+-[DockEchoTests.ToolInterfaceTests testSettingsReopenFocusAndIndependentTools]
+-[DockEchoTests.ToolLauncherTests testMissingReplacedAndRemovedNeverOpen]
+-[DockEchoTests.ToolLauncherTests testSelectedInstallationPersistsAndIsTheOnlyLaunchTarget]
+-[DockEchoTests.ToolLauncherTests testValidationLimitAndDeduplication]
+-[DockEchoTests.ToolMusicTests testFourDistinctCommandsToSystemMusicOnly]
+-[DockEchoTests.ToolMusicTests testPermissionFailureRetryAndTimeoutWithoutReplay]
+-[DockEchoTests.ToolPanelTests testClockFollowsLocaleTimeZoneAndSeconds]
+-[DockEchoTests.ToolPanelTests testToolsAreOptInAndOpenFromFinderOnly]
+-[DockEchoTests.ToolWeatherTests testCancelAndIgnoreALateResponseEvenAfterAnotherSearch]
+-[DockEchoTests.ToolWeatherTests testNetworkFailureOfflineMalformedAndNoMatches]
+-[DockEchoTests.ToolWeatherTests testNoTrafficUntilSubmitThenSelectOnlyTheChosenCity]
+AppKit: panel-light 410 × 440
+AppKit: compact-top 316 × 258
+AppKit: compact-bottom 316 × 258
+AppKit: empty 316 × 192
+AppKit: settings-light 458 × 613
+AppKit: settings-dark 458 × 613
+AppKit: before-light 410 × 218
+AppKit: after-dark 410 × 218
+Controlled: keyboard 41 → 42, write IDs [42], confirmed after default notification
+Controlled: 5 observer lifetimes retired (output, protection, close, master, termination)
+read-only: 	 Executed 1 test, with 0 failures (0 unexpected) in 0.180 (0.181) seconds
+CoreAudio read only: 1 eligible, current matched: true
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling DockEcho AX.swift
+[2/4] Write Objects.LinkFileList
+[3/4] Linking DockEcho
+Build complete! (23.45s)
+Mach-O 64-bit executable arm64
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform MACOS
+    minos 12.3
+      sdk 26.4
+   ntools 1
+     tool LD
+  version 1266.8
+CoreAudioOutput: only writer
+    func setDefaultOutput(_ id: AudioDeviceID) throws {
+        var property = address(kAudioHardwarePropertyDefaultOutputDevice)
+        var writable: DarwinBoolean = false
+        guard AudioObjectIsPropertySettable(system, &property, &writable) == noErr,
+              writable.boolValue else { throw AudioOutputError.denied }
+        var target = id
+        let size = UInt32(MemoryLayout.size(ofValue: target))
+        try Task.checkCancellation()
+        guard AudioObjectSetPropertyData(system, &property, 0, nil, size, &target) == noErr else {
+            throw AudioOutputError.denied
+        }
+314d9c5643b54e6f9bb010ca738e2e98bc9249ad0ca997295a316391612d1e65  after-dark.png
+f58111984edcddb271a7cbf55f17dcf7619d783fb25c1b49a4b461f935591e21  before-light.png
+e4baf0ce23b7e78bf6d6c54c520f60ac9142b5aa3f6654c66a89e02848cd2f2d  compact-bottom.png
+8b2092818d09be3a3b01dc4358cba7fb7b8005f6aee226272cbca93125a23449  compact-top.png
+8e0ddc7c09455b34abe9ca331e15576f0cf2fcfc985352b199df434c5d580459  empty.png
+e8f8c8ab969267dd89e994de4b3dedc3ebba05dbfdfde83c19a0751102932ff8  panel-light.png
+2a48517e279ea8d4d32f9fc29e7390376bc2a403b6e1fa3b5c656e201e58507b  settings-dark.png
+9069fbe6189e6ede61349e785745d75f7f004cd92b5629593b391333b5fc4778  settings-light.png
+2026-12-13 05:09:07 +0800
