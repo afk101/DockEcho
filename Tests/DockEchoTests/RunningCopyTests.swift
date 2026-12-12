@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import XCTest
 @testable import DockEcho
 
@@ -59,6 +59,53 @@ import XCTest
         host.refreshWindowCounts()
         XCTAssertNil(host.countRefresh)
         XCTAssertFalse(copy.isVisible)
+    }
+
+    func testNativePickerFiltersTheLiveCopyButNotTheStatusMenu() async throws {
+        let f = try Fixture()
+        defer { f.close() }
+        let settings = DockEchoSettings.isolated(f.defaults, controller: f.host)
+        let app = settings.isolatedHost().app
+        defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        var opened: [String] = []
+        app.runningCommands = {
+            f.items.enumerated().map { index, item in
+                RunningAppCommand(name: item.name, pid: pid_t(index + 1)) { opened.append(item.id) }
+            }
+        }
+        let menu = app.startCommands()
+        let page = NSHostingView(rootView: DisplaySettingsPage(controller: f.host).frame(width: 431))
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: page.fittingSize),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = page
+        page.layoutSubtreeIfNeeded()
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let mode = try XCTUnwrap(descendants(page).compactMap { $0 as? NSSegmentedControl }
+            .first { $0.segmentCount == 2 && $0.label(forSegment: 1) == "本屏运行项" })
+        XCTAssertEqual(mode.selectedSegment, 0)
+        let copy = try XCTUnwrap(f.copy)
+        XCTAssertEqual(copy.items, f.items)
+        f.next(f.remote)
+        mode.selectedSegment = 1
+        XCTAssertTrue(mode.sendAction(mode.action, to: mode.target))
+        try await f.finish()
+        XCTAssertEqual(copy.items.map(\.id), ["Messages"])
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+        let root = try XCTUnwrap(menu.item(withTitle: "全部运行应用"))
+        XCTAssertTrue(root.isEnabled && !root.isHidden)
+        let list = try XCTUnwrap(root.submenu)
+        list.delegate?.menuNeedsUpdate?(list)
+        list.update()
+        let notes = try XCTUnwrap(list.item(withTitle: "Notes"))
+        XCTAssertTrue(notes.isEnabled && !notes.isHidden)
+        list.performActionForItem(at: list.index(of: notes))
+        XCTAssertEqual(opened, ["Notes"])
+        mode.selectedSegment = 0
+        XCTAssertTrue(mode.sendAction(mode.action, to: mode.target))
+        XCTAssertEqual(copy.items, f.items)
+        XCTAssertNil(f.host.countRefresh)
+        XCTAssertFalse(panel.isVisible || copy.isVisible)
     }
 
     func testHideThenRestoreRejectsDelayedSampleAndWaitsForCover() async throws {
