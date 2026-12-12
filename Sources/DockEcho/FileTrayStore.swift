@@ -29,6 +29,11 @@ struct FileTrayItem: Equatable, Codable {
     }
 
     var isAvailable: Bool { FileTrayItem(url) == self }
+
+    // Compare the actual open object, not a second path lookup after opening it.
+    func matches(_ info: stat) -> Bool {
+        volume == UInt64(UInt32(bitPattern: info.st_dev)) && file == info.st_ino
+    }
 }
 
 @MainActor
