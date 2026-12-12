@@ -39,7 +39,7 @@ private final class PresentationDock: DockMonitoring, DockCovering {
         var items = [app, folder, try XCTUnwrap(DockModel.fileTrayItem(defaults: defaults))]
         XCTAssertTrue(DockModel.syncWindowPins(in: &items, defaults: defaults))
         let counts = RunningSample.read([RunningSample.row(90)], displays: [])
-        host.readWindows = { _, _ in counts }
+        host.readWindows = { _, _, _ in counts }
         host.applyDockSnapshot(DockSettings(), items: items)
         await host.countRefresh?.value
         let window = try XCTUnwrap(copy)
@@ -57,7 +57,7 @@ private final class PresentationDock: DockMonitoring, DockCovering {
         let started = expectation(description: "pre-presentation read started")
         let resume = DispatchSemaphore(value: 0)
         let old = RunningSample.read([RunningSample.row(90), RunningSample.row(400)], displays: [])
-        host.readWindows = { _, _ in
+        host.readWindows = { _, _, _ in
             started.fulfill()
             XCTAssertEqual(resume.wait(timeout: .now() + 3), .success)
             return old
@@ -65,7 +65,7 @@ private final class PresentationDock: DockMonitoring, DockCovering {
         host.refreshWindowCounts()
         let stale = try XCTUnwrap(host.countRefresh)
         await fulfillment(of: [started], timeout: 1)
-        host.readWindows = { _, _ in XCTFail("protected sample"); return nil }
+        host.readWindows = { _, _, _ in XCTFail("protected sample"); return nil }
         privacy.presentationProtected = true
         XCTAssertTrue(stale.isCancelled)
         XCTAssertEqual(icons.items, [app])
@@ -87,7 +87,7 @@ private final class PresentationDock: DockMonitoring, DockCovering {
             XCTAssertNotEqual(key, "persistent-others")
             return []
         }
-        host.readWindows = { _, _ in counts }
+        host.readWindows = { _, _, _ in counts }
         privacy.presentationProtected = false
         XCTAssertEqual(icons.items, items)
         XCTAssertEqual(try iconPixels(), plain)

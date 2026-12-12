@@ -320,9 +320,11 @@ final class DockController: ObservableObject {
     private(set) var countRefresh: Task<Void, Never>?
     private var countingWindows = false
     private var sampleDisplays: [MoveDisplay] = []
+    private var overlapDisplays = Set<CGDirectDisplayID>()
     private var changingScreens = false
     var buildItems = DockModel.items(settings:applications:defaults:fixed:)
-    var readWindows: (@Sendable ([pid_t: String], [MoveDisplay]) -> DockWindowCounts?)?
+    var connectedScreens = { NSScreen.screens }
+    var readWindows: (@Sendable ([pid_t: String], [MoveDisplay], [CGDirectDisplayID: CGRect]) -> DockWindowCounts?)?
 
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
          privacy: PreviewPrivacy? = nil, pinSets: PinSetStore? = nil,
@@ -388,7 +390,7 @@ final class DockController: ObservableObject {
                           reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
-            for screen in NSScreen.screens {
+            for screen in connectedScreens() {
                 let key = ScreenGeometry.displayKey(screen)
                 let preferences = DisplayPreferences.load(for: key, defaults: defaults)
                 if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
@@ -484,6 +486,7 @@ final class DockController: ObservableObject {
     @objc private func screensChanged() {
         changingScreens = true
         cancelWindowRead()
+        windows.values.forEach { $0.clearOverlap() }
         screenWork.forEach { $0.cancel() }
         screenWork = [0.3, 1.5].map { delay in
             let work = DispatchWorkItem { [weak self] in
@@ -501,13 +504,14 @@ final class DockController: ObservableObject {
         windows.values.forEach { $0.resetHover() }
         if protected {
             badgeLabels = [:]
-            windows.values.forEach { $0.updateBadges([:]) }
+            windows.values.forEach { $0.updateBadges([:]); $0.clearOverlap() }
         } else if prefsTimer != nil {
             // A refresh during protection deliberately omitted persistent-others.
             items = modelItems(for: settings)
         }
-        updateWindowSampling()
+        if protected { updateWindowSampling() }
         layoutWindows()
+        if !protected { updateWindowSampling() }
     }
 
     func refreshBadges() {
@@ -524,13 +528,16 @@ final class DockController: ObservableObject {
     }
 
     private func updateWindowSampling() {
-        let local = !privacy.presentationProtected && windows.keys.contains { profiles[$0]?.preferences.runningItems == .local }
-        let enabled = local || (!privacy.presentationProtected && style.appearance.showsWindowCounts && !windows.isEmpty)
+        let allowed = !privacy.presentationProtected && !windows.isEmpty
+        let local = allowed && windows.keys.contains { profiles[$0]?.preferences.runningItems == .local }
+        let overlap = allowed ? Set(windows.compactMapValues(\.overlapShelf).keys) : []
+        let enabled = allowed && (local || style.appearance.showsWindowCounts || !overlap.isEmpty)
         // Include screens without a copy so their windows cannot be attributed to another screen.
         let displays = local ? MoveDisplay.connected() : []
-        guard enabled != countingWindows || displays != sampleDisplays else { return }
+        guard enabled != countingWindows || displays != sampleDisplays || overlap != overlapDisplays else { return }
         cancelWindowRead()
         sampleDisplays = displays
+        overlapDisplays = overlap
         countingWindows = enabled
         guard enabled else {
             windowSample = DockWindowSample()
@@ -549,18 +556,25 @@ final class DockController: ObservableObject {
             owners[app.processIdentifier] = app.bundleIdentifier
             installations[app.processIdentifier] = app.bundleURL?.standardizedFileURL.path
         }
+        let shelves = windows.compactMapValues(\.overlapShelf)
+        let started = Date()
         let read = readWindows ?? { [installations] in
-            DockWindowCounts.read(owners: $0, displays: $1, installations: installations)
+            DockWindowCounts.read(owners: $0, displays: $1, installations: installations, shelves: $2)
         }
         countRefresh = Task { [weak self, owners, sampleDisplays] in
             guard !Task.isCancelled else { return }
             let sample = Task.detached(priority: .utility) {
-                Task.isCancelled ? nil : read(owners, sampleDisplays)
+                Task.isCancelled ? nil : read(owners, sampleDisplays, shelves)
             }
             let counts = await withTaskCancellationHandler { await sample.value } onCancel: { sample.cancel() }
             guard !Task.isCancelled, let self else { return }
             self.countRefresh = nil
             if self.windowSample.receive(counts) { self.layoutWindows(sampleOnly: true) }
+            // A resize or change to local running items may have moved a shelf since the read.
+            let now = Date()
+            for (id, shelf) in shelves {
+                self.windows[id]?.receiveOverlap(counts?.overlapping.contains(id), for: shelf, started: started, now: now)
+            }
         }
     }
 
@@ -588,7 +602,7 @@ final class DockController: ObservableObject {
 
     private func updateCover() {
         guard includePrimaryScreen, let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
-              profiles[dock.displayID] != nil,
+              profiles[dock.displayID]?.preferences.hideOnOverlap == false,
               let screen = ScreenGeometry.screen(withID: dock.displayID),
               privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(screen)) else {
             cover.update(nil)
@@ -674,10 +688,16 @@ final class DockController: ObservableObject {
     }
 
     private func syncMirrors(refreshExisting: Bool) {
-        let screens = NSScreen.screens
-        let wanted = Self.mirrorTargets(connected: screens.map(ScreenGeometry.displayID),
+        let screens = connectedScreens()
+        let native = screens.first { ScreenGeometry.displayID($0) == realDock.dockDisplay } ?? screens.first
+        var wanted = Self.mirrorTargets(connected: screens.map(ScreenGeometry.displayID),
                                         native: realDock.dockDisplay, covered: cover.coveredDisplay,
                                         enabled: Set(profiles.keys))
+        // No overlap copy on the native desktop, even with a stale backdrop or mirrored output.
+        for screen in screens where screen.frame == native?.frame {
+            let id = ScreenGeometry.displayID(screen)
+            if profiles[id]?.preferences.hideOnOverlap == true { wanted.remove(id) }
+        }
         for id in windows.keys where !wanted.contains(id) { removeCopy(id) }
         for screen in screens {
             let id = ScreenGeometry.displayID(screen)
@@ -703,8 +723,8 @@ final class DockController: ObservableObject {
     }
 
     private func layoutWindows(sampleOnly: Bool = false) {
-        for (id, window) in windows {
-            guard let screen = ScreenGeometry.screen(withID: id) else { continue }
+        for screen in connectedScreens() {
+            guard let window = windows[ScreenGeometry.displayID(screen)] else { continue }
             layout(window, on: screen, sampleOnly: sampleOnly)
         }
     }
@@ -718,7 +738,8 @@ final class DockController: ObservableObject {
         // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
         guard !sampleOnly || window.items != copy.items else { return }
         window.update(items: copy.items, settings: profile.preferences.applying(to: settings), on: screen,
-                      centerTiles: cover.coveredDisplay == id, style: style)
+                      centerTiles: cover.coveredDisplay == id, style: style,
+                      hideOnOverlap: profile.preferences.hideOnOverlap)
     }
 
     func reservations() -> [DockReservation] {

@@ -32,7 +32,7 @@ final class PinSetCopy {
                         ["tile-type": "spacer-tile"]]
             }
         }
-        controller.readWindows = { _, _ in XCTFail("No window sampling expected"); return nil }
+        controller.readWindows = { _, _, _ in XCTFail("No window sampling expected"); return nil }
         let settings = DockSettings()
         system = controller.buildItems(settings, [], defaults, nil)
         controller.applyDockSnapshot(settings, items: controller.buildItems(settings, [], defaults, store.active))

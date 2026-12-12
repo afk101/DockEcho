@@ -114,7 +114,7 @@ import XCTest
         let started = expectation(description: "one blocked read")
         let release = DispatchSemaphore(value: 0)
         let old = f.remote
-        f.host.readWindows = { _, _ in
+        f.host.readWindows = { _, _, _ in
             started.fulfill()
             XCTAssertEqual(release.wait(timeout: .now() + 3), .success)
             return old
@@ -179,7 +179,7 @@ import XCTest
         var created: ((DockWindow) -> Void)?
         host = DockController(realDock: dock, defaults: defaults, cover: dock) { created?($0) }
         created = { [weak self] in self?.copy = $0 }
-        host.readWindows = { _, _ in XCTFail("unexpected sample"); return nil }
+        host.readWindows = { _, _, _ in XCTFail("unexpected sample"); return nil }
         host.observeDisplayPreferences()
         host.applyDockSnapshot(DockSettings(), items: items)
         dock.ready(true)
@@ -194,7 +194,8 @@ import XCTest
     }
 
     func next(_ result: DockWindowCounts?, needsTopology: Bool = true) {
-        host.readWindows = { [key] _, displays in
+        host.readWindows = { [key] _, displays, shelves in
+            XCTAssertTrue(shelves.isEmpty)
             XCTAssertFalse(Thread.isMainThread)
             XCTAssertEqual(displays.contains { $0.key == key }, needsTopology)
             return result
