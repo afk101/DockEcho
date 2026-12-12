@@ -35,12 +35,16 @@ struct MoveTarget {
     let pid: pid_t
     let windowID: CGWindowID
 
+    // Membership comes first: an identically named or positioned replacement is not this window.
+    func isListed(in windows: [AXUIElement], currentID: @autoclosure () -> CGWindowID) -> Bool {
+        windows.contains { CFEqual($0, element) } && (windowID == 0 || currentID() == windowID)
+    }
+
     func liveFrame() -> CGRect? {
         var owner: pid_t = 0
         guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
               AXUIElementSetMessagingTimeout(element, MoveUndoDefaults.elementTimeout) == .success,
-              AX.windows(of: pid).contains(where: { CFEqual($0, element) }),
-              windowID == 0 || AX.windowID(element) == windowID,
+              isListed(in: AX.windows(of: pid), currentID: AX.windowID(element)),
               AX.string(element, kAXRoleAttribute) == kAXWindowRole,
               AX.bool(element, kAXMinimizedAttribute) == false,
               AX.bool(element, "AXFullScreen") == false,
@@ -87,11 +91,15 @@ struct MoveWindowAccess {
         let target = move.target, element = target.element
         let original = move.before
         // A fixed-size window that kept its size only needs a position write.
-        guard original.size == move.after.size || canResize(element),
-              read(target) == move.after, allowed() else { return .invalid }
+        guard read(target) == move.after else { return .invalid }
+        if original.size != move.after.size {
+            // Checking resize capability is a separate IPC. Do not overwrite intervening edits.
+            guard canResize(element), read(target) == move.after else { return .invalid }
+        }
+        guard allowed() else { return .invalid }
         guard position(element, original.origin), var placed = read(target) else { return .rejected }
         if placed.size != original.size {
-            guard canResize(element), allowed(), size(element, original.size),
+            guard canResize(element), read(target) == placed, allowed(), size(element, original.size),
                   let resized = read(target), resized.size == original.size else { return .rejected }
             placed = resized
         }

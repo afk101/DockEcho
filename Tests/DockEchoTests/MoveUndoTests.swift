@@ -55,7 +55,6 @@ final class MoveUndoTests: XCTestCase {
         }
         host.complete(try host.begin())
         XCTAssertEqual(blocked.wait(timeout: .now() + 1), .success)
-        host.intercept = nil
         let second = try host.begin()
         host.complete(second)
         resume.signal()
@@ -182,14 +181,20 @@ final class UndoHost {
     var offers = 0
     var intercept: (() -> Void)?
     lazy var undo: MoveUndo = {
-        let access = MoveWindowAccess(read: { [unowned self] _ in
+        let access = MoveWindowAccess(read: { [weak self] _ in
+            guard let self else { return nil }
             XCTAssertFalse(Thread.isMainThread)
-            intercept?()
-            return frame
-        }, canResize: { _ in true }, position: { [unowned self] _, point in
-            writes += 1; frame?.origin = point; return true
-        }, size: { [unowned self] _, size in
-            writes += 1; frame?.size = size; return true
+            // Block only the next read. A capability check can require another readback.
+            let once = self.intercept
+            self.intercept = nil
+            once?()
+            return self.frame
+        }, canResize: { _ in true }, position: { [weak self] _, point in
+            guard let self else { return false }
+            self.writes += 1; self.frame?.origin = point; return true
+        }, size: { [weak self] _, size in
+            guard let self else { return false }
+            self.writes += 1; self.frame?.size = size; return true
         })
         let undo = MoveUndo(defaults: defaults, privacy: privacy, displays: { [unowned self] in screens },
                             access: access, bundleID: { _ in "org.sample.app" },

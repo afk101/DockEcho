@@ -60,6 +60,33 @@ final class WindowTransferTests: XCTestCase {
         XCTAssertEqual(locked.restore(move) { true }, .invalid)
     }
 
+    func testReplacementOrReusedIDCannotSubstituteForExactElement() {
+        // Inert local handles only. No attribute query or action is sent.
+        let target = f.target, other = AXUIElementCreateApplication(-1)
+        func forbidden() -> CGWindowID { XCTFail("No ID lookup for a missing element"); return target.windowID }
+        XCTAssertFalse(target.isListed(in: [], currentID: forbidden()))
+        XCTAssertFalse(target.isListed(in: [other], currentID: forbidden()))
+        XCTAssertFalse(target.isListed(in: [target.element], currentID: target.windowID + 1))
+        XCTAssertTrue(target.isListed(in: [other, target.element], currentID: target.windowID))
+        let unknown = MoveTarget(element: target.element, pid: target.pid, windowID: 0)
+        XCTAssertFalse(unknown.isListed(in: [other], currentID: forbidden()))
+        XCTAssertTrue(unknown.isListed(in: [target.element], currentID: forbidden()))
+    }
+
+    func testWindowChangeDuringResizeCapabilityCheckAbortsBeforeNextWrite() {
+        for changeOn in [1, 2] {
+            var frame = f.after, checks = 0, writes = 0
+            let access = MoveWindowAccess(read: { _ in frame }, canResize: { _ in
+                checks += 1
+                if checks == changeOn { frame.origin.x += 1 }
+                return true
+            }, position: { _, point in writes += 1; frame.origin = point; return true },
+               size: { _, _ in XCTFail(); return false })
+            XCTAssertEqual(access.restore(f.move) { true }, changeOn == 1 ? .invalid : .rejected)
+            XCTAssertEqual(writes, changeOn - 1)
+        }
+    }
+
     func testRefusedOrClampedResizeIsNotSuccessEvenWhenSetterSucceeds() {
         for accepted in [true, false] {
             var frame = f.after
