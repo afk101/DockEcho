@@ -290,3 +290,119 @@ extension ProjectMenuTests {
         XCTAssertNil(AppProjects(app: impostor, defaults: defaults))
     }
 }
+
+extension ProjectMenuTests {
+    @MainActor
+    func testOpenRejectsReplacementPermissionLossAndChangedApplication() throws {
+        let app = try app("com.apple.finder")
+        let target = try folder("selected")
+        defaults.set(true, forKey: ProjectMenuPreference.pinningKey)
+        XCTAssertTrue(try XCTUnwrap(AppProjects(app: app, defaults: defaults)).pin(target))
+        let icons = IconsView()
+        var sent = 0, errors: [String] = []
+        let receiver = ProjectReceiver(open: { _, _, _ in sent += 1 }, report: { title, _ in errors.append(title) })
+        func menu() -> NSMenu {
+            let menu = NSMenu()
+            icons.addRecentProjects(to: menu, for: app, defaults: defaults, history: source(), receiver: receiver)
+            return menu
+        }
+        let beforeMove = menu()
+        try FileManager.default.moveItem(at: target, to: root.appendingPathComponent("moved"))
+        _ = try folder("selected")
+        beforeMove.performActionForItem(at: 0)
+        let beforeDeny = menu()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: target.path)
+        beforeDeny.performActionForItem(at: 0)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: target.path)
+        let beforeReplace = menu()
+        let plist = app.url.appendingPathComponent("Contents/Info.plist")
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "test.other"], format: .xml, options: 0)
+            .write(to: plist)
+        beforeReplace.performActionForItem(at: 0)
+        XCTAssertEqual(sent, 0)
+        XCTAssertEqual(errors, ["项目已不可用", "项目已不可用", "应用已不可用"])
+    }
+}
+
+extension ProjectMenuTests {
+    // Run the receiver directly. Don't register duplicate bundle IDs with LaunchServices or activate an app.
+    private func installReceiver(in app: URL) throws {
+        let executable = app.appendingPathComponent("Contents/MacOS/fixture")
+        try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let script = #"""
+        #!/bin/sh
+        set -eu
+        test "$#" -eq 1
+        bundle=$(cd "$(/usr/bin/dirname "$0")/../.." && pwd -P)
+        /usr/bin/plutil -extract CFBundleIdentifier raw -o - "$bundle/Contents/Info.plist"
+        printf '%s\n%s\n' "$bundle" "$1"
+        if [ -d "$1" ]; then exec /bin/cat "$1/marker"; else exec /bin/cat "$1"; fi
+        """#
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+    }
+
+    private func receive(_ target: URL, in bundle: URL) throws -> [String] {
+        guard [target, bundle].allSatisfy({ $0.resolvingSymlinksInPath().path.hasPrefix(root.path + "/") })
+        else { throw CocoaError(.fileReadNoPermission) }
+        let process = Process(), output = Pipe()
+        process.executableURL = bundle.appendingPathComponent("Contents/MacOS/fixture")
+        process.arguments = [target.path]
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        let bytes = output.fileHandleForReading.readDataToEndOfFile()
+        var lines = String(decoding: bytes, as: UTF8.self).components(separatedBy: "\n")
+        guard lines.count == 4 else { throw CocoaError(.fileReadCorruptFile) }
+        // pwd -P reports /private/var; Foundation spells that same volume as /var.
+        lines[1] = URL(fileURLWithPath: lines[1]).standardizedFileURL.path
+        return lines
+    }
+
+    @MainActor
+    func testMenuActionsDeliverBothSameNamedTargetsToEachIsolatedReceiver() throws {
+        let icons = IconsView()
+        defaults.set(true, forKey: ProjectMenuPreference.pinningKey)
+        let targets = [("com.microsoft.VSCode", "Design Lab"), ("com.todesktop.230313mzl4w4u92", "双根.code-workspace"),
+                       ("com.apple.dt.Xcode", "Demo.xcodeproj"), ("com.apple.finder", "资料")]
+        for (id, name) in targets {
+            let item = try app(id)
+            try installReceiver(in: item.url)
+            let store = try XCTUnwrap(AppProjects(app: item, defaults: defaults))
+            defaults.set(true, forKey: ProjectMenuPreference.recentPrefix + id)
+            let urls = try ["A", "B"].map { parent -> URL in
+                let dir = try folder(id + "/" + parent)
+                let isDirectory = !name.hasSuffix(".code-workspace")
+                let url = dir.appendingPathComponent(name, isDirectory: isDirectory)
+                if isDirectory { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
+                try Data((id + "-" + parent).utf8).write(to: isDirectory ? url.appendingPathComponent("marker") : url)
+                return url
+            }
+            XCTAssertTrue(store.pin(urls[0]))
+            let second = try bookmark(urls[1])
+            if id == VSCodeHistoryLayout.bundleID {
+                XCTAssertTrue(store.pin(urls[1]))
+            } else if id != TrashMenuConstants.finderID {
+                _ = try archive(id.lowercased() + ".sfl4", ["items": [["Bookmark": second]]])
+            }
+            let history = ProjectHistory(home: root, systemMajor: 26) { _, _ in [["file-bookmark": second]] }
+            let menu = NSMenu()
+            var receipts: [[String]] = []
+            let receiver = ProjectReceiver(open: { target, bundle, complete in
+                do {
+                    receipts.append(try self.receive(target, in: bundle))
+                    complete(nil)
+                } catch { XCTFail("Synthetic receiver failed: \(error)") }
+            }, report: { title, _ in XCTFail(title) })
+            icons.addRecentProjects(to: menu, for: item, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)),
+                                    history: history, receiver: receiver)
+            for parent in ["B", "A"] {
+                let index = try XCTUnwrap(menu.items.firstIndex(where: { $0.title == "\(name) — \(parent)" }))
+                menu.performActionForItem(at: index)
+            }
+            XCTAssertEqual(receipts, [[id, item.url.path, urls[1].path, id + "-B"],
+                                      [id, item.url.path, urls[0].path, id + "-A"]])
+        }
+    }
+}

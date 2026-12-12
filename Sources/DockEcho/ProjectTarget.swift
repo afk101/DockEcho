@@ -6,6 +6,12 @@ struct ProjectTarget {
 
     var identity: String { url.resolvingSymlinksInPath().standardizedFileURL.path }
 
+    var currentFileID: NSObjectProtocol? {
+        // Recreate the URL: resource values on the original may still describe a replaced target.
+        let current = URL(fileURLWithPath: url.path, isDirectory: isFolder)
+        return try? current.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+    }
+
     func menuTitle(among projects: [ProjectTarget]) -> String {
         let name = url.lastPathComponent
         let peers = projects.filter { $0.url != url && $0.url.lastPathComponent == name }
@@ -34,15 +40,29 @@ struct AppProjects {
     let app: DockItem
     let defaults: UserDefaults
 
+    private let version: String?
+
     init?(app: DockItem, defaults: UserDefaults = .standard) {
-        guard app.kind == .app, ProjectMenuPreference.supportedIDs.contains(app.id),
-              let bundle = Bundle(url: app.url), bundle.bundleIdentifier == app.id else { return nil }
-        // The same ToDesktop identifier may also be used by a renamed product.
-        if app.id == ProjectMenuPreference.cursorID,
-           bundle.infoDictionary?["CFBundleName"] as? String != ProjectMenuPreference.cursorName { return nil }
+        guard let info = Self.applicationInfo(app) else { return nil }
         self.app = app
         self.defaults = defaults
+        version = info["CFBundleShortVersionString"] as? String
     }
+
+    // Bundle(url:) can cache an identity across updates. Re-read the clicked bundle before delivery.
+    private static func applicationInfo(_ app: DockItem) -> [String: Any]? {
+        guard app.kind == .app, ProjectMenuPreference.supportedIDs.contains(app.id),
+              app.url.isFileURL, app.url.host?.isEmpty != false, app.url.pathExtension.lowercased() == "app",
+              let info = CFBundleCopyInfoDictionaryForURL(app.url as CFURL) as? [String: Any],
+              info["CFBundlePackageType"] as? String == "APPL",
+              info["CFBundleIdentifier"] as? String == app.id else { return nil }
+        // The same ToDesktop identifier may also be used by a renamed product.
+        if app.id == ProjectMenuPreference.cursorID,
+           info["CFBundleName"] as? String != ProjectMenuPreference.cursorName { return nil }
+        return info
+    }
+
+    var applicationAvailable: Bool { Self.applicationInfo(app) != nil }
 
     var canPin: Bool {
         defaults.object(forKey: ProjectMenuPreference.pinningKey) as? Bool ?? ProjectMenuPreference.pinningDefault
@@ -104,8 +124,7 @@ struct AppProjects {
         guard limit > 0, showsRecent else { return [] }
         var seen = Set(pins.map(\.identity))
         if app.id == VSCodeHistoryLayout.bundleID {
-            guard let version = Bundle(url: app.url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                  let code = VSCodeHistory(app: app.url, version: version, home: history.home) else { return [] }
+            guard let version, let code = VSCodeHistory(app: app.url, version: version, home: history.home) else { return [] }
             return code.projects(limit: limit, excluding: seen)
         }
 

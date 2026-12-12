@@ -1,14 +1,36 @@
 import AppKit
 import UniformTypeIdentifiers
 
+/// Deliver a URL to the exact application bundle under the pointer, never its default handler.
+struct ProjectReceiver {
+    var open: (URL, URL, @escaping (Error?) -> Void) -> Void = { url, app, completion in
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) {
+            _, error in completion(error)
+        }
+    }
+    var report: (String, String) -> Void = { title, detail in
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
+}
+
 extension IconsView {
     private struct ProjectAction {
         let project: ProjectTarget
         let collection: AppProjects
+        let receiver: ProjectReceiver
+        let fileID: NSObjectProtocol?
+
+        var isCurrent: Bool {
+            guard project.isAvailable, let fileID else { return false }
+            return fileID.isEqual(project.currentFileID)
+        }
     }
 
     func addRecentProjects(to menu: NSMenu, for item: DockItem, defaults: UserDefaults = .standard,
-                           history: ProjectHistory = .current) {
+                           history: ProjectHistory = .current, receiver: ProjectReceiver = ProjectReceiver()) {
         guard let collection = AppProjects(app: item, defaults: defaults) else { return }
         let pins = collection.pinned
         let recent = collection.recent(excluding: pins, history: history)
@@ -18,7 +40,8 @@ extension IconsView {
             let entry = NSMenuItem(title: project.menuTitle(among: all), action: action, keyEquivalent: "")
             entry.target = self
             entry.toolTip = project.url.path
-            entry.representedObject = ProjectAction(project: project, collection: collection)
+            entry.representedObject = ProjectAction(project: project, collection: collection,
+                                                    receiver: receiver, fileID: project.currentFileID)
             return entry
         }
 
@@ -72,15 +95,15 @@ extension IconsView {
             guard response == .OK else { return }
             let skipped = panel.urls.filter { !collection.pin($0) }
             if !skipped.isEmpty {
-                Self.showProjectError("未能固定以下项目", detail: skipped.map(\.path).joined(separator: "\n"))
+                ProjectReceiver().report("未能固定以下项目", skipped.map(\.path).joined(separator: "\n"))
             }
         }
     }
 
     @objc private func pinProject(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? ProjectAction else { return }
-        if !action.collection.pin(action.project.url) {
-            Self.showProjectError("项目已不可用", detail: action.project.url.path)
+        if !action.isCurrent || !action.collection.pin(action.project.url) {
+            action.receiver.report("项目已不可用", action.project.url.path)
         }
     }
 
@@ -91,23 +114,19 @@ extension IconsView {
 
     @objc private func menuOpenProject(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? ProjectAction else { return }
-        guard action.project.isAvailable else {
-            Self.showProjectError("项目已不可用", detail: action.project.url.path)
+        guard action.isCurrent else {
+            action.receiver.report("项目已不可用", action.project.url.path)
             return
         }
         let app = action.collection.app
-        NSWorkspace.shared.open([action.project.url], withApplicationAt: app.url,
-                                configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        guard action.collection.applicationAvailable else {
+            action.receiver.report("应用已不可用", app.url.path)
+            return
+        }
+        action.receiver.open(action.project.url, app.url) { error in
             if let error { DispatchQueue.main.async {
-                Self.showProjectError("未能用 \(app.name) 打开项目", detail: error.localizedDescription)
+                action.receiver.report("未能用 \(app.name) 打开项目", error.localizedDescription)
             } }
         }
-    }
-
-    private static func showProjectError(_ title: String, detail: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        alert.runModal()
     }
 }
