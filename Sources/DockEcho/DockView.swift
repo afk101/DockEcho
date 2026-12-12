@@ -812,6 +812,7 @@ final class IconsView: NSView {
             add("Show in Finder", #selector(menuReveal(_:)))
         }
         if item.kind == .app, item.id == TrashMenuConstants.finderID {
+            panels.pinSetMenu.add(to: menu)
             if defaults.launchGroupsAvailable { add(LaunchGroupDefaults.menuTitle, #selector(menuGroups)) }
             if toolPanel.isEnabled { add(ToolLayout.menuTitle, #selector(menuTools)) }
         }

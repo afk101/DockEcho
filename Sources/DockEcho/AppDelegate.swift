@@ -158,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         runningMenu.addItem(withTitle: "正在读取…", action: nil, keyEquivalent: "").isEnabled = false
         running.submenu = runningMenu
         mainMenu.addItem(running)
+        controller.panels.pinSetMenu.add(to: mainMenu, persistent: true)
         MoveUndo.current = moveUndo
         moveUndo.changed = { [weak self] notice, key in self?.updateMoveNotice(notice, on: key) }
         configure(groupsItem, #selector(openGroups))
@@ -229,6 +230,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         runningMenu.removeAllItems()
+        // A retained menu must release the reusable command rows before the next startCommands.
+        accessibilityItem.menu?.removeAllItems()
+        controller.panels.pinSetMenu.retireStatusItem()
         mainMenu.removeAllItems()
         commandsStarted = false
     }

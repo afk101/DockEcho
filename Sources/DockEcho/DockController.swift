@@ -11,6 +11,8 @@ final class DockPanels {
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)
     lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
+    lazy var pinSets = PinSetStore(defaults: defaults)
+    lazy var pinSetMenu = PinSetMenu(store: pinSets)
     lazy var launchGroups = LaunchGroupStore(defaults: defaults)
     lazy var launchPanel = LaunchGroupPanel(store: launchGroups)
 
@@ -279,16 +281,21 @@ final class DockController: ObservableObject {
     private var countingWindows = false
     private var sampleDisplays: [MoveDisplay] = []
     private var changingScreens = false
+    var buildItems = DockModel.items(settings:applications:defaults:fixed:)
     var readWindows: (@Sendable ([pid_t: String], [MoveDisplay]) -> DockWindowCounts?)?
 
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
-         privacy: PreviewPrivacy? = nil,
+         privacy: PreviewPrivacy? = nil, pinSets: PinSetStore? = nil,
          present: @escaping @MainActor (DockWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.realDock = realDock
         self.panels = DockPanels(defaults: defaults)
+        if let pinSets { self.panels.pinSets = pinSets }
         self.cover = cover ?? DockCover()
         self.privacy = privacy ?? PreviewPrivacy(defaults: defaults)
         self.present = present
+        panels.pinSets.changed.sink { [weak self] stripChanged in
+            if stripChanged { self?.replacePins() }
+        }.store(in: &privacyObservers)
         panels.dragWindows = DragWindowController(defaults: defaults, privacy: self.privacy)
         panels.dragWindows?.onBegin = { [weak self] in self?.dismissPreviews() }
         self.privacy.invalidated.sink { [weak self] in self?.dockBoundsChanged() }.store(in: &privacyObservers)
@@ -519,6 +526,7 @@ final class DockController: ObservableObject {
 
     /// Re-reads Dock preferences, badges and Trash state.
     @objc func checkPreferences() {
+        panels.pinSets.checkInstallations()
         refreshBadges()   // badge changes do not change the Dock preferences
         refreshWindowCounts()
         let trashChanged = !privacy.presentationProtected && TrashState.refresh()   // empty <-> full Trash icon
@@ -556,6 +564,14 @@ final class DockController: ObservableObject {
         if wasCovered != cover.coveredDisplay { syncMirrors(refreshExisting: false) }
     }
 
+    private func replacePins() {
+        // Do not resume the previous slot under a stationary pointer. A pending drag and
+        // a deferred single-click are retired by IconsView.configure during refreshItems.
+        if hoverSource != nil { dismissPreviews() }
+        windows.values.forEach { $0.resetHover() }
+        refreshItems()
+    }
+
     private func refreshItems() {
         cancelWindowRead()
         items = modelItems(for: settings)
@@ -563,7 +579,7 @@ final class DockController: ObservableObject {
     }
 
     private func modelItems(for settings: DockSettings) -> [DockItem] {
-        DockModel.items(settings: settings, applications: regularApplications, defaults: defaults)
+        buildItems(settings, regularApplications, defaults, panels.pinSets.active)
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
