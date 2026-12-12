@@ -2,17 +2,14 @@ import AppKit
 
 /// The text editor owns keyboard focus. A nonactivating panel borrows it without
 /// activating DockEcho or having to guess which previous window to raise on Escape.
-final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+class SearchPanel: NSPanel {
     private typealias C = WindowSearchLayout
     let query = NSTextField()
     let table = NSTableView()
-    private let status = NSTextField(labelWithString: "")
-    private let empty = NSTextField(labelWithString: "")
-    private(set) var all: [WindowSearchResult] = []
-    private var filtered: [WindowSearchResult] = []
-    private(set) var loading = true
-    private(set) var revision = 0
-    var onChoose: ((WindowSearchResult) -> Void)?
+    let status = NSTextField(labelWithString: "")
+    let empty = NSTextField(wrappingLabelWithString: "")
+    let scope = NSTextField(labelWithString: "")
+    var revision = 0
     var onDismiss: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
@@ -26,7 +23,7 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         return NSRect(x: floor(area.midX - width / 2), y: floor(area.midY - height / 2), width: width, height: height)
     }
 
-    init(frame: NSRect, frontOnly: Bool) {
+    init(frame: NSRect, scope: String, placeholder: String, results: String, hint: String) {
         super.init(contentRect: frame, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         titleVisibility = .hidden
@@ -45,15 +42,17 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         surface.state = .active
         surface.blendingMode = .behindWindow
         contentView = surface
-        configureHeader(surface, frontOnly)
+        self.scope.stringValue = scope
+        query.placeholderString = placeholder
+        query.setAccessibilityLabel(placeholder)
+        table.setAccessibilityLabel(results)
+        configureHeader(surface)
         configureResults(surface)
-        configureFooter(surface)
+        configureFooter(surface, hint: hint)
         initialFirstResponder = query
-        updateStatus()
     }
 
-    private func configureHeader(_ surface: NSView, _ frontOnly: Bool) {
-        let scope = NSTextField(labelWithString: frontOnly ? "仅前台应用" : "全部应用")
+    private func configureHeader(_ surface: NSView) {
         scope.font = .preferredFont(forTextStyle: .callout)
         scope.textColor = .secondaryLabelColor
         scope.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -65,18 +64,15 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         query.usesSingleLineMode = true
         query.cell?.isScrollable = true
         query.focusRingType = .none
-        query.placeholderString = "应用名或窗口标题"
         query.font = .systemFont(ofSize: C.headingSize)
-        query.setAccessibilityLabel("搜索窗口")
         query.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        query.delegate = self
         let header = NSStackView(views: [icon, query, scope])
         header.spacing = C.inset
         pinBar(header, to: surface, height: C.header, top: true)
     }
 
-    private func configureFooter(_ surface: NSView) {
-        let help = NSTextField(labelWithString: "↑↓ 选择    ↩ 打开    esc 取消")
+    private func configureFooter(_ surface: NSView, hint: String) {
+        let help = NSTextField(labelWithString: hint)
         for label in [help, status] {
             label.font = .preferredFont(forTextStyle: .callout)
             label.textColor = .secondaryLabelColor
@@ -111,18 +107,14 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         table.intercellSpacing = .zero
         table.rowHeight = C.row
         table.focusRingType = .none
-        table.addTableColumn(NSTableColumn(identifier: .init("window")))
-        table.dataSource = self
-        table.delegate = self
-        table.target = self
-        table.action = #selector(clickRow)
-        table.setAccessibilityLabel("当前桌面的窗口")
+        table.addTableColumn(NSTableColumn(identifier: .init("result")))
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.documentView = table
+        empty.alignment = .center
         empty.textColor = .secondaryLabelColor
         for view in [scroll, empty] {
             surface.addSubview(view)
@@ -134,8 +126,78 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
             scroll.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -C.inset),
             scroll.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -C.footer - C.inset),
             empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            empty.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -C.horizontalInset),
             empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor)
         ])
+    }
+
+    func clear() {
+        revision &+= 1
+        onDismiss = nil
+        query.delegate = nil
+        query.currentEditor()?.string = ""
+        query.abortEditing()
+        query.stringValue = ""
+        scope.stringValue = ""
+        undoManager?.removeAllActions()
+        table.reloadData()
+        orderOut(nil)
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        onDismiss?()
+    }
+
+    override func cancelOperation(_ sender: Any?) { onDismiss?() }
+
+    func navigate(_ command: Selector, in textView: NSTextView, onReturn: () -> Void) -> Bool {
+        guard !textView.hasMarkedText() else { return false }
+        switch command {
+        case #selector(moveUp(_:)): select(table.selectedRow - 1)
+        case #selector(moveDown(_:)): select(table.selectedRow + 1)
+        case #selector(insertNewline(_:)): onReturn()
+        case #selector(cancelOperation(_:)): onDismiss?()
+        default: return false
+        }
+        return true
+    }
+
+    func select(_ index: Int) {
+        guard (0..<table.numberOfRows).contains(index) else { return }
+        revision &+= 1
+        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        table.scrollRowToVisible(index)
+    }
+}
+
+final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    private(set) var all: [WindowSearchResult] = []
+    private var filtered: [WindowSearchResult] = []
+    private(set) var loading = true
+    var onChoose: ((WindowSearchResult) -> Void)?
+
+    init(frame: NSRect, frontOnly: Bool) {
+        super.init(frame: frame, scope: frontOnly ? "仅前台应用" : "全部应用", placeholder: "应用名或窗口标题",
+                   results: "当前桌面的窗口", hint: "↑↓ 选择    ↩ 打开    esc 取消")
+        query.setAccessibilityLabel("搜索窗口")
+        query.delegate = self
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(clickRow)
+        updateStatus()
+    }
+
+    override func clear() {
+        onChoose = nil
+        all.removeAll()
+        filtered.removeAll()
+        super.clear()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        navigate(command, in: textView, onReturn: choose)
     }
 
     func append(_ results: [WindowSearchResult], finished: Bool) {
@@ -155,27 +217,6 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         empty.stringValue = loading ? "正在查找窗口…" : (all.isEmpty ? "当前桌面没有可搜索的窗口" : "没有匹配的窗口")
     }
 
-    func clear() {
-        revision &+= 1
-        onDismiss = nil
-        onChoose = nil
-        query.delegate = nil
-        query.currentEditor()?.string = ""
-        query.abortEditing()
-        query.stringValue = ""
-        all.removeAll()
-        filtered.removeAll()
-        table.reloadData()
-        orderOut(nil)
-    }
-
-    override func resignKey() {
-        super.resignKey()
-        onDismiss?()
-    }
-
-    override func cancelOperation(_ sender: Any?) { onDismiss?() }
-
     func controlTextDidChange(_ obj: Notification) {
         revision &+= 1
         let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
@@ -183,25 +224,6 @@ final class WindowSearchPanel: NSPanel, NSTextFieldDelegate, NSTableViewDataSour
         table.reloadData()
         select(0)
         updateStatus()
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-        guard !textView.hasMarkedText() else { return false }
-        switch command {
-        case #selector(moveUp(_:)): select(table.selectedRow - 1)
-        case #selector(moveDown(_:)): select(table.selectedRow + 1)
-        case #selector(insertNewline(_:)): choose()
-        case #selector(cancelOperation(_:)): onDismiss?()
-        default: return false
-        }
-        return true
-    }
-
-    private func select(_ index: Int) {
-        guard filtered.indices.contains(index) else { return }
-        revision &+= 1
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        table.scrollRowToVisible(index)
     }
 
     @objc private func clickRow() {
