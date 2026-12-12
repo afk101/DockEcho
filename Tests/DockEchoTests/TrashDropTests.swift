@@ -19,14 +19,20 @@ final class TrashDropTests: XCTestCase {
         func location(_ i: Int) -> NSPoint {
             NSPoint(x: (view.bounds.width - layout.total) / 2 + layout.centers[i], y: view.metrics.base / 2)
         }
-        let p = NSPasteboard.withUniqueName()
+        let drag = FileDrag()
+        let p = drag.draggingPasteboard
         defer { p.releaseGlobally() }
         XCTAssertTrue(p.writeObjects([url as NSURL]))
-        XCTAssertEqual(view.trashDropOperation(atWindowPoint: location(1), sourceMask: .every, pasteboard: p), .move)
-        XCTAssertEqual(view.trashDropOperation(atWindowPoint: location(0), sourceMask: .every, pasteboard: p), [])
-        XCTAssertEqual(view.trashDropOperation(atWindowPoint: location(1), sourceMask: .copy, pasteboard: p), [])
+        drag.draggingLocation = location(1)
+        XCTAssertEqual(view.draggingEntered(drag), .move)
+        drag.draggingLocation = location(0)
+        XCTAssertEqual(view.draggingUpdated(drag), [])
+        drag.draggingLocation = location(1)
+        drag.draggingSourceOperationMask = .copy
+        XCTAssertEqual(view.draggingUpdated(drag), [])
         p.clearContents()
         XCTAssertTrue(p.writeObjects([try XCTUnwrap(URL(string: "https://example.invalid/")) as NSURL]))
-        XCTAssertEqual(view.trashDropOperation(atWindowPoint: location(1), sourceMask: .every, pasteboard: p), [])
+        drag.draggingSourceOperationMask = .every
+        XCTAssertEqual(view.draggingUpdated(drag), [])
     }
 }

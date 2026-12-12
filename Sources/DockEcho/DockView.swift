@@ -81,6 +81,7 @@ final class IconsView: NSView {
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
     private var pressed: Int?
+    private var dropIndex: Int?
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
     private let driver = FrameDriver()
@@ -133,6 +134,7 @@ final class IconsView: NSView {
     // MARK: Configuration
 
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false) {
+        highlightDrop(nil)
         self.centerTiles = centerTiles
         metrics = DockMetrics(settings: settings)
         items = newItems
@@ -533,13 +535,40 @@ final class IconsView: NSView {
         DockActions.activate(items[i], on: window?.screen)
     }
 
-    func trashDropOperation(atWindowPoint point: NSPoint, sourceMask: NSDragOperation,
-                            pasteboard: NSPasteboard) -> NSDragOperation {
-        guard sourceMask.contains(.move), let i = index(at: convert(point, from: nil)),
-              items[i].kind == .trash,
-              pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-        else { return [] }
-        return .move
+    // MARK: Drag and drop
+
+    private func highlightDrop(_ index: Int?) {
+        guard index != dropIndex else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let current = dropIndex, let icon = tileLayers[current] {
+            icon.borderWidth = 0
+            icon.cornerRadius = 0
+        }
+        dropIndex = index
+        if let index, let icon = tileLayers[index] {
+            icon.borderColor = NSColor.controlAccentColor.cgColor
+            icon.borderWidth = FileTrayConstants.dropBorderWidth
+            icon.cornerRadius = icon.bounds.width * FileTrayConstants.dropRadiusFraction
+        }
+        CATransaction.commit()
+    }
+
+    private func dropOperation(_ sender: NSDraggingInfo, on item: DockItem) -> NSDragOperation {
+        let mask = sender.draggingSourceOperationMask
+        let board = sender.draggingPasteboard
+        switch item.kind {
+        case .trash:
+            guard mask.contains(.move),
+                  board.canReadObject(forClasses: [NSURL.self], options: FileTrayConstants.fileOptions)
+            else { return [] }
+            return .move
+        case .app:
+            guard UserDefaults.standard.object(forKey: FileTrayConstants.openWithDropKey) as? Bool
+                    ?? FileTrayConstants.openWithDropDefault else { return [] }
+            return FileDrop.operation(for: mask, pasteboard: board)
+        default: return []
+        }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -547,18 +576,31 @@ final class IconsView: NSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        trashDropOperation(atWindowPoint: sender.draggingLocation, sourceMask: sender.draggingSourceOperationMask,
-                           pasteboard: sender.draggingPasteboard)
+        let i = index(at: convert(sender.draggingLocation, from: nil))
+        let operation = i.map { dropOperation(sender, on: items[$0]) } ?? []
+        highlightDrop(operation.isEmpty ? nil : i)
+        return operation
     }
 
+    override func draggingExited(_ sender: NSDraggingInfo?) { highlightDrop(nil) }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard draggingUpdated(sender) == .move,
-              let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                  options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty,
-              urls.count == sender.draggingPasteboard.pasteboardItems?.count, urls.allSatisfy(\.isFileURL)
-        else { return false }
-        NSWorkspace.shared.recycle(urls) { _, error in
-            if let error { NSApp.presentError(error) }
+        defer { highlightDrop(nil) }
+        // An app may quit during a drag and shift the Trash under the pointer.
+        guard let i = dropIndex, i == index(at: convert(sender.draggingLocation, from: nil)),
+              !dropOperation(sender, on: items[i]).isEmpty,
+              let urls = FileDrop.urls(from: sender.draggingPasteboard) else { return false }
+        switch items[i].kind {
+        case .trash:
+            NSWorkspace.shared.recycle(urls) { _, error in
+                if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
+            }
+        case .app:
+            NSWorkspace.shared.open(urls, withApplicationAt: items[i].url,
+                                    configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
+            }
+        default: return false
         }
         return true
     }
