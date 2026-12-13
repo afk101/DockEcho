@@ -131,6 +131,11 @@ on every copy without forgetting the choices. Neither action edits the system Do
 starts apps or quits them.
 See [native views and verification limits](.scratch/dockecho-suite/pin-sets/README.md).
 
+To open a pinned app by number, choose modifiers in **系统与快捷键 → 全局快捷键 → 本屏固定应用**
+(off by default). Press them with **1–9** for the corresponding slot in the custom set on
+the display under the pointer. Missing apps keep their numbers. System pins and running
+apps outside the set never count. See [examples and limits](docs/settings.md#按数字打开本屏固定应用).
+
 ## Windows under a copy
 macOS keeps filled, zoomed and tiled windows clear of the real Dock only: on the other
 displays, they end up under DockEcho's copy. **为程序坞留出空间** (Keep Windows Clear of the Copies, on by
