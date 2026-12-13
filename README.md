@@ -119,10 +119,16 @@ icons stay in place. Optional counts follow the display mode; notification badge
 Use **全部运行应用** in the status menu to reopen apps even with no visible windows.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
 
-In **显示器与外观 → 固定工具集**, enable custom pin sets to change the pinned apps on all
-copies at once. Create a set, add local apps and arrange them with **上移** and **下移**.
-Switch sets from the menu bar or the Finder context menu on any copy. This changes no
-system pins and never starts or quits apps. Choose **跟随系统** to follow the Dock again.
+In **显示器与外观 → 固定工具集**, enable custom pin sets, create a set and add local apps.
+Use **上移** and **下移** to order them. Select a display above and choose **本屏工具集**.
+Choose a set to keep it on this display, or **跟随全局** (default) to follow the global
+choice. Switching from the menu bar or a copy’s Finder menu changes only the copies
+that follow global. **跟随系统** uses the system Dock for those copies.
+
+DockEcho remembers each display’s choice across restarts and reconnections. Deleting a
+set returns its displays to **跟随全局**. Turning off custom pin sets restores system pins
+on every copy without forgetting the choices. Neither action edits the system Dock,
+starts apps or quits them.
 See [native views and verification limits](.scratch/dockecho-suite/pin-sets/README.md).
 
 ## Windows under a copy
