@@ -11,6 +11,10 @@ enum ShortcutConstants {
         (.control, UInt32(controlKey), "⌃"), (.option, UInt32(optionKey), "⌥"),
         (.shift, UInt32(shiftKey), "⇧"), (.command, UInt32(cmdKey), "⌘")
     ]
+    static let pinModifiersKey = "shortcutPinModifiers"
+    static let pinModifierChoices = modifiers.reduce([UInt32(0)]) { choices, modifier in
+        choices + choices.map { $0 | modifier.mask }
+    }.filter { $0.nonzeroBitCount >= minimumModifiers }.sorted { $0.nonzeroBitCount < $1.nonzeroBitCount }
     // Physical keys, named consistently even if the input method changes while recording.
     static let keyNames: [Int: String] = [
         kVK_ANSI_A: "A", kVK_ANSI_B: "B", kVK_ANSI_C: "C", kVK_ANSI_D: "D", kVK_ANSI_E: "E",
@@ -40,6 +44,7 @@ enum ShortcutAction: String, CaseIterable {
 
 extension ShortcutConstants {
     static let displayIDKey = "displayID"
+    static let pinIndexKey = "pinIndex"
     static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
 }
 
@@ -47,4 +52,5 @@ extension Notification.Name {
     static let dockEchoToggleCopiesRequested = Notification.Name("DockEcho.toggleCopiesRequested")
     static let dockEchoOpenFileTrayRequested = Notification.Name("DockEcho.openFileTrayRequested")
     static let dockEchoOpenWindowSearchRequested = Notification.Name("DockEcho.openWindowSearchRequested")
+    static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
 }

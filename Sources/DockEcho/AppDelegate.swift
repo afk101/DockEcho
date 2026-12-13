@@ -124,6 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.addObserver(self, selector: #selector(searchOnPointerDisplay(_:)),
                                   name: .dockEchoOpenWindowSearchRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
+                                  name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
                                                name: UserDefaults.didChangeNotification, object: controller.defaults)
         NotificationCenter.default.addObserver(self, selector: #selector(menuTracking(_:)),
@@ -134,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if protected { self?.dismissTransientUI() }
             self?.refreshCommands()
         }
-        settings.system.shortcuts.start()
+        settings.system.shortcuts.start(pinSets: controller.panels.pinSets)
 
         mainMenu.delegate = self
         add(mainMenu, "About DockEcho…", #selector(showAbout))
@@ -229,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         runningMenu.removeAllItems()
         // A retained menu must release the reusable command rows before the next startCommands.
@@ -407,6 +410,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
               let screen = ScreenGeometry.screen(withID: id) else { return }
         windowSearch.show(on: screen)
+    }
+
+    @objc private func activatePinOnPointerDisplay(_ note: Notification) {
+        guard commandsStarted, let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
+              let index = note.userInfo?[ShortcutConstants.pinIndexKey] as? Int else { return }
+        controller.activatePin(at: index, on: id)
     }
 
     @objc private func openTrayOnPointerDisplay(_ note: Notification) {

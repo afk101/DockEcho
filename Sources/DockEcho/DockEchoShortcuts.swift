@@ -13,6 +13,9 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private(set) var recording: ShortcutAction?
     @Published private(set) var trayEnabled = false
     @Published private(set) var searchEnabled = false
+    @Published private(set) var pinsAvailable = false
+    @Published private(set) var pinModifiers: UInt32?
+    @Published private(set) var pinFeedback: String?
 
     private let defaults: UserDefaults
     private let registrar: ShortcutRegistrar
@@ -20,6 +23,9 @@ final class DockEchoShortcuts: ObservableObject {
     private let pointerDisplay: () -> CGDirectDisplayID?
     private var registrations: [ShortcutAction: Registration] = [:]
     private var observer: AnyCancellable?
+    private var pinRegistrations: [ShortcutKey: Registration] = [:]
+    private var pinSets: PinSetStore?
+    private var pinObserver: AnyCancellable?
 
     convenience init(defaults: UserDefaults = .standard) {
         self.init(defaults: defaults, registrar: CarbonShortcutRegistrar.shared, notifications: .default) {
@@ -36,7 +42,7 @@ final class DockEchoShortcuts: ObservableObject {
         self.pointerDisplay = pointerDisplay
     }
 
-    func start() {
+    func start(pinSets: PinSetStore? = nil) {
         guard observer == nil else { return }
         observer = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
             .receive(on: DispatchQueue.main)
@@ -50,10 +56,21 @@ final class DockEchoShortcuts: ObservableObject {
             choices[action] = choice
             restore(action)
         }
+        self.pinSets = pinSets
+        pinObserver = pinSets?.changed.sink { [weak self] _ in self?.refreshPins() }
+        if let mask = defaults.object(forKey: ShortcutConstants.pinModifiersKey) as? UInt32,
+           ShortcutConstants.pinModifierChoices.contains(mask) { pinModifiers = mask }
+        refreshPins()
     }
 
     func stop() {
         observer = nil
+        pinObserver = nil
+        pinSets = nil
+        pinRegistrations.removeAll()
+        pinsAvailable = false
+        pinModifiers = nil
+        pinFeedback = nil
         cancelRecording()
         registrations.removeAll()
         choices.removeAll()
@@ -62,6 +79,7 @@ final class DockEchoShortcuts: ObservableObject {
 
     func refreshAvailability() {
         refreshFileTray()
+        refreshPins()
         let enabled = defaults.windowSearchEnabled && !defaults.presentationProtected
         guard observer != nil, searchEnabled != enabled else { return }
         searchEnabled = enabled
@@ -75,6 +93,72 @@ final class DockEchoShortcuts: ObservableObject {
         trayEnabled = enabled
         if !enabled && recording == .openFileTray { cancelRecording() }
         restore(.openFileTray)
+    }
+
+    private func refreshPins() {
+        let available = pinSets?.canSwitch == true
+        guard available != pinsAvailable else { return }
+        pinsAvailable = available
+        pinFeedback = nil
+        if available, let pinModifiers {
+            applyPinModifiers(pinModifiers, save: false)
+        } else {
+            pinRegistrations.removeAll()
+        }
+    }
+
+    func setPinModifiers(_ modifiers: UInt32?) {
+        guard observer != nil, recording == nil, modifiers == nil || pinsAvailable else { return }
+        if modifiers == pinModifiers && !pinRegistrations.isEmpty { return }
+        applyPinModifiers(modifiers, save: true)
+    }
+
+    private func applyPinModifiers(_ modifiers: UInt32?, save: Bool) {
+        let next: [ShortcutKey: Registration]
+        do {
+            next = try modifiers.map(registerPins) ?? [:]
+        } catch {
+            let reason = error as? ShortcutRegistrationError == .conflict ? "有数字键已被占用。" : "无法注册数字快捷键。"
+            pinFeedback = reason + (pinRegistrations.isEmpty ? "未生效，请换一组修饰键。" : "仍使用原快捷键。")
+            return
+        }
+        guard modifiers == nil || pinSets?.canSwitch == true else { return }
+        if save {
+            let key = ShortcutConstants.pinModifiersKey
+            defaults.set(modifiers, forKey: key)
+            guard defaults.object(forKey: key) as? UInt32 == modifiers else {
+                pinFeedback = "未能保存，仍使用原设置。"
+                return
+            }
+        }
+        pinRegistrations = next
+        pinModifiers = modifiers
+        pinFeedback = nil
+    }
+
+    /// Only publish a complete row. Throwing releases all trial tokens, never the working row.
+    private func registerPins(_ modifiers: UInt32) throws -> [ShortcutKey: Registration] {
+        var next = [ShortcutKey: Registration]()
+        for (index, code) in ShortcutConstants.pinCodes.enumerated() {
+            guard let key = ShortcutKey(code: code, modifiers: modifiers) else { throw ShortcutRegistrationError.unavailable }
+            // Also respect saved commands temporarily suspended with their feature.
+            if choices.values.contains(where: { $0.enabled && $0.key == key }) { throw ShortcutRegistrationError.conflict }
+            let id = UUID()
+            let token = try registrar.register(key) { [weak self] in
+                self?.pressedPin(at: index, key: key, registration: id)
+            }
+            next[key] = (id, token)
+        }
+        return next
+    }
+
+    private func pressedPin(at index: Int, key: ShortcutKey, registration: UUID) {
+        refreshAvailability()
+        guard pinRegistrations[key]?.id == registration, pinsAvailable else { return }
+        if recording != nil { return finishRecording(key) }
+        guard let id = pointerDisplay(), id != 0 else { return }
+        notifications.post(name: .dockEchoActivatePinRequested, object: nil,
+                           userInfo: [ShortcutConstants.displayIDKey: id, ShortcutConstants.pinIndexKey: index])
     }
 
     func canRecord(_ action: ShortcutAction) -> Bool {
@@ -141,7 +225,8 @@ final class DockEchoShortcuts: ObservableObject {
                       whileCurrent: () -> Bool) -> TransferResult {
         guard choice.key.isValid, whileCurrent(), !defaults.presentationProtected else { return .stale }
         guard canRecord(action) else { return .inactive }
-        if choices.contains(where: { $0.key != action && $0.value.key == choice.key }) { return .conflict }
+        if pinRegistrations[choice.key] != nil ||
+            choices.contains(where: { $0.key != action && $0.value.key == choice.key }) { return .conflict }
         guard let data = try? JSONEncoder().encode(choice) else { return .failed }
         let candidate: Registration?
         do {
@@ -162,7 +247,7 @@ final class DockEchoShortcuts: ObservableObject {
 
     private func registration(_ key: ShortcutKey, for action: ShortcutAction) throws -> Registration {
         if let current = registrations[action], choices[action]?.key == key { return current }
-        if registrations.keys.contains(where: { $0 != action && choices[$0]?.key == key }) {
+        if pinRegistrations[key] != nil || registrations.keys.contains(where: { $0 != action && choices[$0]?.key == key }) {
             throw ShortcutRegistrationError.conflict
         }
         let id = UUID()
