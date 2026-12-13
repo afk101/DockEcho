@@ -203,12 +203,16 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     func append(_ results: [WindowSearchResult], finished: Bool) {
         loading = !finished
         all.append(contentsOf: results)
-        let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
         // Late applications append; they cannot change the window under the selection.
-        filtered.append(contentsOf: results.filter { $0.matches(terms) })
+        filtered.append(contentsOf: matches(results))
         table.noteNumberOfRowsChanged()
         if table.selectedRow == -1 { select(0) }
         updateStatus()
+    }
+
+    private func matches(_ results: [WindowSearchResult]) -> [WindowSearchResult] {
+        let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
+        return results.filter { $0.matches(terms) }
     }
 
     private func updateStatus() {
@@ -217,12 +221,19 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         empty.stringValue = loading ? "正在查找窗口…" : (all.isEmpty ? "当前桌面没有可搜索的窗口" : "没有匹配的窗口")
     }
 
-    func controlTextDidChange(_ obj: Notification) {
+    private var selected: WindowSearchResult? {
+        filtered.indices.contains(table.selectedRow) ? filtered[table.selectedRow] : nil
+    }
+
+    func controlTextDidChange(_ obj: Notification) { refilter() }
+
+    private func refilter() {
         revision &+= 1
-        let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
-        filtered = all.filter { $0.matches(terms) }
+        let previous = selected
+        filtered = matches(all)
         table.reloadData()
-        select(0)
+        let row = previous.flatMap { result in filtered.firstIndex { $0.window.isSame(as: result.window) } }
+        select(row ?? 0)
         updateStatus()
     }
 
@@ -233,9 +244,9 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     }
 
     private func choose() {
-        guard filtered.indices.contains(table.selectedRow) else { return }
+        guard let selected else { return }
         revision &+= 1
-        onChoose?(filtered[table.selectedRow])
+        onChoose?(selected)
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { filtered.count }

@@ -108,6 +108,27 @@ final class WindowSearchPanelTests: XCTestCase {
         }
     }
 
+    func testRefiningAndClearingTextRetainsSameWindowNotTitleOrRow() throws {
+        _ = NSApplication.shared
+        let frame = try XCTUnwrap(WindowSearchPanel.placement(in: NSRect(x: 0, y: 0, width: 800, height: 500)))
+        let panel = WindowSearchPanel(frame: frame, frontOnly: false)
+        defer { panel.clear() }
+        XCTAssertTrue(panel.makeFirstResponder(panel.query))
+        var picked = [pid_t]()
+        panel.onChoose = { picked.append($0.window.pid) }
+        panel.append([sample(1, "编辑器", "其他项目"), sample(2, "编辑器", "同名项目"),
+                      sample(3, "编辑器", "同名项目")], finished: true)
+        try panel.pressSearchKey(kVK_DownArrow)
+        try panel.pressSearchKey(kVK_DownArrow)
+        try panel.typeSearch("编辑 同名")
+        XCTAssertEqual(panel.table.selectedRow, 1)
+        try panel.pressSearchKey(kVK_Return)
+        try panel.typeSearch("")
+        XCTAssertEqual(panel.table.selectedRow, 2)
+        try panel.pressSearchKey(kVK_Return)
+        XCTAssertEqual(picked, [3, 3])
+    }
+
     private func capture(_ content: NSView, dark: Bool) throws {
         guard ProcessInfo.processInfo.environment["DOCKECHO_CAPTURE_SEARCH"] == "1" else { return }
         let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
