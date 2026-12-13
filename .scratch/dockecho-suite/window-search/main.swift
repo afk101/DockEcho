@@ -126,6 +126,7 @@ final class Child {
         let panel = search.panel!
         waitUntil { !panel.loading }
         precondition(!panel.isVisible)
+        precondition(panel.localOnly.state == .off && panel.minimizedOnly.state == .off)
         let field = panel.query.currentEditor() as! NSTextView
         field.insertText("\(name) 同名", replacementRange: NSRange(location: 0, length: 0))
         precondition(panel.table.numberOfRows == 2 && panel.table.selectedRow == 0)
@@ -143,6 +144,11 @@ final class Child {
     let bounds = AX.frame(target.element)!
     original.appearance = NSAppearance(named: .aqua)
     try capture(original.contentView!, "receiver-light")
+    original.minimizedOnly.performClick(nil)
+    precondition(original.table.numberOfRows == 1 && original.table.selectedRow == 0)
+    original.minimizedOnly.performClick(nil)
+    precondition(original.table.numberOfRows == 2 && original.table.selectedRow == 1)
+    original.minimizedOnly.performClick(nil)
     key(original, kVK_Escape)
     precondition(search.panel == nil && editor === previous.firstResponder && original.all.isEmpty)
     print("Menu: 2 isolated processes, 4 same-title NSWindows; Escape cleared panel; original offscreen editor retained.")
@@ -158,6 +164,11 @@ final class Child {
     registrar.trigger!()
     let chosen = panelFor("乙")
     precondition(a.task.isRunning && b.task.isRunning)
+    chosen.localOnly.performClick(nil)
+    precondition(chosen.table.numberOfRows == 2 && chosen.table.selectedRow == 1)
+    chosen.minimizedOnly.performClick(nil)
+    precondition(chosen.table.numberOfRows == 1 && chosen.table.selectedRow == 0)
+    print("Filters: menu retained selection on clear; reopened unchecked; local + minimized narrowed 乙 to one.")
     chosen.appearance = NSAppearance(named: .darkAqua)
     try capture(chosen.contentView!, "receiver-dark")
     key(chosen, kVK_Return)
