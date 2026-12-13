@@ -94,6 +94,96 @@ final class PinSetDisplayTests: XCTestCase {
         check(try copy(f, f.main), [b])
     }
 
+    func testSlotUsesOnlyTheCurrentCopyAndItsExactInstallation() throws {
+        let first = try apps.make("First", identifier: "test.first")
+        let a = try apps.make("A/Same"), b = try apps.make("B/Same")
+        let extra = try apps.make("Extra", identifier: "test.extra")
+        let f = try fixture(running: [extra, b])
+        defer { f.close() }
+        let sets = f.host.panels.pinSets
+        let dev = try group(sets, first)
+        sets.add(a, to: dev)
+        let read = try group(sets, first)
+        sets.add(b, to: read)
+        f.save(DisplayPreferences(pinSetID: dev), f.main)
+        let copy = try copy(f, f.main)
+        var opened = [URL]()
+        var destination: NSScreen?
+        f.host.activateItem = { item, screen in
+            opened.append(item.url)
+            destination = screen
+        }
+        func press(_ screen: NSScreen, index: Int = 1) {
+            f.host.activatePin(at: index, on: ScreenGeometry.displayID(screen))
+        }
+        press(f.main)
+        XCTAssertNil(destination)
+        f.defaults.set(true, forKey: GeneralPreference.openOnClickedDisplay.key)
+        press(f.left)
+        XCTAssertTrue(destination === f.left)
+        XCTAssertEqual(opened, [a, b])
+        opened.removeAll()
+
+        // Remove the first installation, then refresh without the extra running app.
+        try FileManager.default.moveItem(at: first, to: apps.root.appendingPathComponent("Old"))
+        XCTAssertEqual(copy.items.filter(\.runningOnly).map(\.url), [extra])
+        f.host.buildItems = { settings, _, defaults, group in
+            DockModel.items(settings: settings, urls: [], runningIDs: [], defaults: defaults, fixed: group) { _ in [] }
+        }
+        f.host.reconcileWindows()
+        check(copy, [a])
+        XCTAssertTrue(copy.items.filter(\.runningOnly).isEmpty)
+        press(f.main, index: 0)
+        press(f.main, index: 2)
+        press(f.main)
+        XCTAssertEqual(opened, [a])
+        XCTAssertTrue(destination === f.main)
+        opened.removeAll()
+
+        // Old tile still present until the next installation tick. Do not open its replacement or B.
+        try FileManager.default.moveItem(at: a, to: apps.root.appendingPathComponent("Original"))
+        _ = try apps.make("A/Same")
+        check(copy, [a])
+        press(f.main)
+        press(f.right) // Native Dock only, even though global has a valid second app.
+        f.privacy.presentationProtected = true
+        press(f.left)
+        f.privacy.presentationProtected = false
+        f.screens = [f.main, f.right]
+        press(f.left) // Disconnected before reconciliation.
+        f.screens.insert(f.left, at: 1)
+        f.host.copiesHidden = true
+        press(f.left)
+        f.host.copiesHidden = false
+        f.save(DisplayPreferences(isEnabled: false), f.left)
+        press(f.left)
+        XCTAssertTrue(opened.isEmpty)
+    }
+
+    func testSlotsNeverUseSystemPinsRunningAppsOrAnEmptyOverride() throws {
+        let app = try apps.make("A", identifier: "test.a")
+        let f = try fixture(running: [app])
+        defer { f.close() }
+        let sets = f.host.panels.pinSets
+        let custom = try group(sets, app)
+        sets.create()
+        f.save(DisplayPreferences(pinSetID: sets.active?.id), f.main)
+        sets.select(custom)
+        var opened = [URL]()
+        f.host.activateItem = { item, _ in opened.append(item.url) }
+        let main = ScreenGeometry.displayID(f.main)
+        f.host.activatePin(at: 0, on: main)
+        sets.select(nil)
+        f.save(DisplayPreferences(), f.main)
+        f.host.activatePin(at: 0, on: main)
+        f.host.activatePin(at: 1, on: main)
+        sets.select(custom)
+        f.host.activatePin(at: 0, on: main)
+        sets.setEnabled(false)
+        f.host.activatePin(at: 0, on: main)
+        XCTAssertEqual(opened, [app])
+    }
+
     func testNativePickerKeepsExplicitChoiceEvenWhenItMatchesGlobal() throws {
         let f = try fixture()
         defer { f.close() }

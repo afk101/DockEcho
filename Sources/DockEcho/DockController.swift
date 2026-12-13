@@ -324,6 +324,7 @@ final class DockController: ObservableObject {
     private var overlapDisplays = Set<CGDirectDisplayID>()
     private var changingScreens = false
     var buildItems = DockModel.items(settings:applications:defaults:fixed:)
+    var activateItem = DockActions.activate
     var connectedScreens = { NSScreen.screens }
     var readWindows: (@Sendable ([pid_t: String], [MoveDisplay], [CGDirectDisplayID: CGRect]) -> DockWindowCounts?)?
 
@@ -654,6 +655,22 @@ final class DockController: ObservableObject {
         let items = buildItems(settings, regularApplications, defaults, group)
         itemsByGroup[group?.id] = items
         return items
+    }
+
+    /// Number the saved slots, not the strip: the strip omits invalid pins and adds running apps.
+    func activatePin(at index: Int, on id: CGDirectDisplayID) {
+        guard ShortcutConstants.pinCodes.indices.contains(index), panels.pinSets.canSwitch,
+              !changingScreens, !copiesHidden, id != 0, let window = windows[id], window.displayID == id,
+              let screen = connectedScreens().first(where: { ScreenGeometry.displayID($0) == id }) else { return }
+        let key = ScreenGeometry.displayKey(screen)
+        let display = DisplayPreferences.load(for: key, defaults: defaults)
+        guard display.isEnabled, profiles[id]?.key == key, profiles[id]?.preferences.pinSetID == display.pinSetID,
+              let pins = panels.pinSets.effective(for: display)?.applications, pins.indices.contains(index) else { return }
+        let target = pins[index]
+        guard let item = window.items.first(where: { $0.pin == target }), item.kind == .app, !item.runningOnly,
+              item.id == target.application.identifier, item.url == target.url, item.installationCurrent else { return }
+        dismissPreviews()
+        activateItem(item, GeneralPreference.openOnClickedDisplay.value(in: defaults) ? screen : nil)
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
