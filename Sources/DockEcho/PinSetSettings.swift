@@ -1,5 +1,37 @@
 import SwiftUI
 
+@MainActor
+struct DisplayPinSetPicker: View {
+    @ObservedObject var store: PinSetStore
+    @Binding var profile: DisplayPreferences
+
+    private var selection: Binding<UUID?> {
+        Binding(get: { store.overrideGroup(for: profile)?.id }, set: { id in
+            guard store.canSwitch, id == nil || store.groups.contains(where: { $0.id == id }) else { return }
+            profile.pinSetID = id
+        })
+    }
+
+    var body: some View {
+        if store.canSwitch {
+            Divider()
+            SettingsRow(PinSetDefaults.displayTitle, detail: "指定后不随全局切换。") {
+                Picker(PinSetDefaults.displayTitle, selection: selection) {
+                    Text(PinSetDefaults.followGlobal).tag(UUID?.none)
+                    ForEach(store.groups) { group in
+                        // Existing catalogs may already contain a group named “跟随全局”.
+                        Text(group.name == PinSetDefaults.followGlobal ? "指定：\(group.name)" : group.name)
+                            .tag(Optional(group.id))
+                    }
+                }
+                .labelsHidden().lineLimit(1).truncationMode(.middle)
+                .frame(width: DisplayPreferenceConstants.controlWidth)
+                .help(store.effective(for: profile)?.name ?? PinSetDefaults.system)
+            }
+        }
+    }
+}
+
 /// The display page already hides private names. Keep one editor for all displays.
 @MainActor
 struct PinSetSettings: View {
@@ -9,7 +41,7 @@ struct PinSetSettings: View {
 
     var body: some View {
         SettingsGroup(PinSetDefaults.title) {
-            SettingsToggle("启用固定工具集", detail: "从菜单栏或右键点按副本中的访达切换。所有副本一起更新，不打开或退出应用。",
+            SettingsToggle("启用固定工具集", detail: "从菜单栏或副本的访达右键菜单切换全局工具集。可在上方为每块屏幕单独指定。",
                            isOn: Binding(get: { store.enabled }, set: { store.setEnabled($0) }))
                 .disabled(store.issue == .damaged)
             if let issue = store.issue {
@@ -21,7 +53,7 @@ struct PinSetSettings: View {
                 if let group = store.selected {
                     editor(group).id(group.id)
                 } else {
-                    note("当前跟随系统程序坞。新建工具集可单独安排副本的固定应用。")
+                    note("全局跟随系统程序坞。新建工具集可单独安排副本的固定应用。")
                 }
             }
         }
@@ -30,8 +62,8 @@ struct PinSetSettings: View {
 
     private var selection: some View {
         HStack {
-            Text("当前")
-            Picker("当前工具集", selection: Binding(get: { store.selected?.id }, set: { store.select($0) })) {
+            Text("全局")
+            Picker("全局工具集", selection: Binding(get: { store.selected?.id }, set: { store.select($0) })) {
                 Text(PinSetDefaults.system).tag(UUID?.none)
                 ForEach(store.groups) { group in Text(group.name).tag(Optional(group.id)) }
             }
@@ -51,7 +83,7 @@ struct PinSetSettings: View {
         }
         .padding(.bottom, SettingsWindowLayout.rowSpacing)
         if deleting == group.id {
-            SettingsRow("删除当前工具集？", detail: "将切回跟随系统，不删除应用。") {
+            SettingsRow("删除当前工具集？", detail: "全局切回跟随系统，指定本组的屏幕改为跟随全局。不删除应用。") {
                 HStack {
                     SettingsButton(title: "取消") { deleting = nil }
                     SettingsButton(title: "确认删除") { store.delete(group.id); deleting = nil }

@@ -122,6 +122,7 @@ struct DisplaySettingsPage: View {
         SettingsToggle("在此屏幕显示副本", detail: overlap
             ? "系统程序坞移到这里时，只显示系统程序坞。"
             : "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
+        DisplayPinSetPicker(store: controller.panels.pinSets, profile: profile)
         Divider()
         SettingsRow("运行应用", detail: "固定图标保留。其他应用可从菜单栏的“\(DisplayPreferenceConstants.runningMenuTitle)”打开。") {
             Picker("运行应用", selection: profile.runningItems) {

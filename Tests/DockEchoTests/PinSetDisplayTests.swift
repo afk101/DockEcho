@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import DockEcho
 
@@ -91,6 +92,81 @@ final class PinSetDisplayTests: XCTestCase {
         check(reconnected, [b])
         sets.select(read)
         check(try copy(f, f.main), [b])
+    }
+
+    func testNativePickerKeepsExplicitChoiceEvenWhenItMatchesGlobal() throws {
+        let f = try fixture()
+        defer { f.close() }
+        let sets = f.host.panels.pinSets
+        let a = try apps.make("A", identifier: "test.a"), b = try apps.make("B", identifier: "test.b")
+        let dev = try group(sets, a), read = try group(sets, b)
+        sets.rename(dev, to: "开发")
+        sets.rename(read, to: "评审")
+        let main = try copy(f, f.main), left = try copy(f, f.left)
+        let displays = [f.main, f.left].map {
+            DisplayChoice(id: ScreenGeometry.displayKey($0), name: "Studio Display", frame: $0.frame)
+        }
+        let page = DisplaySettingsPage(controller: f.host, displays: { displays })
+        let view = NSHostingView(rootView: page.frame(width: 431))
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = view
+        defer { panel.close() }
+        let ui = LaunchGroupUI(window: panel)
+        ui.settle()
+        func picker() throws -> NSPopUpButton {
+            try XCTUnwrap(ui.controls(NSPopUpButton.self).first { $0.itemTitles.first == "跟随全局" })
+        }
+        func choose(_ name: String) throws {
+            let menu = try XCTUnwrap(try picker().menu)
+            let row = try XCTUnwrap(menu.item(withTitle: name))
+            menu.performActionForItem(at: menu.index(of: row))
+            ui.settle()
+            XCTAssertEqual(try picker().titleOfSelectedItem, name)
+        }
+        XCTAssertEqual(try picker().titleOfSelectedItem, "跟随全局")
+        try choose("评审")
+        let menu = NSMenu()
+        f.host.panels.pinSetMenu.add(to: menu)
+        try PinSetCopy.choose("开发", from: menu)
+        ui.settle()
+        check(main, [b])
+        check(left, [a])
+        try ui.choose(displays[1].label(in: displays))
+        XCTAssertEqual(try picker().titleOfSelectedItem, "跟随全局")
+        try choose("开发")
+        try ui.choose(displays[0].label(in: displays))
+        XCTAssertEqual(try picker().titleOfSelectedItem, "评审")
+        try choose("跟随全局")
+        XCTAssertNil(DisplayPreferences.load(for: displays[0].id, defaults: f.defaults).pinSetID)
+        check(main, [a])
+        try choose("评审")
+        try PinSetCopy.choose("评审", from: menu)
+        ui.settle()
+        try ui.click("删除组…")
+        try ui.click("确认删除")
+        XCTAssertEqual(try picker().titleOfSelectedItem, "跟随全局")
+        check(main, [])
+        check(left, [a])
+        try PinSetCopy.choose("开发", from: menu)
+        ui.settle()
+        check(main, [a])
+        XCTAssertEqual(try picker().titleOfSelectedItem, "跟随全局")
+        try ui.choose(displays[1].label(in: displays))
+        sets.setEnabled(false)
+        ui.settle()
+        XCTAssertFalse(ui.controls(NSPopUpButton.self).contains { $0.itemTitles.contains("跟随全局") })
+        sets.setEnabled(true)
+        ui.settle()
+        XCTAssertEqual(try picker().titleOfSelectedItem, "开发")
+        sets.rename(dev, to: "跟随全局")
+        ui.settle()
+        XCTAssertEqual(try picker().titleOfSelectedItem, "指定：跟随全局")
+        sets.rename(dev, to: String(repeating: "长", count: PinSetDefaults.nameLimit))
+        ui.settle()
+        try ui.capture("display-pins")
+        try choose("跟随全局")
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + displays[1].id))
     }
 
     func testLocalFilterRunsAfterResolvingPinsAndMirrorKeepsRemoteApps() async throws {

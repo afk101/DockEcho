@@ -4,6 +4,8 @@ enum PinSetDefaults {
     static let key = "copyPinSets.v1"
     static let title = "固定工具集"
     static let system = "跟随系统"
+    static let displayTitle = "本屏工具集"
+    static let followGlobal = "跟随全局"
     static let newGroup = "新工具集"
     static let nameLimit = 100
     static let maximumBytes = 1_048_576
