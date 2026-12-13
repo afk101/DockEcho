@@ -18,6 +18,53 @@ final class PinSetStoreTests: XCTestCase {
         fixtures.clean()
     }
 
+    func testDisplayOverrideFollowsIdentityNotNameOrSelectionAcrossRestartAndDeletion() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = PinSetStore(defaults: defaults)
+        store.setEnabled(true)
+        store.create()
+        let id = try XCTUnwrap(store.active?.id)
+        DisplayPreferences(runningItems: .local, pinSetID: id).save(for: "left", defaults: defaults)
+        store.rename(id, to: "开发")
+        store.create()
+        let other = try XCTUnwrap(store.active)
+        let reopened = PinSetStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let left = DisplayPreferences.load(for: "left", defaults: reopened.defaults)
+        let right = DisplayPreferences.load(for: "right", defaults: reopened.defaults)
+        XCTAssertEqual(left.runningItems, .local)
+        XCTAssertEqual(reopened.effective(for: left)?.name, "开发")
+        XCTAssertEqual(reopened.effective(for: right), other)
+        reopened.select(nil)
+        XCTAssertEqual(reopened.effective(for: left)?.id, id)
+        XCTAssertNil(reopened.effective(for: right))
+        reopened.setEnabled(false)
+        XCTAssertNil(reopened.effective(for: left))
+        reopened.setEnabled(true)
+        XCTAssertEqual(reopened.effective(for: left)?.id, id)
+        reopened.select(id)
+        reopened.delete(id)
+        XCTAssertNil(reopened.overrideGroup(for: left))
+        XCTAssertNil(reopened.effective(for: left))
+        reopened.create()
+        reopened.rename(try XCTUnwrap(reopened.active?.id), to: "开发")
+        reopened.select(other.id)
+        XCTAssertEqual(reopened.effective(for: left), other)
+    }
+
+    func testLegacyOrUnreadablePinChoiceKeepsOtherDisplayPreferences() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let profile = DisplayPreferences(isEnabled: false, orientation: .left, runningItems: .local, hideOnOverlap: true)
+        profile.save(for: "A", defaults: defaults)
+        let key = DisplayPreferenceConstants.keyPrefix + "A"
+        let data = try XCTUnwrap(defaults.data(forKey: key))
+        var old = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertNil(old["pinSetID"])
+        XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: defaults), profile)
+        old["pinSetID"] = "invalid"
+        defaults.set(try PropertyListSerialization.data(fromPropertyList: old, format: .binary, options: 0), forKey: key)
+        XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: defaults), profile)
+    }
+
     func testEditingAndReopeningTwoGroupsIncludingExplicitSystemAndEmptyGroup() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set("原设置", forKey: "other")

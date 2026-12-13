@@ -62,6 +62,17 @@ final class PinSetStore: ObservableObject {
     var active: PinSet? { enabled ? selected : nil }
     var canSwitch: Bool { enabled && !defaults.presentationProtected }
 
+    /// A deleted group follows global, even if a new group reuses its name.
+    func overrideGroup(for display: DisplayPreferences) -> PinSet? {
+        guard enabled, let id = display.pinSetID else { return nil }
+        return groups.first { $0.id == id }
+    }
+
+    /// nil means use the system pins. An empty custom set still overrides them.
+    func effective(for display: DisplayPreferences) -> PinSet? {
+        overrideGroup(for: display) ?? active
+    }
+
     init(defaults: UserDefaults) {
         self.defaults = defaults
         guard let raw = defaults.object(forKey: PinSetDefaults.key) else { return }

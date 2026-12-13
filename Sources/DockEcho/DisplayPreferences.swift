@@ -12,6 +12,7 @@ struct DisplayPreferences: Codable, Equatable {
     var tileSize: CGFloat?
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
     var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
+    var pinSetID: UUID? // nil follows the global choice, including the system Dock.
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
@@ -49,6 +50,7 @@ extension DisplayPreferences {
             ?? DisplayPreferenceConstants.defaultRunningItems
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))
             ?? DisplayPreferenceConstants.defaultHideOnOverlap
+        pinSetID = try? values.decode(UUID.self, forKey: .pinSetID)
     }
 }
 
