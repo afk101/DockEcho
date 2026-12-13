@@ -9,6 +9,61 @@ final class PinSetShortcutTests: XCTestCase {
     private let second = UInt32(controlKey | shiftKey | cmdKey)
     private let storage = ShortcutConstants.pinModifiersKey
 
+    func testSystemPagePickerConflictsReopenAndOff() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        func visit(reopening: Bool) throws {
+            let manager = f.makeManager()
+            let settings = DockEchoSettings.isolated(f.defaults, shortcuts: manager)
+            let host = AppDelegate(settings: settings, notifications: f.center)
+            _ = host.startCommands()
+            defer { host.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+            let existing = Set(NSApp.windows)
+            let owner = DockEchoSettingsWindow(settings: settings)
+            defer { withExtendedLifetime(owner) {} }
+            let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.title == SettingsWindowText.title })
+            defer { window.close() }
+            window.setContentSize(SettingsWindowLayout.minimumSize)
+            let ui = LaunchGroupUI(window: window)
+            ui.settle()
+            let sidebar = try XCTUnwrap(ui.controls(NSTableView.self).first)
+            let row = try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .system))
+            sidebar.selectRowIndexes([row], byExtendingSelection: false)
+            ui.settle()
+            func picker() throws -> NSPopUpButton {
+                try XCTUnwrap(ui.controls(NSPopUpButton.self).first { $0.itemTitles.contains("⌃⌥ + 1–9") })
+            }
+            if reopening {
+                XCTAssertEqual(try picker().titleOfSelectedItem, "⌃⌥ + 1–9")
+                XCTAssertEqual(f.registrar.callbacks.count, 9)
+                try ui.choose("关闭")
+                XCTAssertNil(manager.pinModifiers)
+                XCTAssertTrue(f.registrar.callbacks.isEmpty)
+            } else {
+                XCTAssertEqual(try picker().titleOfSelectedItem, "关闭")
+                XCTAssertFalse(try picker().isEnabled)
+                settings.controller.panels.pinSets.setEnabled(true)
+                ui.settle()
+                XCTAssertTrue(try picker().isEnabled)
+                XCTAssertEqual(try picker().numberOfItems, 12)
+                XCTAssertTrue(f.registrar.callbacks.isEmpty)
+                try ui.choose("⌃⌥ + 1–9")
+                XCTAssertEqual(manager.pinModifiers, first)
+                let key = try XCTUnwrap(ShortcutKey(code: UInt16(kVK_ANSI_5), modifiers: second))
+                f.registrar.rejected[key] = .conflict
+                try ui.choose("⌃⇧⌘ + 1–9")
+                XCTAssertEqual(try picker().titleOfSelectedItem, "⌃⌥ + 1–9")
+                XCTAssertTrue(manager.pinFeedback?.contains("仍使用") == true)
+                XCTAssertEqual(f.registrar.callbacks.count, 9)
+                try ui.capture("pin-shortcuts-conflict")
+            }
+        }
+        try visit(reopening: false)
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+        try visit(reopening: true)
+    }
+
     func testOptInPhysicalOrderAndRetiredCallbacksAcrossReopenAndProtection() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

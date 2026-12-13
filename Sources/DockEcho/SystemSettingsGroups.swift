@@ -55,11 +55,28 @@ struct ShortcutSettingsGroup: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, SettingsWindowLayout.rowSpacing)
+            Divider()
+            SettingsRow("本屏固定应用", detail: pinDetail) {
+                Picker("本屏固定应用", selection: Binding(get: { shortcuts.pinModifiers }, set: shortcuts.setPinModifiers)) {
+                    Text("关闭").tag(UInt32?.none)
+                    ForEach(ShortcutConstants.pinModifierChoices, id: \.self) { mask in
+                        Text(ShortcutKey.modifierLabel(mask) + " + 1–9").tag(Optional(mask))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!shortcuts.pinsAvailable || shortcuts.recording != nil)
+            }
         }
         .onDisappear(perform: shortcuts.cancelRecording)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             shortcuts.cancelRecording()
         }
+    }
+
+    private var pinDetail: String {
+        guard shortcuts.pinsAvailable else { return "需在“显示器与外观”启用固定工具集。演示保护期间暂停。" }
+        return shortcuts.pinFeedback ?? "按指针所在屏的工具集顺序打开应用。失效项仍占原编号。"
     }
 
     @ViewBuilder private func row(_ command: ShortcutAction) -> some View {

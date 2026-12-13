@@ -24,8 +24,11 @@ struct ShortcutKey: Codable, Hashable {
             && modifiers.nonzeroBitCount >= ShortcutConstants.minimumModifiers
     }
 
+    static func modifierLabel(_ modifiers: UInt32) -> String {
+        ShortcutConstants.modifiers.filter { modifiers & $0.mask != 0 }.map(\.symbol).joined()
+    }
+
     var label: String {
-        let symbols = ShortcutConstants.modifiers.filter { modifiers & $0.mask != 0 }.map(\.symbol)
-        return symbols.joined() + (ShortcutConstants.keyNames[Int(code)] ?? "")
+        Self.modifierLabel(modifiers) + (ShortcutConstants.keyNames[Int(code)] ?? "")
     }
 }
