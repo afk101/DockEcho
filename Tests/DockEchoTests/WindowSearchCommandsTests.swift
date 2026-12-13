@@ -64,6 +64,58 @@ final class WindowSearchCommandsTests: XCTestCase {
         XCTAssertEqual(host.focused.count, 1)
     }
 
+    func testMenuFiltersLateWindowsAndOpensOnlyTheLocalMinimizedTwinThenHotkeyResets() throws {
+        let host = try SearchHost()
+        defer { host.stop() }
+        let other = AXUIElementCreateApplication(310), normal = AXUIElementCreateApplication(311)
+        let target = AXUIElementCreateApplication(312), late = AXUIElementCreateApplication(320)
+        let local = host.local.frame, remote = host.remote.frame
+        let resume = DispatchSemaphore(value: 0)
+        host.start(WindowSearchCatalog(windows: { pid in
+            if pid == 31 { return [other, normal, target] }
+            XCTAssertEqual(resume.wait(timeout: .now() + 3), .success)
+            return [late]
+        }, frame: { window, _, _ in CFEqual(window, other) || CFEqual(window, late) ? remote : local },
+        minimized: { CFEqual($0, target) || CFEqual($0, late) },
+        title: { CFEqual($0, normal) ? "草稿" : "同名项目" }))
+        try host.click()
+        let panel = try XCTUnwrap(host.search.panel)
+        try host.wait { panel.table.numberOfRows == 3 }
+        XCTAssertTrue(panel.loading)
+        panel.localOnly.performClick(nil)
+        XCTAssertEqual(panel.table.numberOfRows, 2)
+        try panel.typeSearch("草稿")
+        XCTAssertEqual(panel.table.numberOfRows, 1)
+        try panel.pressSearchKey(kVK_ANSI_2)
+        XCTAssertEqual(panel.table.numberOfRows, 0)
+        XCTAssertEqual(panel.table.selectedRow, -1)
+        try panel.pressSearchKey(kVK_Return)
+        try panel.typeSearch("同名")
+        resume.signal()
+        try host.wait { !panel.loading }
+        XCTAssertTrue(host.focused.isEmpty)
+        XCTAssertEqual(panel.all.count, 4)
+        XCTAssertEqual(panel.table.numberOfRows, 1)
+        try panel.pressSearchKey(kVK_Return)
+        try host.wait { host.search.panel == nil }
+        XCTAssertEqual(host.focused.count, 1)
+        let chosen = try XCTUnwrap(host.focused.first)
+        XCTAssertTrue(CFEqual(chosen.element, target))
+        XCTAssertTrue(chosen.isMinimized)
+
+        host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+        resume.signal()
+        try host.record()()
+        let next = try host.loaded()
+        XCTAssertEqual(next.localOnly.state, .off)
+        XCTAssertEqual(next.minimizedOnly.state, .off)
+        XCTAssertTrue(next.query.stringValue.isEmpty)
+        XCTAssertEqual(next.all.map(\.window.pid), [32])
+        XCTAssertEqual(next.table.numberOfRows, 1)
+        try next.pressSearchKey(kVK_Escape)
+        XCTAssertNil(host.search.panel)
+    }
+
     func testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen() throws {
         for cause in ["pause", "exclude", "disable", "presentation"] {
             let host = try SearchHost()

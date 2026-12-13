@@ -23,7 +23,7 @@ class SearchPanel: NSPanel {
         return NSRect(x: floor(area.midX - width / 2), y: floor(area.midY - height / 2), width: width, height: height)
     }
 
-    init(frame: NSRect, scope: String, placeholder: String, results: String, hint: String) {
+    init(frame: NSRect, scope: String, placeholder: String, results: String, hint: String, filters: [NSButton] = []) {
         super.init(contentRect: frame, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         titleVisibility = .hidden
@@ -48,7 +48,7 @@ class SearchPanel: NSPanel {
         table.setAccessibilityLabel(results)
         configureHeader(surface)
         configureResults(surface)
-        configureFooter(surface, hint: hint)
+        configureFooter(surface, hint: hint, filters: filters)
         initialFirstResponder = query
     }
 
@@ -71,14 +71,18 @@ class SearchPanel: NSPanel {
         pinBar(header, to: surface, height: C.header, top: true)
     }
 
-    private func configureFooter(_ surface: NSView, hint: String) {
+    private func configureFooter(_ surface: NSView, hint: String, filters: [NSButton]) {
         let help = NSTextField(labelWithString: hint)
         for label in [help, status] {
             label.font = .preferredFont(forTextStyle: .callout)
             label.textColor = .secondaryLabelColor
         }
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [status, NSView(), help])
+        let footer = NSStackView(views: [status, NSView()] + filters + [help])
+        if let last = filters.last {
+            footer.setCustomSpacing(C.horizontalInset, after: last)
+            help.isHidden = frame.width < C.compactWidth
+        }
         pinBar(footer, to: surface, height: C.footer, top: false)
     }
 
@@ -172,14 +176,20 @@ class SearchPanel: NSPanel {
 }
 
 final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    private let destination: String
+    let localOnly = WindowSearchPanel.filterButton("仅本屏", key: WindowSearchDefaults.localFilterKey)
+    let minimizedOnly = WindowSearchPanel.filterButton("仅最小化", key: WindowSearchDefaults.minimizedFilterKey)
     private(set) var all: [WindowSearchResult] = []
     private var filtered: [WindowSearchResult] = []
     private(set) var loading = true
     var onChoose: ((WindowSearchResult) -> Void)?
 
-    init(frame: NSRect, frontOnly: Bool) {
+    init(frame: NSRect, frontOnly: Bool, destination: String) {
+        self.destination = destination
         super.init(frame: frame, scope: frontOnly ? "仅前台应用" : "全部应用", placeholder: "应用名或窗口标题",
-                   results: "当前桌面的窗口", hint: "↑↓ 选择    ↩ 打开    esc 取消")
+                   results: "当前桌面的窗口", hint: "↑↓ 选择    ↩ 打开    esc 取消", filters: [localOnly, minimizedOnly])
+        localOnly.target = self
+        minimizedOnly.target = self
         query.setAccessibilityLabel("搜索窗口")
         query.delegate = self
         table.dataSource = self
@@ -187,6 +197,20 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         table.target = self
         table.action = #selector(clickRow)
         updateStatus()
+    }
+
+    private static func filterButton(_ title: String, key: String) -> NSButton {
+        let button = NSButton(checkboxWithTitle: "\(title) ⌘\(key)", target: nil, action: #selector(changeFilter))
+        button.controlSize = .small
+        button.setAccessibilityLabel(title)
+        button.keyEquivalent = key
+        button.keyEquivalentModifierMask = .command
+        return button
+    }
+
+    @objc private func changeFilter() {
+        refilter()
+        if query.currentEditor() == nil { makeFirstResponder(query) }
     }
 
     override func clear() {
@@ -212,7 +236,11 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     private func matches(_ results: [WindowSearchResult]) -> [WindowSearchResult] {
         let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
-        return results.filter { $0.matches(terms) }
+        let local = localOnly.state == .on
+        let minimized = minimizedOnly.state == .on
+        return results.filter {
+            (!local || $0.source == destination) && (!minimized || $0.window.isMinimized) && $0.matches(terms)
+        }
     }
 
     private func updateStatus() {

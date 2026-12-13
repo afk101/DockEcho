@@ -6,6 +6,8 @@ enum WindowSearchDefaults {
     static let enabledByDefault = false
     static let frontOnlyByDefault = false
     static let menuTitle = "搜索窗口…"
+    static let localFilterKey = "1"
+    static let minimizedFilterKey = "2"
     static let elementTimeout: Float = 0.2
     static let concurrentReads = 6
 }
@@ -23,6 +25,7 @@ extension UserDefaults {
 enum WindowSearchLayout {
     static let minimum = CGSize(width: 288, height: 162)
     static let width: CGFloat = 572
+    static let compactWidth: CGFloat = 500
     static let header: CGFloat = 58
     static let footer: CGFloat = 36
     static let inset: CGFloat = 8

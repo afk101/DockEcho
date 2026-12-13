@@ -42,7 +42,7 @@ struct WindowSearchContext {
             policy.allowsPanel(on: destination, bundleID: app.bundleID, frame: panel)
     }
 
-    /// The largest overlap is only for the label. Check *every* source before accepting it.
+    /// The largest overlap supplies the filter ID and label. Check *every* source before accepting it.
     func source(at frame: NSRect) -> (id: String, label: String)? {
         guard policy.allowsSource(frame) else { return nil }
         var best = CGFloat.zero

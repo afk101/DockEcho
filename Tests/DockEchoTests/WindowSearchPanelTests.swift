@@ -12,13 +12,15 @@ extension SearchPanel {
 
     func pressSearchKey(_ code: Int) throws {
         let character = try XCTUnwrap([kVK_DownArrow: NSDownArrowFunctionKey, kVK_UpArrow: NSUpArrowFunctionKey,
-                                       kVK_Return: 13, kVK_Escape: 27][code])
+                                       kVK_Return: 13, kVK_Escape: 27, kVK_ANSI_1: 49, kVK_ANSI_2: 50][code])
         let text = String(try XCTUnwrap(UnicodeScalar(character)))
-        let flags: NSEvent.ModifierFlags = character > 255 ? [.function, .numericPad] : []
+        let command = code == kVK_ANSI_1 || code == kVK_ANSI_2
+        let flags: NSEvent.ModifierFlags = command ? .command : (character > 255 ? [.function, .numericPad] : [])
         let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
             timestamp: 0, windowNumber: windowNumber, context: nil, characters: text,
             charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code)))
-        sendEvent(key)
+        if command { XCTAssertTrue(performKeyEquivalent(with: key)) }
+        else { sendEvent(key) }
     }
 }
 
@@ -46,7 +48,7 @@ final class WindowSearchPanelTests: XCTestCase {
             let visible = NSRect(x: 0, y: 0, width: dark ? 350 : 980, height: dark ? 290 : 720)
             let frame = try XCTUnwrap(WindowSearchPanel.placement(in: visible))
             XCTAssertTrue(visible.contains(frame))
-            let panel = WindowSearchPanel(frame: frame, frontOnly: false)
+            let panel = WindowSearchPanel(frame: frame, frontOnly: false, destination: "a")
             panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
             XCTAssertEqual(panel.animationBehavior, .none)
@@ -111,7 +113,7 @@ final class WindowSearchPanelTests: XCTestCase {
     func testRefiningAndClearingTextRetainsSameWindowNotTitleOrRow() throws {
         _ = NSApplication.shared
         let frame = try XCTUnwrap(WindowSearchPanel.placement(in: NSRect(x: 0, y: 0, width: 800, height: 500)))
-        let panel = WindowSearchPanel(frame: frame, frontOnly: false)
+        let panel = WindowSearchPanel(frame: frame, frontOnly: false, destination: "a")
         defer { panel.clear() }
         XCTAssertTrue(panel.makeFirstResponder(panel.query))
         var picked = [pid_t]()
@@ -127,6 +129,49 @@ final class WindowSearchPanelTests: XCTestCase {
         XCTAssertEqual(panel.table.selectedRow, 2)
         try panel.pressSearchKey(kVK_Return)
         XCTAssertEqual(picked, [3, 3])
+    }
+
+    func testStackedFiltersUseDisplayIDNotLabelAndKeepSelectionWhenMoreResultsArrive() throws {
+        _ = NSApplication.shared
+        // Deliberately disagree with the sample's 本屏 label: this panel opened on b.
+        let panel = WindowSearchPanel(frame: NSRect(origin: .zero, size: WindowSearchLayout.minimum),
+                                      frontOnly: false, destination: "b")
+        defer { panel.clear() }
+        XCTAssertTrue(panel.makeFirstResponder(panel.query))
+        var picked = [pid_t]()
+        panel.onChoose = { picked.append($0.window.pid) }
+        try panel.typeSearch("同名")
+        panel.append([sample(1, "编辑器", "同名"), sample(2, "编辑器", "同名", remote: true),
+                      sample(3, "编辑器", "同名", minimized: true),
+                      sample(4, "编辑器", "同名", remote: true, minimized: true),
+                      sample(5, "编辑器", "同名", remote: true, minimized: true)], finished: false)
+        let content = try XCTUnwrap(panel.contentView)
+        content.layoutSubtreeIfNeeded()
+        for button in [panel.localOnly, panel.minimizedOnly] {
+            XCTAssertEqual(button.state, .off)
+            XCTAssertGreaterThanOrEqual(button.frame.width, button.intrinsicContentSize.width)
+            XCTAssertTrue(content.bounds.contains(button.convert(button.bounds, to: content)))
+        }
+        try panel.pressSearchKey(kVK_ANSI_2)
+        XCTAssertEqual(panel.table.numberOfRows, 3)
+        try panel.pressSearchKey(kVK_DownArrow)
+        try panel.pressSearchKey(kVK_DownArrow)
+        try panel.pressSearchKey(kVK_ANSI_1)
+        XCTAssertEqual(panel.table.numberOfRows, 2)
+        XCTAssertEqual(panel.table.selectedRow, 1)
+        panel.append([sample(6, "日历", "同名", remote: true), sample(7, "日历", "同名", minimized: true),
+                      sample(8, "日历", "同名", remote: true, minimized: true),
+                      sample(9, "日历", "其他", remote: true, minimized: true)], finished: true)
+        XCTAssertEqual(panel.status.stringValue, "3 个窗口")
+        XCTAssertEqual(panel.table.selectedRow, 1)
+        try panel.pressSearchKey(kVK_Return)
+        panel.minimizedOnly.performClick(nil)
+        XCTAssertEqual(panel.table.numberOfRows, 5)
+        panel.localOnly.performClick(nil)
+        XCTAssertEqual(panel.table.numberOfRows, 8)
+        XCTAssertEqual(panel.query.stringValue, "同名")
+        try panel.pressSearchKey(kVK_Return)
+        XCTAssertEqual(picked, [5, 5])
     }
 
     private func capture(_ content: NSView, dark: Bool) throws {

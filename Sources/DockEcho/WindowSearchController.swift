@@ -45,7 +45,7 @@ final class WindowSearchController {
         guard hasAccess() else { explainAccess(); return }
         frontOnly = defaults.windowSearchFrontOnly
         let apps = applications(frontOnly).filter(context.allows)
-        let panel = WindowSearchPanel(frame: frame, frontOnly: frontOnly)
+        let panel = WindowSearchPanel(frame: frame, frontOnly: frontOnly, destination: context.destination)
         self.panel = panel
         panel.onDismiss = { [weak self] in self?.dismiss() }
         panel.onChoose = { [weak self] in self?.choose($0, context) }
