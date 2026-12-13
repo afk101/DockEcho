@@ -293,7 +293,8 @@ final class DockController: ObservableObject {
 
     /// One copy per display, keyed by display id (stable when displays are added, removed or reordered).
     private var windows: [CGDirectDisplayID: DockWindow] = [:]
-    private var items: [DockItem] = []
+    /// One unfiltered list per effective choice (nil = system), shared by copies and window samples.
+    private var itemsByGroup: [UUID?: [DockItem]] = [:]
     private var regularApplications: [NSRunningApplication] = []
     private var runningApplicationsObservation: NSKeyValueObservation?
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
@@ -388,6 +389,7 @@ final class DockController: ObservableObject {
         style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
                           reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
                           reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
+        let previous = profiles
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
             for screen in connectedScreens() {
@@ -395,6 +397,13 @@ final class DockController: ObservableObject {
                 let preferences = DisplayPreferences.load(for: key, defaults: defaults)
                 if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
             }
+        }
+        let overrides = Set(profiles.values.compactMap(\.preferences.pinSetID))
+        panels.pinSets.trackDisplayOverrides(overrides)
+        let global = panels.pinSets.active?.id
+        itemsByGroup = itemsByGroup.filter { $0.key == global || $0.key.map(overrides.contains) == true }
+        for (id, window) in windows where previous[id]?.preferences.pinSetID != profiles[id]?.preferences.pinSetID {
+            resetPinHover(in: window)
         }
         updateCover()
         syncMirrors(refreshExisting: true)
@@ -507,7 +516,7 @@ final class DockController: ObservableObject {
             windows.values.forEach { $0.updateBadges([:]); $0.clearOverlap() }
         } else if prefsTimer != nil {
             // A refresh during protection deliberately omitted persistent-others.
-            items = modelItems(for: settings)
+            itemsByGroup.removeAll(keepingCapacity: true)
         }
         if protected { updateWindowSampling() }
         layoutWindows()
@@ -569,7 +578,7 @@ final class DockController: ObservableObject {
             let counts = await withTaskCancellationHandler { await sample.value } onCancel: { sample.cancel() }
             guard !Task.isCancelled, let self else { return }
             self.countRefresh = nil
-            if self.windowSample.receive(counts) { self.layoutWindows(sampleOnly: true) }
+            if self.windowSample.receive(counts) { self.layoutWindows(change: .sample) }
             // A resize or change to local running items may have moved a shelf since the read.
             let now = Date()
             for (id, shelf) in shelves {
@@ -595,9 +604,12 @@ final class DockController: ObservableObject {
     }
 
     func refreshAccessoryItems() {
-        let trayChanged = DockModel.syncFileTray(in: &items, defaults: defaults)
-        let pinsChanged = DockModel.syncWindowPins(in: &items, defaults: defaults)
-        if trayChanged || pinsChanged { layoutWindows() }
+        var changed = false
+        for index in itemsByGroup.values.indices {
+            if DockModel.syncFileTray(in: &itemsByGroup.values[index], defaults: defaults) { changed = true }
+            if DockModel.syncWindowPins(in: &itemsByGroup.values[index], defaults: defaults) { changed = true }
+        }
+        if changed { layoutWindows() }
     }
 
     private func updateCover() {
@@ -618,22 +630,30 @@ final class DockController: ObservableObject {
         if wasCovered != cover.coveredDisplay { syncMirrors(refreshExisting: false) }
     }
 
-    private func replacePins() {
+    private func resetPinHover(in window: DockWindow) {
         // Do not resume the previous slot under a stationary pointer. A pending drag and
-        // a deferred single-click are retired by IconsView.configure during refreshItems.
-        if hoverSource != nil { dismissPreviews() }
-        windows.values.forEach { $0.resetHover() }
-        refreshItems()
+        // a deferred single-click are retired by IconsView.configure during the update.
+        if hoverSource === window { dismissPreviews() }
+        window.resetHover()
+    }
+
+    private func replacePins() {
+        itemsByGroup.removeAll(keepingCapacity: true)
+        layoutWindows(change: .pins)
     }
 
     private func refreshItems() {
         cancelWindowRead()
-        items = modelItems(for: settings)
+        itemsByGroup.removeAll(keepingCapacity: true)
         layoutWindows()
     }
 
-    private func modelItems(for settings: DockSettings) -> [DockItem] {
-        buildItems(settings, regularApplications, defaults, panels.pinSets.active)
+    private func modelItems(for display: DisplayPreferences) -> [DockItem] {
+        let group = panels.pinSets.effective(for: display)
+        if let items = itemsByGroup[group?.id] { return items }
+        let items = buildItems(settings, regularApplications, defaults, group)
+        itemsByGroup[group?.id] = items
+        return items
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
@@ -676,14 +696,14 @@ final class DockController: ObservableObject {
     /// One copy per target display: copies of displays that are still there are kept,
     /// new displays get one, displays that are gone (or now show the real Dock) lose theirs.
     func reconcileWindows() {
-        let system = DockSettings.load()
-        applyDockSnapshot(system, items: modelItems(for: system))
+        applyDockSnapshot(DockSettings.load())
         updateAutohideTimer()
     }
 
-    func applyDockSnapshot(_ system: DockSettings, items: [DockItem]) {
+    func applyDockSnapshot(_ system: DockSettings, items: [DockItem]? = nil) {
         settings = system
-        self.items = items
+        itemsByGroup.removeAll(keepingCapacity: true)
+        if let items { itemsByGroup[panels.pinSets.active?.id] = items }
         refreshDisplayPreferences()
     }
 
@@ -722,21 +742,26 @@ final class DockController: ObservableObject {
         updateWindowSampling()
     }
 
-    private func layoutWindows(sampleOnly: Bool = false) {
+    private enum LayoutChange { case all, sample, pins }
+
+    private func layoutWindows(change: LayoutChange = .all) {
         for screen in connectedScreens() {
             guard let window = windows[ScreenGeometry.displayID(screen)] else { continue }
-            layout(window, on: screen, sampleOnly: sampleOnly)
+            layout(window, on: screen, change: change)
         }
     }
 
-    private func layout(_ window: DockWindow, on screen: NSScreen, sampleOnly: Bool = false) {
+    private func layout(_ window: DockWindow, on screen: NSScreen, change: LayoutChange = .all) {
         let id = ScreenGeometry.displayID(screen)
         guard let profile = profiles[id] else { return }
+        let items = modelItems(for: profile.preferences)
         let copy = DockModel.contents(items, on: profile.key, mode: profile.preferences.runningItems,
                                       sample: windowSample.latest)
         window.updateWindowCounts(style.appearance.showsWindowCounts ? copy.counts : [:])
         // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
-        guard !sampleOnly || window.items != copy.items else { return }
+        // A global switch must likewise leave a copy with unchanged pins alone.
+        guard change == .all || window.items != copy.items else { return }
+        if change == .pins { resetPinHover(in: window) }
         window.update(items: copy.items, settings: profile.preferences.applying(to: settings), on: screen,
                       centerTiles: cover.coveredDisplay == id, style: style,
                       hideOnOverlap: profile.preferences.hideOnOverlap)

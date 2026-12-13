@@ -52,7 +52,8 @@ final class PinSetStore: ObservableObject {
     let changed = PassthroughSubject<Bool, Never>()
     @Published private var catalog = Catalog()
     @Published private(set) var issue: PinSetIssue?
-    @Published private(set) var missing = Set<String>()
+    @Published private var missingByGroup = [UUID: Set<String>]()
+    private var displayOverrides = Set<UUID>()
     private var saved: Data?
     private var check: Task<Void, Never>?
 
@@ -61,6 +62,7 @@ final class PinSetStore: ObservableObject {
     var selected: PinSet? { groups.first { $0.id == catalog.selection } }
     var active: PinSet? { enabled ? selected : nil }
     var canSwitch: Bool { enabled && !defaults.presentationProtected }
+    var missing: Set<String> { active.flatMap { missingByGroup[$0.id] } ?? [] }
 
     /// A deleted group follows global, even if a new group reuses its name.
     func overrideGroup(for display: DisplayPreferences) -> PinSet? {
@@ -83,7 +85,7 @@ final class PinSetStore: ObservableObject {
         }
         saved = data
         catalog = stored
-        missing = active?.missing ?? []
+        resetInstallationCheck()
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -167,27 +169,47 @@ final class PinSetStore: ObservableObject {
             return
         }
         let previous = active
+        let enabledChanged = enabled != next.enabled
         saved = data
         catalog = next
         issue = nil
-        let stripChanged = previous?.id != active?.id || previous?.applications != active?.applications
-        if stripChanged {
-            check?.cancel()
-            check = nil
-            missing = active?.missing ?? []
-        }
+        // Enabling overrides can change copies even when the global choice stays system.
+        let stripChanged = enabledChanged || previous?.id != active?.id || previous?.applications != active?.applications
+        if stripChanged { resetInstallationCheck() }
         changed.send(stripChanged)
+    }
+
+    func trackDisplayOverrides(_ ids: Set<UUID>) {
+        guard ids != displayOverrides else { return }
+        displayOverrides = ids
+        // Existing strips are cached. Don't acknowledge a replacement before the next tick repaints it.
+        resetInstallationCheck(preserving: missingByGroup)
+    }
+
+    /// Different groups can pin different installations with the same bundle identifier.
+    private var monitoredGroups: [UUID: PinSet] {
+        guard enabled else { return [:] }
+        let used = groups.filter { $0.id == catalog.selection || displayOverrides.contains($0.id) }
+        return Dictionary(uniqueKeysWithValues: used.map { ($0.id, $0) })
+    }
+
+    private func resetInstallationCheck(preserving known: [UUID: Set<String>] = [:]) {
+        check?.cancel()
+        check = nil
+        missingByGroup = monitoredGroups.mapValues { known[$0.id] ?? $0.missing }
     }
 
     /// Piggyback on the existing preference tick. An old group's result cannot repaint its successor.
     func checkInstallations() {
-        guard check == nil, canSwitch, let group = active, !group.applications.isEmpty else { return }
+        guard check == nil, canSwitch else { return }
+        let monitored = monitoredGroups
+        guard monitored.values.contains(where: { !$0.applications.isEmpty }) else { return }
         check = Task { [weak self] in
-            let result = await Task.detached(priority: .utility) { group.missing }.value
+            let result = await Task.detached(priority: .utility) { monitored.mapValues(\.missing) }.value
             guard !Task.isCancelled, let self else { return }
             self.check = nil
-            guard self.canSwitch, result != self.missing else { return }
-            self.missing = result
+            guard self.canSwitch, result != self.missingByGroup else { return }
+            self.missingByGroup = result
             self.changed.send(true)
         }
     }
