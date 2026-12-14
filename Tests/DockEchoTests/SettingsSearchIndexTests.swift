@@ -33,6 +33,10 @@ final class SettingsSearchIndexTests: XCTestCase {
         XCTAssertTrue(SettingsSearchIndex.results(for: "/Users/项目/工作区").isEmpty)
         XCTAssertEqual(SettingsSearchIndex.results(for: "ｖｓＣｏｄｅ").first?.title, "VS Code 正式版")
         XCTAssertEqual(SettingsSearchIndex.results(for: "选择显示器").first?.key, "screen")
+        XCTAssertEqual(SettingsSearchIndex.results(for: "组名").prefix(2).map(\.key), ["group-name", "pin-name"])
+        XCTAssertEqual(SettingsSearchIndex.results(for: "删除组").map(\.key), ["delete-group", "delete-pins"])
+        XCTAssertEqual(SettingsSearchIndex.results(for: "组名 启动组").first?.key, "group-name")
+        XCTAssertEqual(SettingsSearchIndex.results(for: "组名 工具集").first?.key, "pin-name")
     }
 
     func testCurrentFeatureAliasesAndFifthRoundContracts() {

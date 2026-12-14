@@ -26,8 +26,9 @@ final class SettingsSearchTargetTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
         let table = try XCTUnwrap(ui.controls(NSTableView.self).first)
         window.setContentSize(SettingsWindowLayout.minimumSize)
-        // The two concurrent features and the custom launch resource menu are joined at integration.
-        let pending = ["window-pin-shortcut", "launch-group-dock-entry", "launch-group-choice", "group-resources"]
+        // The two concurrent features and custom launch group controls are joined at integration.
+        let pending = ["window-pin-shortcut", "launch-group-dock-entry", "launch-group-choice",
+                       "current-group", "group-name", "group-resources"]
         var verified = 0
         for (index, page) in SettingsCategory.allCases.enumerated() {
             table.selectRowIndexes([index], byExtendingSelection: false)

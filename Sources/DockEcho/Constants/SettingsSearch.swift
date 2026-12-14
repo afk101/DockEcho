@@ -47,7 +47,10 @@ enum SettingsSearchIndex {
         add("quick-scope", .projects, "项目查找", "匹配范围", "名称 路径 查找项目", after: "quick-pick")
         let groups = LaunchGroupDefaults.title
         add("launch-groups", .projects, groups, "启用项目启动组", "批量打开")
-        add("new-group", .projects, groups, "新建组", "当前启动组 组名 重命名 删除组", after: "launch-groups")
+        add("new-group", .projects, groups, "新建组", "创建启动组", after: "launch-groups")
+        add("current-group", .projects, groups, "当前启动组", "切换启动组", after: "new-group")
+        add("group-name", .projects, groups, "组名", "重命名启动组", after: "new-group")
+        add("delete-group", .projects, groups, "删除组…", "移除启动组", after: "new-group")
         add("group-resources", .projects, groups, "添加资源", "勾选随组打开的资源 更换应用", after: "new-group")
         add("launch-group-dock-entry", .projects, groups, "在副本显示启动组入口", "启动组图标 Dock 程序坞图标 Launch Group", after: "launch-groups")
         add("launch-group-choice", .projects, groups, "点击时显示", "指定组 上次所选", after: "launch-group-dock-entry")
@@ -75,8 +78,9 @@ enum SettingsSearchIndex {
         add("presentation", .privacy, "", PreviewPrivacyKeys.presentationTitle, "共享屏幕 隐藏敏感内容")
         add("pause", .privacy, "预览限制", "暂停所有预览", "文件夹 窗口")
         add("mirrors", .privacy, "预览限制", "自动停用镜像屏预览", "投屏 镜像保护")
-        add("exclude-app", .privacy, "按应用停用", "不显示所选应用的窗口", "排除应用 添加应用")
-        add("exclude-screen", .privacy, "预览限制", "按显示器停用", "排除屏幕")
+        add("privacy-lists", .privacy, "预览限制", "查看应用和显示器限制", "停用列表")
+        add("exclude-app", .privacy, "按应用停用", "不显示所选应用的窗口", "排除应用 添加应用", after: "privacy-lists")
+        add("exclude-screen", .privacy, "预览限制", "按显示器停用", "排除屏幕", after: "privacy-lists")
 
         add("hide", .displays, "", "暂时隐藏所有副本", "恢复显示")
         let display = "显示器"
@@ -102,8 +106,10 @@ enum SettingsSearchIndex {
         add("pin-sets", .displays, pins, "启用固定工具集", "固定应用")
         add("copy-pin", .displays, pins, CopyPinDefaults.title, "副本右键固定应用", after: "pin-sets")
         add("pin-recent", .displays, pins, CopyPinDefaults.recentTitle, "右键固定最近应用", after: "copy-pin")
-        add("global-pins", .displays, pins, "全局工具集", "新建工具集 跟随系统", after: "pin-sets")
-        add("pin-name", .displays, pins, "组名", "重命名 删除组", after: "global-pins")
+        add("global-pins", .displays, pins, "全局工具集", "跟随系统", after: "pin-sets")
+        add("new-pins", .displays, pins, "新建工具集", "创建工具集", after: "pin-sets")
+        add("pin-name", .displays, pins, "组名", "重命名工具集", after: "global-pins")
+        add("delete-pins", .displays, pins, "删除组…", "移除工具集", after: "global-pins")
         add("pin-apps", .displays, pins, "固定应用", "添加应用 排序 上移 下移 移除", after: "global-pins")
 
         let drop = "文件拖放"

@@ -222,6 +222,13 @@ extension SettingsSidebarSearchTests {
         XCTAssertTrue(screen.field.stringValue.isEmpty)
         XCTAssertTrue(screen.field.recentSearches.isEmpty)
         XCTAssertFalse(screen.window.undoManager?.canUndo == true)
+        // Leaving protection does not grant the search UI permission to open hidden lists.
+        try screen.type("排除屏幕")
+        try screen.key("\r", 36)
+        let reveal = try XCTUnwrap(screen.target("privacy-lists").control as? NSButton)
+        XCTAssertEqual(reveal.title, "查看应用和显示器限制")
+        XCTAssertTrue(screen.ui.controls(NSTextField.self).contains { $0.stringValue.contains("名单尚未展开") })
+        XCTAssertNil(SettingsSearchLocation(try XCTUnwrap(SettingsSearchIndex.item("exclude-screen")), in: screen.content))
         let sensitive = "/Users/Example/设计稿  私人文件夹"
         XCTAssertEqual(try screen.type(sensitive).numberOfRows, 0)
         screen.settings.privacy.presentationProtected = true

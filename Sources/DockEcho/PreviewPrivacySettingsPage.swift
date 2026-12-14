@@ -84,6 +84,7 @@ struct PreviewPrivacySettingsPage: View {
             SettingsRow("不显示所选应用的窗口", detail: selectionError ?? "在所有显示器上生效。") {
                 SettingsButton(title: "添加应用…", action: addApp).fixedSize()
             }
+            .settingsSearchTarget("privacy-lists")
             ForEach(privacy.rules.excludedApps, id: \.self) { id in
                 let name = appName(id)
                 Divider()
