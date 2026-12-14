@@ -105,6 +105,7 @@ final class IconsView: NSView, NSMenuDelegate {
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
     private var anchor: Int?
     private weak var trackingMenu: NSMenu?
+    private weak var pendingPin: CopyPinMenu?
     private var dropIndex: Int?
     var holdsShelfOpen: Bool { trackingMenu != nil || dropIndex != nil }
     private var dropIdentity: FileDragID?
@@ -176,6 +177,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
                    style: DockStyle = DockStyle()) {
+        pendingPin?.retire()
         mouseShortcuts.cancel()
         if let dock = window as? DockWindow { panels.dragWindows?.removed(dock) }
         highlightDrop(nil)
@@ -851,6 +853,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        pendingPin?.retire()
         mouseShortcuts.interrupt()
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
@@ -893,6 +896,9 @@ final class IconsView: NSView, NSMenuDelegate {
         add(item.isRunning ? "Show" : "Open", #selector(menuOpen(_:)))
         if item.kind == .app || item.kind == .folder {
             add("Show in Finder", #selector(menuReveal(_:)))
+        }
+        if item.kind == .app, let action = CopyPinMenu(in: menu, at: i, icons: self) {
+            pendingPin = action
         }
         if item.kind == .app, item.id == TrashMenuConstants.finderID {
             panels.pinSetMenu.add(to: menu)

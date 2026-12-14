@@ -17,6 +17,10 @@ struct PinSet: Codable, Equatable, Identifiable {
         Set(applications.filter { !$0.isInstalledApp }.map(\.application.identifier))
     }
 
+    func contains(_ app: LaunchTarget) -> Bool {
+        applications.contains { $0.url.path == app.url.path || $0.application.identifier == app.application.identifier }
+    }
+
     var valid: Bool {
         guard !name.isEmpty, name.count <= PinSetDefaults.nameLimit, name != PinSetDefaults.system,
               name == name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -129,10 +133,40 @@ final class PinSetStore: ObservableObject {
     func add(_ url: URL, to id: UUID) {
         guard canSwitch, let group = selected, group.id == id else { return }
         guard let app = try? LaunchTarget(.application, url: url) else { issue = .application; return }
-        guard !group.applications.contains(where: {
-            $0.url.path == app.url.path || $0.application.identifier == app.application.identifier
-        }) else { issue = .duplicate; return }
+        guard !group.contains(app) else { issue = .duplicate; return }
         edit(id) { $0.append(app) }
+    }
+
+    /// A menu represents the displayed set (including its order), not the global editor selection.
+    struct CopyPin: Equatable {
+        let display: String
+        let group: PinSet
+        let item: DockItem
+        let target: LaunchTarget
+    }
+
+    func copyPin(for item: DockItem, on display: String) -> CopyPin? {
+        guard canSwitch, defaults.bool(forKey: CopyPinDefaults.enabled),
+              item.kind == .app, item.pin == nil, item.id != TrashMenuConstants.finderID,
+              item.runningOnly == item.isRunning, item.isRunning || defaults.bool(forKey: CopyPinDefaults.includeRecent)
+        else { return nil }
+        let profile = DisplayPreferences.load(for: display, defaults: defaults)
+        guard profile.isEnabled, let group = effective(for: profile) else { return nil }
+        let rules = PreviewPrivacyRules(defaults)
+        let screens = PreviewPrivacyDisplay.connected(checkMirrors: rules.hideMirrors)
+        let policy = PreviewPrivacyPolicy(rules: rules, displays: screens)
+        guard policy.allowsPanel(on: display, bundleID: item.id),
+              let app = try? LaunchTarget(.application, url: item.url), app.application.identifier == item.id,
+              app.url.path == item.url.standardizedFileURL.path, !group.contains(app) else { return nil }
+        return CopyPin(display: display, group: group, item: item, target: app)
+    }
+
+    func append(_ pin: CopyPin) {
+        guard copyPin(for: pin.item, on: pin.display) == pin,
+              let i = groups.firstIndex(where: { $0.id == pin.group.id }) else { return }
+        var next = catalog
+        next.groups[i].applications.append(pin.target)
+        save(next)
     }
 
     func remove(_ app: LaunchTarget, from id: UUID) {
@@ -168,13 +202,13 @@ final class PinSetStore: ObservableObject {
             issue = .write
             return
         }
-        let previous = active
-        let enabledChanged = enabled != next.enabled
+        // An override may change while global stays on another group (or system). Invalidate
+        // the shared strip cache only after readback; a rename still leaves every strip intact.
+        let stripChanged = enabled != next.enabled || catalog.selection != next.selection
+            || groups.map(\.applications) != next.groups.map(\.applications)
         saved = data
         catalog = next
         issue = nil
-        // Enabling overrides can change copies even when the global choice stays system.
-        let stripChanged = enabledChanged || previous?.id != active?.id || previous?.applications != active?.applications
         if stripChanged { resetInstallationCheck() }
         changed.send(stripChanged)
     }
