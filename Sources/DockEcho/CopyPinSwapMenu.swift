@@ -5,12 +5,21 @@ import Combine
 @MainActor
 final class CopyPinSwapMenu: NSObject {
     private typealias C = CopyPinSwapDefaults
+    // 每一层都可能先收到演示保护通知。清空标题不会清空手动设置的辅助名称。
+    private final class Choices: NSMenu {
+        override func removeAllItems() {
+            items.forEach { $0.setAccessibilityLabel(nil) }
+            super.removeAllItems()
+        }
+    }
+
     private let request: PinSetStore.CopyPinSwap
     private let index: Int
     private weak var source: DockWindow?
     private weak var store: PinSetStore?
     private weak var parent: NSMenu?
     private weak var root: NSMenuItem?
+    private weak var options: NSMenu?
     private var observers = Set<AnyCancellable>()
     var feedback: (NSScreen) -> Void = CopyPinSwapMenu.showFailure
 
@@ -32,6 +41,7 @@ final class CopyPinSwapMenu: NSObject {
         let title = "\(C.menuTitle)（当前第 \(request.source + 1) 位）"
         let root = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
         root.submenu = choices
+        options = choices
         self.root = root
         observe(dock, store)
     }
@@ -42,7 +52,7 @@ final class CopyPinSwapMenu: NSObject {
     }
 
     private func submenu() -> NSMenu {
-        let menu = NSMenu(title: C.menuTitle)
+        let menu = Choices(title: C.menuTitle)
         menu.autoenablesItems = false
         let name = request.group.name
         let heading = menu.addItem(withTitle: "「\(shortened(name))」· \(C.shared)", action: nil, keyEquivalent: "")
@@ -102,17 +112,17 @@ final class CopyPinSwapMenu: NSObject {
 
     func retire() {
         observers.removeAll()
-        guard let root else { return }
+        let root = self.root, options = self.options
         self.root = nil
-        root.isHidden = true
-        root.title = ""
-        root.submenu?.items.forEach { $0.setAccessibilityLabel(nil) }
-        root.submenu?.discardPrivateItems()
-        root.submenu = nil
+        self.options = nil
+        root?.isHidden = true
+        root?.title = ""
+        options?.discardPrivateItems()
+        root?.submenu = nil
     }
 
     @objc private func choose(_ sender: NSMenuItem) {
-        guard let parent, let root, root.menu === parent, let submenu = root.submenu, sender.menu === submenu,
+        guard let parent, let root, root.menu === parent, let options, root.submenu === options, sender.menu === options,
               sender.isEnabled, sender.representedObject as? CopyPinSwapMenu === self else { return }
         let slot = sender.tag
         retire()

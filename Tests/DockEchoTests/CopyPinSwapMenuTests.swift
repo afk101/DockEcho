@@ -103,6 +103,40 @@ final class CopyPinSwapMenuTests: XCTestCase {
         XCTAssertNil(command(try menu(copy)))
     }
 
+    func testPrivacyCanDiscardTheSubmenuBeforeTheParent() throws {
+        let f = try SwapFixture()
+        defer { f.clean() }
+        let copy = try PinSetCopy(f.store, systemPin: f.global.applications[0].url, running: [])
+        defer { copy.host.copiesHidden = true }
+        let source = try menu(copy)
+        let row = try target(source, 8)
+        let list = try XCTUnwrap(row.menu)
+        let header = try XCTUnwrap(list.items.first)
+        // 每层菜单分别观察演示保护，不能依赖父菜单先收到通知。
+        list.discardPrivateItems()
+        XCTAssertNotEqual(header.accessibilityLabel()?.contains(f.group.name), true)
+        XCTAssertNotEqual(row.accessibilityLabel()?.contains("应用 8"), true)
+        XCTAssertNil(row.representedObject)
+        XCTAssertNil(row.toolTip)
+        withExtendedLifetime(source) {}
+    }
+
+    func testDetachedSubmenuRetiresWhenProtectionChanges() throws {
+        let f = try SwapFixture()
+        defer { f.clean() }
+        let copy = try PinSetCopy(f.store, systemPin: f.global.applications[0].url, running: [])
+        defer { copy.host.copiesHidden = true }
+        let source = try menu(copy)
+        let row = try target(source, 8)
+        let list = try XCTUnwrap(row.menu)
+        command(source)?.submenu = nil
+        PreviewPrivacy(defaults: f.defaults).excludeApp(f.item(7).id, true)
+        XCTAssertTrue(list.items.isEmpty)
+        XCTAssertNil(row.toolTip)
+        XCTAssertNil(row.action)
+        XCTAssertNotEqual(row.accessibilityLabel()?.contains("应用 8"), true)
+    }
+
     func testRetainedActionCannotWriteAfterAnInterruptionEvenIfRestored() throws {
         let f = try SwapFixture()
         defer { f.clean() }
