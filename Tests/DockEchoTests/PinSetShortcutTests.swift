@@ -37,7 +37,11 @@ final class PinSetShortcutTests: XCTestCase {
             if reopening {
                 XCTAssertEqual(try picker().titleOfSelectedItem, "⌃⌥ + 1–9")
                 XCTAssertEqual(f.registrar.callbacks.count, 9)
-                try ui.choose("关闭")
+                // The location indicator above global shortcuts also has a “关闭” item.
+                let menu = try XCTUnwrap(picker().menu)
+                let off = try XCTUnwrap(menu.item(withTitle: "关闭"))
+                menu.performActionForItem(at: menu.index(of: off))
+                ui.settle()
                 XCTAssertNil(manager.pinModifiers)
                 XCTAssertTrue(f.registrar.callbacks.isEmpty)
             } else {
