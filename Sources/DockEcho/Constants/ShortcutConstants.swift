@@ -34,6 +34,7 @@ enum ShortcutAction: String, CaseIterable {
     case openWindowSearch = "shortcutOpenWindowSearch"
     case openWindowPins = "shortcutOpenWindowPins"
     case moveFocusedWindow = "shortcutMoveFocusedWindow"
+    case openTools = "shortcutOpenTools"
 
     var title: String {
         switch self {
@@ -42,6 +43,7 @@ enum ShortcutAction: String, CaseIterable {
         case .openWindowSearch: return "搜索窗口"
         case .openWindowPins: return WindowPinDefaults.title
         case .moveFocusedWindow: return "移动当前窗口"
+        case .openTools: return "打开小工具"
         }
     }
 }
@@ -59,5 +61,6 @@ extension Notification.Name {
     static let dockEchoOpenWindowSearchRequested = Notification.Name("DockEcho.openWindowSearchRequested")
     static let dockEchoOpenWindowPinsRequested = Notification.Name("DockEcho.openWindowPinsRequested")
     static let dockEchoMoveFocusedWindowRequested = Notification.Name("DockEcho.moveFocusedWindowRequested")
+    static let dockEchoOpenToolsRequested = Notification.Name("DockEcho.openToolsRequested")
     static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
 }

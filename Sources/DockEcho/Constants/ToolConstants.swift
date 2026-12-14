@@ -19,6 +19,10 @@ enum ToolPreferences {
     static let showsSeconds = false
 }
 
+extension UserDefaults {
+    var toolsAvailable: Bool { !presentationProtected && bool(forKey: ToolPreferences.enabledKey) }
+}
+
 enum ToolLayout {
     static let title = "小工具"
     static let menuTitle = "小工具…"

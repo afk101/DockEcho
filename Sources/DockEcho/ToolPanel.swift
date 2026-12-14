@@ -41,7 +41,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         if !isEnabled { close() }
     }
 
-    var isEnabled: Bool { !defaults.presentationProtected && defaults.bool(forKey: ToolPreferences.enabledKey) }
+    var isEnabled: Bool { defaults.toolsAvailable }
 
     func show(on screen: NSScreen? = nil) {
         guard isEnabled, let target = viewport(screen), !target.isEmpty else { return }

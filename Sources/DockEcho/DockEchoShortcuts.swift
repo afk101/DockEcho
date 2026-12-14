@@ -15,6 +15,7 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private(set) var searchEnabled = false
     @Published private var windowPinsAvailable = false
     @Published private var focusedMoveAvailable = false
+    @Published private var toolsAvailable = false
     @Published private(set) var pinsAvailable = false
     @Published private(set) var pinModifiers: UInt32?
     @Published private(set) var pinFeedback: String?
@@ -101,6 +102,12 @@ final class DockEchoShortcuts: ObservableObject {
             if !pins && recording == .openWindowPins { cancelRecording() }
             restore(.openWindowPins)
         }
+        let tools = defaults.toolsAvailable
+        if toolsAvailable != tools {
+            toolsAvailable = tools
+            if !tools && recording == .openTools { cancelRecording() }
+            restore(.openTools)
+        }
     }
 
     func refreshFileTray() {
@@ -185,6 +192,7 @@ final class DockEchoShortcuts: ObservableObject {
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
         case .moveFocusedWindow: return focusedMoveAvailable
+        case .openTools: return toolsAvailable
         }
     }
 
@@ -310,6 +318,7 @@ final class DockEchoShortcuts: ObservableObject {
         case .openFileTray: request = .dockEchoOpenFileTrayRequested
         case .openWindowSearch: request = .dockEchoOpenWindowSearchRequested
         case .openWindowPins: request = .dockEchoOpenWindowPinsRequested
+        case .openTools: request = .dockEchoOpenToolsRequested
         case .moveFocusedWindow:
             // 下一屏以焦点窗为准，不能依赖指针所在屏。仅在指针模式记录按键时的目标。
             let pointer = defaults.focusedWindowTarget == .pointer ? pointerDisplay() : nil
