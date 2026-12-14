@@ -21,6 +21,7 @@ struct SystemSettingsGroups: View {
 private struct WindowSearchSettingsGroup: View {
     @AppStorage(WindowSearchDefaults.enabled) private var enabled = WindowSearchDefaults.enabledByDefault
     @AppStorage(WindowSearchDefaults.frontOnly) private var frontOnly = WindowSearchDefaults.frontOnlyByDefault
+    @AppStorage(WindowSearchDefaults.location) private var location = WindowSearchLocationMode.off
     @AppStorage(WindowSearchDefaults.moveHere) private var moveHere = WindowSearchDefaults.moveHereByDefault
 
     var body: some View {
@@ -36,6 +37,19 @@ private struct WindowSearchSettingsGroup: View {
                 .labelsHidden()
                 .fixedSize()
                 .disabled(!enabled)
+            }
+            Divider()
+            SettingsRow(WindowSearchDefaults.locationTitle, detail: WindowSearchDefaults.locationHelp) {
+                Picker(WindowSearchDefaults.locationTitle, selection: $location) {
+                    ForEach(WindowSearchLocationMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!enabled)
+                .accessibilityHint(WindowSearchDefaults.locationHelp)
             }
             Divider()
             SettingsToggle(WindowSearchDefaults.moveTitle, detail: WindowSearchDefaults.moveHelp, isOn: $moveHere)

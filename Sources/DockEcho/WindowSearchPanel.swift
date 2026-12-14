@@ -190,7 +190,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     var onMove: ((WindowSearchResult) -> Void)?
 
     init(frame: NSRect, frontOnly: Bool, destination: String, moveHere: Bool = false,
-         locationMode: WindowSearchLocationMode = .off) {
+         locationMode: WindowSearchLocationMode = UserDefaults.standard.windowSearchLocation) {
         self.locationMode = locationMode
         self.destination = destination
         scopeName = frontOnly ? "仅前台应用" : "全部应用"

@@ -4,6 +4,9 @@ enum WindowSearchDefaults {
     static let enabled = "windowSearchEnabled"
     static let frontOnly = "windowSearchFrontOnly"
     static let moveHere = "windowSearchMoveHere"
+    static let location = "windowSearchLocation"
+    static let locationTitle = "位置示意"
+    static let locationHelp = "小框标出窗口在所属屏幕的位置，不抓屏。最小化或跨屏时不显示。"
     static let enabledByDefault = false
     static let frontOnlyByDefault = false
     static let moveHereByDefault = false
@@ -24,6 +27,10 @@ extension UserDefaults {
 
     var windowSearchFrontOnly: Bool {
         object(forKey: WindowSearchDefaults.frontOnly) as? Bool ?? WindowSearchDefaults.frontOnlyByDefault
+    }
+
+    var windowSearchLocation: WindowSearchLocationMode {
+        string(forKey: WindowSearchDefaults.location).flatMap(WindowSearchLocationMode.init(rawValue:)) ?? .off
     }
 
     var windowSearchMoveHere: Bool {
@@ -50,6 +57,14 @@ enum WindowSearchLayout {
 
 enum WindowSearchLocationMode: String, CaseIterable {
     case off, duplicates, all
+
+    var title: String {
+        switch self {
+        case .off: return "关闭"
+        case .duplicates: return "仅同名"
+        case .all: return "全部"
+        }
+    }
 }
 
 enum WindowSearchLocationLayout {
