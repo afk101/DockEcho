@@ -40,7 +40,7 @@ extension FolderPreviewTests {
         let old = try XCTUnwrap(copy)
         let stale = try XCTUnwrap(old.onHover)
         stale(.folder(folder, target))
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        untilFileState("原副本开始读取目录") { responses.count == 1 }
         let reply = try XCTUnwrap(responses.first)
         DisplayPreferences(isEnabled: false).save(for: key, defaults: defaults)
         reply(.success(FolderListing(items: [folder])))
@@ -52,7 +52,7 @@ extension FolderPreviewTests {
         let fresh = try XCTUnwrap(copy)
         XCTAssertFalse(old === fresh)
         fresh.onHover?(.folder(folder, target))
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        untilFileState("新副本重新读取目录") { responses.count == 2 }
         XCTAssertEqual(responses.count, 2)
         try XCTUnwrap(responses.last)(.success(FolderListing(items: [folder])))
         let panel = try XCTUnwrap(panels.last)
