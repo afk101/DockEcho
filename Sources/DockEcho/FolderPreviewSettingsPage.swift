@@ -35,6 +35,7 @@ struct FolderPreviewSettingsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+            ShelfFolderSettings(defaults: preferences.defaults)
             SettingsGroup {
                 SettingsToggle("悬停时浏览文件夹", detail: "指向程序坞副本上的固定文件夹时显示。单击图标仍在访达中打开。",
                                isOn: $preferences.enabled)
