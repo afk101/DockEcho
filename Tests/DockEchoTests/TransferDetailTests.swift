@@ -66,6 +66,8 @@ final class TransferDetailTests: XCTestCase {
         source.defaults.set("nextWindow", forKey: MouseGesture.scrollUp.rawValue)
         source.defaults.set("toggleMinimize", forKey: MouseGesture.activeClick.rawValue)
         source.defaults.set("list", forKey: PreviewDefaults.mode)
+        f.defaults.set(PairSide.top.rawValue, forKey: PreviewDefaults.pairSide)
+        source.defaults.set(PairSide.bottom.rawValue, forKey: PreviewDefaults.pairSide)
         source.defaults.set("name", forKey: FolderPreviewDefaults.sort)
         source.defaults.set(try JSONEncoder().encode(ShortcutPreference(key: f.second, enabled: true)),
                             forKey: ShortcutAction.toggleCopies.rawValue)
@@ -98,6 +100,8 @@ final class TransferDetailTests: XCTestCase {
             let end = Date().addingTimeInterval(3)
             while button("取消") == nil && Date() < end { ui.settle() }
             XCTAssertFalse(try XCTUnwrap(button("应用 0 项")).isEnabled)
+            let position = try XCTUnwrap(button("并排时所选窗口的位置"))
+            XCTAssertEqual(position.accessibilityLabel(), "并排时所选窗口的位置，本机上半，文件下半")
             XCTAssertFalse(window.isVisible)
         }
         let sidebar = try XCTUnwrap(ui.controls(NSTableView.self).first)

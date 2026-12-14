@@ -184,7 +184,7 @@ private extension PortableSetting {
         case .mode(let mode): return mode.title
         case .size(let size): return size.title
         case .sort(let sort): return sort.label
-        case .side(let side): return side == .left ? "左侧" : "右侧"
+        case .side(let side): return side.label
         case .folderSort(let sort): return sort.title
         case .shortcut(_, let choice): return choice.key.label + (choice.enabled ? "（启用）" : "（停用）")
         }
