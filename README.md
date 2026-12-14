@@ -162,6 +162,15 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
   [Reading the status](docs/settings.md#先让副本显示在想用的屏幕上) does not enable a copy.
   If you still need to report a problem, **Copy Diagnostics** lists the displays, copies and frames.
 
+If an already visible same-display copy loses its local backdrop, the native Dock
+returns. After a confirmed connection interruption, waking the Mac or display,
+reconnecting the display or restoring eligibility can trigger a fresh attempt.
+A blank display needs a wake signal. The copy returns only after a new, complete
+frame. If both retries are interrupted before the stream stabilizes, use
+**仅重试本屏** beside **副本状态** for one attempt on that display. This neither
+changes settings nor requests permission. A user stop, unconfirmed access or
+an unexplained failure does not trigger automatic recovery.
+
 In **显示器与外观**, every display starts on **跟随全局**. Choose **全局样式** to change
 the theme, material, tint, border, opacity and corner radius for those displays. To
 change just one, select it at the top and choose **本屏样式 → 本屏自定**. The first

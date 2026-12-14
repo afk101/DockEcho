@@ -350,16 +350,28 @@ struct DisplaySettingsPage: View {
 
     private func copyStatus(_ status: CopyStatus?) -> some View {
         let text = status?.text ?? (state: "不可用", hint: model.pickerStatus.detail)
-        return HStack(alignment: .firstTextBaseline, spacing: SettingsWindowLayout.labelGap) {
-            Image(systemName: status == .shown ? "checkmark.circle.fill" : "info.circle")
-                .foregroundColor(.accentColor).accessibilityHidden(true)
-            Text("\(CopyStatus.title)：\(text.state)").fontWeight(.medium).fixedSize()
-            Text(text.hint).foregroundColor(contrast == .increased || controller.increaseContrast ? .primary : .secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, SettingsWindowLayout.labelGap)
+        let editID = model.editID
+        return HStack(spacing: SettingsWindowLayout.iconGap) {
+            HStack(alignment: .firstTextBaseline, spacing: SettingsWindowLayout.labelGap) {
+                Image(systemName: status == .shown ? "checkmark.circle.fill" : "info.circle")
+                    .foregroundColor(.accentColor).accessibilityHidden(true)
+                Text("\(CopyStatus.title)：\(text.state)").fontWeight(.medium).fixedSize()
+                Text(text.hint).foregroundColor(contrast == .increased || controller.increaseContrast ? .primary : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, SettingsWindowLayout.labelGap)
+            }
+            .font(.callout)
+            .accessibilityElement(children: .combine)
+            if status == .retry, let display = model.selected {
+                Spacer(minLength: 0)
+                SettingsButton(title: CopyStatus.retryTitle) {
+                    guard model.editID == editID, model.selected == display,
+                          displays().filter({ $0.id == display.id }) == [display] else { return }
+                    controller.retryCover(for: display)
+                }
+                .fixedSize()
+            }
         }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
         .background(SettingsSearchTarget(key: CopyStatus.searchKey).padding(-SettingsWindowLayout.labelGap))
     }
 

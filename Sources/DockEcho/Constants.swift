@@ -31,6 +31,10 @@ enum DockCoverConstants {
     static let handoffSideReserve: CGFloat = 32
     static let handoffTopReserve: CGFloat = 8
     static let firstFrameTimeoutNanoseconds: UInt64 = 2_000_000_000
+    // One attempt per wake / revalidation. A flapping stream must not reset the budget with a single frame.
+    static let recoveryDelays: [UInt64] = [350_000_000, 1_000_000_000]
+    static let stableInterval: TimeInterval = 10
+    static let wakeGrace: TimeInterval = 1
     static let edgeTolerance: CGFloat = 20
     static let maximumHeightFraction: CGFloat = 0.20
     static let geometryPollInterval: TimeInterval = 0.2

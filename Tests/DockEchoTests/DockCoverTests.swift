@@ -2,6 +2,12 @@ import AppKit
 import XCTest
 @testable import DockEcho
 
+func coverImage(_ size: CGSize) throws -> CGImage {
+    try XCTUnwrap(CGContext(data: nil, width: Int(size.width), height: Int(size.height),
+        bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+}
+
 final class DockCoverTests: XCTestCase {
     private let display = CGRect(x: 1728, y: 0, width: 1920, height: 1080)
 
@@ -18,22 +24,23 @@ final class DockCoverTests: XCTestCase {
                                    mirrored: checking && mirrored)]
         }
         var frames = [@MainActor (CGImage) -> Void]()
+        var size = CGSize.zero
         var stops = 0, reveals = 0
-        let cover = DockCover(stream: { _, send in
+        let cover = DockCover(defaults: defaults, stream: { region, send in
+            size = region.capturePixelSize
             frames.append(send)
             defer { if Task.isCancelled { stops += 1 } }
             try await Task.sleep(nanoseconds: 5_000_000_000)
         }, reveal: { _ in reveals += 1 })
         let host = DockController(realDock: dock, defaults: defaults, cover: cover, privacy: privacy) { _ in }
         defer { host.copiesHidden = true }
-        let image = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         let layer = try XCTUnwrap(cover.contentView?.layer)
         func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         privacy.hideMirrors = true
         host.includePrimaryScreen = true
         drain()
         let first = try XCTUnwrap(frames.first)
+        let image = try coverImage(size)
         first(image)
         XCTAssertNotNil(layer.contents)
         XCTAssertEqual(reveals, 1)
@@ -94,8 +101,10 @@ final class DockCoverTests: XCTestCase {
         defer { f.cleanUp() }
         let privacy = PreviewPrivacy(defaults: f.defaults)
         var frames = [@MainActor (CGImage) -> Void]()
+        var size = CGSize.zero
         var stops = 0
-        let cover = DockCover(defaults: f.defaults, stream: { _, send in
+        let cover = DockCover(defaults: f.defaults, stream: { region, send in
+            size = region.capturePixelSize
             frames.append(send)
             defer { if Task.isCancelled { stops += 1 } }
             try await Task.sleep(nanoseconds: 5_000_000_000)
@@ -105,12 +114,11 @@ final class DockCoverTests: XCTestCase {
         host.buildItems = { _, _, _, _ in [DockPreviewSample.front] }
         defer { host.copiesHidden = true }
         let layer = try XCTUnwrap(cover.contentView?.layer)
-        let image = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         host.includePrimaryScreen = true
         drain()
         let first = try XCTUnwrap(frames.first)
+        let image = try coverImage(size)
         first(image)
         XCTAssertNotNil(layer.contents)
         privacy.noScreenCapture = true

@@ -6,6 +6,7 @@ import ScreenCaptureKit
 struct DockCoverRegion: Equatable {
     let displayID: CGDirectDisplayID
     let dockPID: pid_t
+    let displayKey: String
     let display: CGRect
     let frame: CGRect
     let captureFrame: CGRect
@@ -15,7 +16,7 @@ struct DockCoverRegion: Equatable {
         CGSize(width: captureFrame.width * scale, height: captureFrame.height * scale)
     }
 
-    init?(dock: VisibleDock, display: CGRect, settings: DockSettings, scale: CGFloat) {
+    init?(dock: VisibleDock, display: CGRect, settings: DockSettings, scale: CGFloat, displayKey: String = "") {
         // Cover the bottom Dock while it is always visible.
         guard settings.orientation == .bottom, !settings.autohide, DockCoverConstants.supportedScales.contains(scale),
               !dock.frame.isEmpty, display.contains(dock.frame),
@@ -29,6 +30,7 @@ struct DockCoverRegion: Equatable {
         guard !band.isEmpty, band.height <= heightLimit else { return nil }
         displayID = dock.displayID
         dockPID = dock.pid
+        self.displayKey = displayKey
         self.display = display
         self.scale = scale
         frame = band
@@ -39,9 +41,14 @@ struct DockCoverRegion: Equatable {
             .intersection(display)
     }
 
+    /// A reconnected display can have a new numeric ID. Never carry its old rectangle across the change.
+    func sameSource(as other: DockCoverRegion) -> Bool {
+        displayKey == other.displayKey && dockPID == other.dockPID && scale == other.scale
+    }
+
     func safelyCovers(_ other: DockCoverRegion) -> Bool {
-        displayID == other.displayID && dockPID == other.dockPID && display == other.display
-            && scale == other.scale && captureFrame.contains(other.frame)
+        sameSource(as: other) && displayID == other.displayID && display == other.display
+            && captureFrame.contains(other.frame)
     }
 
     func canReuse(for other: DockCoverRegion) -> Bool {
@@ -49,6 +56,18 @@ struct DockCoverRegion: Equatable {
         let slop = DockCoverConstants.geometrySlop
         return abs(frame.minX - other.frame.minX) <= slop && abs(frame.maxX - other.frame.maxX) <= slop
             && abs(frame.minY - other.frame.minY) <= slop
+    }
+}
+
+struct DockCoverStatus: Equatable {
+    let id: CGDirectDisplayID
+    let key: String
+    let status: CopyStatus
+
+    init(_ region: DockCoverRegion, _ status: CopyStatus) {
+        id = region.displayID
+        key = region.displayKey
+        self.status = status
     }
 }
 
@@ -65,22 +84,29 @@ final class DockCover: NSPanel {
     private var presented: DockCoverRegion?
     private var capture: Task<Void, Never>?
     private var streamGeneration = 0
-    @Published private var firstFrameDeadline: Task<Void, Never>?
+    private let hasAccess: () -> Bool
+    private var currentRegion: (() -> DockCoverRegion?)?
+    // Keep the original stop until a replacement proves itself with a complete frame.
+    private var stopped: (region: DockCoverRegion, cause: DockCoverStop)?
+    private var attempts = 0
+    private var lastWake: TimeInterval?
+    private var firstFrameAt: TimeInterval?
+    private var recovery: Task<Void, Never>?
+    @Published private var notice: DockCoverStatus?
+    private var firstFrameDeadline: Task<Void, Never>?
     private let backdrop = NSView()
     private var status = "not requested"
 
     var coveredDisplay: CGDirectDisplayID? { isVisible ? presented?.displayID : nil }
     // 请求可能保留在失败的流上；只有首帧期限仍生效时才称为“正在等待”。
-    var waitingDisplay: AnyPublisher<CGDirectDisplayID?, Never> {
-        $firstFrameDeadline.map { [weak self] task in task == nil ? nil : self?.requested?.displayID }
-            .eraseToAnyPublisher()
-    }
+    var statusUpdates: AnyPublisher<DockCoverStatus?, Never> { $notice.eraseToAnyPublisher() }
     var diagnostics: String { "Same-display local backdrop: \(status)" }
 
-    init(defaults: UserDefaults = .standard, stream: Stream? = nil,
+    init(defaults: UserDefaults = .standard, stream: Stream? = nil, hasAccess: (() -> Bool)? = nil,
          reveal: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
         self.defaults = defaults
         self.stream = stream
+        self.hasAccess = hasAccess ?? (stream == nil ? CGPreflightScreenCaptureAccess : { true })
         self.reveal = reveal
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
@@ -109,19 +135,66 @@ final class DockCover: NSPanel {
         }
     }
 
+    // Stop and denial survive transient missing geometry. Only an explicit refresh or opt-out clears them.
+    func reset() {
+        stopped = nil
+        attempts = 0
+        update(nil)
+    }
+
+    func monitor(_ currentRegion: @escaping () -> DockCoverRegion?) {
+        self.currentRegion = currentRegion
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            workspace.addObserver(self, selector: #selector(woke), name: name, object: nil)
+        }
+    }
+
+    @objc private func woke() {
+        guard !defaults.noScreenCapture, !defaults.presentationProtected else { return }
+        if let region = requested, capture?.isCancelled == false {
+            // The stop callback may be queued behind the wake. Never carry a wake across generations.
+            let now = ProcessInfo.processInfo.systemUptime
+            if let lastWake, now - lastWake < DockCoverConstants.wakeGrace { return }
+            lastWake = now
+            if !hasAccess() { halt(.noAccess, for: region) }
+        } else if stopped?.cause.temporary == true, recovery == nil {
+            // The screen list may still be settling. Remember the wake, never the old geometry.
+            if stopped?.cause == .blank { stopped?.cause = .interrupted }
+            if let current = currentRegion?() { update(current) }
+        }
+    }
+
     func update(_ candidate: DockCoverRegion?) {
-        let region = defaults.noScreenCapture ? nil : candidate
+        let region = defaults.noScreenCapture || defaults.presentationProtected ? nil : candidate
         if let presented, region.map(presented.safelyCovers) != true {
             hideBackdrop()
         }
-        if let region, requested?.canReuse(for: region) == true { return }
-        guard region != requested else { return }
+        if let region, capture?.isCancelled == false, !hasAccess() {
+            requested = region
+            halt(.noAccess, for: region)
+            return
+        }
+        if region == requested {
+            if region != nil, capture == nil { scheduleRecovery() }
+            return
+        }
+        if stopped == nil, let region, requested?.canReuse(for: region) == true { return }
+        invalidate()
         requested = region
-        streamGeneration &+= 1
+        notice = nil
         if region == nil { status = "not requested; showing the native Dock" }
+        if capture == nil { reconcile() }
+    }
+
+    private func invalidate() {
+        streamGeneration &+= 1
+        lastWake = nil
+        firstFrameAt = nil
+        recovery?.cancel()
+        recovery = nil
         cancelFirstFrameDeadline()
-        if region != nil { startFirstFrameDeadline() }
-        if let capture { capture.cancel() } else { startCapture() }
+        capture?.cancel()
     }
 
     private func hideBackdrop() {
@@ -133,41 +206,111 @@ final class DockCover: NSPanel {
 
     private func showNative(reason: String) {
         status = reason
-        let wasVisible = isVisible
+        guard presented != nil else { return }
         hideBackdrop()
-        if wasVisible { onVisibilityChange?() }
+        onVisibilityChange?()
     }
 
-    private func startCapture() {
-        guard let region = requested else { status = "not requested or unsupported geometry"; return }
+    private func reconcile() {
+        guard let region = requested else { return }
+        guard stopped != nil else { startCapture(region); return }
+        publishStop(for: region)
+        scheduleRecovery()
+    }
+
+    private func publishStop(for region: DockCoverRegion) {
+        guard let stopped, stopped.region.sameSource(as: region) else { return }
+        let state: CopyStatus
+        switch stopped.cause {
+        case .interrupted, .blank:
+            state = attempts < DockCoverConstants.recoveryDelays.count ? .interrupted : .retry
+        case .userStopped: state = .stopped
+        case .noAccess: state = .accessUnavailable
+        case .unavailable, .timeout: state = .unknown
+        }
+        notice = DockCoverStatus(region, state)
+    }
+
+    private func halt(_ cause: DockCoverStop, for region: DockCoverRegion) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let justWoke = lastWake.map { now - $0 <= DockCoverConstants.wakeGrace } == true
+        if let firstFrameAt, now - firstFrameAt >= DockCoverConstants.stableInterval { attempts = 0 }
+        // Do not turn an initial startup failure into an automatic capture loop.
+        let verified = firstFrameAt != nil || stopped?.cause.temporary == true
+        let reason: DockCoverStop = cause.temporary && !verified ? .unavailable : cause
+        invalidate()
+        stopped = (region, reason)
+        showNative(reason: "\(reason); showing the native Dock")
+        publishStop(for: region)
+        if justWoke, reason.temporary { woke() }
+    }
+
+    private func scheduleRecovery() {
+        guard capture == nil, recovery == nil, let region = requested, let stopped,
+              stopped.region.sameSource(as: region), attempts < DockCoverConstants.recoveryDelays.count,
+              stopped.cause == .interrupted else { return }
+        guard hasAccess() else { halt(.noAccess, for: region); return }
+        let generation = streamGeneration
+        let delay = DockCoverConstants.recoveryDelays[attempts]
+        recovery = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: delay) } catch { return }
+            guard !Task.isCancelled, let self, generation == self.streamGeneration else { return }
+            self.recovery = nil
+            self.resume(region)
+        }
+    }
+
+    func retry(_ region: DockCoverRegion) {
+        guard notice?.status == .retry else { return }
+        resume(region)
+    }
+
+    private func resume(_ region: DockCoverRegion) {
+        guard capture == nil, let stopped, stopped.cause.temporary, stopped.region.sameSource(as: region),
+              requested == region, currentRegion?() == region else { return }
+        if attempts < DockCoverConstants.recoveryDelays.count { attempts += 1 }
+        startCapture(region)
+    }
+
+    private func startCapture(_ region: DockCoverRegion) {
         // Never enter ScreenCaptureKit or request a new permission when access is not already granted.
-        guard stream != nil || CGPreflightScreenCaptureAccess() else {
-            cancelFirstFrameDeadline()
-            showNative(reason: "no existing Screen Recording access; showing the native Dock")
-            return
-        }
+        guard hasAccess() else { halt(.noAccess, for: region); return }
         status = "waiting for the bounded backdrop"
-        let run: Stream = stream ?? { [defaults] region, frame in
-            try await DockCoverCapture.run(region, defaults: defaults, present: frame)
-        }
         // A new stream can use exactly the old rectangle after a privacy pause.
         let generation = streamGeneration
-        capture = Task { [weak self] in
-            if !Task.isCancelled, self?.defaults.noScreenCapture == false {
-                try? await run(region) { [weak self] image in
-                    guard let self, self.streamGeneration == generation else { return }
-                    self.present(image, for: region)
+        startFirstFrameDeadline(generation)
+        notice = DockCoverStatus(region, .waiting)
+        let valid: @MainActor () -> Bool = { [weak self] in
+            self?.isCurrent(region, generation: generation) == true
+        }
+        let send: @MainActor (CGImage) -> Void = { [weak self] image in
+            self?.present(image, for: region, generation: generation)
+        }
+        capture = Task { [weak self, stream, defaults] in
+            var reason = DockCoverStop.unavailable
+            do {
+                if !Task.isCancelled, valid() {
+                    if self?.hasAccess() != true { throw DockCoverStop.noAccess }
+                    if let stream {
+                        try await stream(region, send)
+                    } else {
+                        try await DockCoverCapture.run(region, defaults: defaults, valid: valid, present: send) {
+                            guard let self, self.streamGeneration == generation else { return }
+                            self.showNative(reason: "stream ending; showing the native Dock")
+                        }
+                    }
                 }
-            }
-            self?.captureEnded(cancelled: Task.isCancelled)
+            } catch { reason = DockCoverStop(error) }
+            self?.captureEnded(generation, region: region, cause: reason)
         }
     }
 
-    private func startFirstFrameDeadline() {
+    private func startFirstFrameDeadline(_ generation: Int) {
         firstFrameDeadline = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: DockCoverConstants.firstFrameTimeoutNanoseconds) } catch { return }
-            guard !Task.isCancelled else { return }
-            self?.firstFrameTimedOut()
+            guard !Task.isCancelled, let self, generation == self.streamGeneration,
+                  let region = self.requested else { return }
+            self.halt(.timeout, for: region)
         }
     }
 
@@ -178,33 +321,44 @@ final class DockCover: NSPanel {
         firstFrameDeadline = nil
     }
 
-    private func firstFrameTimedOut() {
-        requested = nil
-        firstFrameDeadline = nil
-        capture?.cancel()
-        showNative(reason: "no complete backdrop arrived in time; showing the native Dock")
-    }
-
-    private func captureEnded(cancelled: Bool) {
+    private func captureEnded(_ generation: Int, region: DockCoverRegion, cause: DockCoverStop) {
         capture = nil
-        streamGeneration &+= 1
-        if cancelled {
+        guard generation == streamGeneration else {
             // Keep the old safe image while changing regions, but never overlap streams.
-            if requested != nil { startCapture() }
-        } else {
-            cancelFirstFrameDeadline()
-            showNative(reason: "capture unavailable; showing the native Dock")
+            // An explicit opt-out during teardown also vetoes a queued replacement.
+            if cause == .userStopped || cause == .noAccess {
+                stopped = (region, cause)
+                showNative(reason: "\(cause); showing the native Dock")
+            }
+            reconcile()
+            return
         }
+        halt(cause, for: region)
     }
 
-    private func present(_ image: CGImage, for region: DockCoverRegion) {
-        guard !Task.isCancelled, !defaults.noScreenCapture, region == requested else { return }
-        cancelFirstFrameDeadline()
-        let needsOrdering = !isVisible
-        let frame = region.captureFrame
-        if presented != region {
+    private func isCurrent(_ region: DockCoverRegion, generation: Int) -> Bool {
+        guard streamGeneration == generation, !defaults.noScreenCapture, !defaults.presentationProtected,
+              let current = currentRegion?() else { return false }
+        return stopped == nil ? region.canReuse(for: current) : region == current
+    }
+
+    private func present(_ image: CGImage, for region: DockCoverRegion, generation: Int) {
+        guard streamGeneration == generation, !Task.isCancelled, !defaults.noScreenCapture,
+              !defaults.presentationProtected, region == requested,
+              image.width == Int(region.capturePixelSize.width), image.height == Int(region.capturePixelSize.height)
+        else { return }
+        if firstFrameDeadline != nil {
+            guard isCurrent(region, generation: generation) else { halt(.unavailable, for: region); return }
+            guard hasAccess() else { halt(.noAccess, for: region); return }
+            cancelFirstFrameDeadline()
+            firstFrameAt = ProcessInfo.processInfo.systemUptime
+            lastWake = nil
+            stopped = nil
+            notice = nil
             status = "capturing \(image.width)×\(image.height) px at up to \(DockCoverConstants.framesPerSecond) fps"
         }
+        let needsOrdering = !isVisible
+        let frame = region.captureFrame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if presented != region {
@@ -221,32 +375,87 @@ final class DockCover: NSPanel {
     }
 }
 
+/// A frame marked "stopped" has no reason. Only a matching delegate error can identify
+/// an interrupted connection. System stops, invalid sources and other domains are not evidence.
+enum DockCoverStop: Error {
+    case interrupted, blank, userStopped, noAccess, unavailable, timeout
+
+    var temporary: Bool { self == .interrupted || self == .blank }
+
+    init(_ error: Error) {
+        if let reason = error as? Self { self = reason; return }
+        let ns = error as NSError
+        guard ns.domain == SCStreamErrorDomain else { self = .unavailable; return }
+        switch SCStreamError.Code(rawValue: ns.code) {
+        case .failedApplicationConnectionInterrupted: self = .interrupted
+        case .userStopped: self = .userStopped
+        case .userDeclined, .missingEntitlements: self = .noAccess
+        default: self = .unavailable
+        }
+    }
+}
+
+/// Output and delegate callbacks use different queues. Retire the buffered image as soon
+/// as either reports a stop; keep the explicit reason until stopCapture has completed.
+final class DockCoverFrames {
+    let (images, sink) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    private let lock = NSLock()
+    private var terminal: DockCoverStop?
+    private var delegateStop: DockCoverStop?
+
+    var reason: DockCoverStop? { lock.withLock { delegateStop ?? terminal } }
+
+    func finish(_ error: Error? = nil) {
+        lock.withLock {
+            if let error {
+                let cause = DockCoverStop(error)
+                if delegateStop == nil || cause == .userStopped || cause == .noAccess { delegateStop = cause }
+            }
+            // stopCapture can itself emit a final .stopped sample after a blank display.
+            if terminal == nil { terminal = .unavailable }
+        }
+        sink.finish()
+    }
+
+    func receive(_ status: SCFrameStatus, image: () -> CGImage?) {
+        switch status {
+        case .complete:
+            if reason == nil, let raster = image() { sink.yield(raster) }
+        case .blank:
+            lock.withLock { if terminal == nil { terminal = .blank } }
+            sink.finish()
+        case .suspended, .stopped: finish()
+        case .idle, .started: break
+        @unknown default: finish()
+        }
+    }
+}
+
 /// The stream samples only the configured band, never audio. At most one delivered frame waits
 /// to be composited; no frame or screenshot is written or transmitted by the app.
 private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private let defaults: UserDefaults
-    private let frames: AsyncStream<CGImage>.Continuation
+    private let frames = DockCoverFrames()
     private let context = CIContext(options: [.cacheIntermediates: false])
 
-    private init(frames: AsyncStream<CGImage>.Continuation, defaults: UserDefaults) {
-        self.defaults = defaults
-        self.frames = frames
-    }
+    private init(defaults: UserDefaults) { self.defaults = defaults }
 
     static func run(_ region: DockCoverRegion, defaults: UserDefaults,
-                    present: @MainActor (CGImage) -> Void) async throws {
+                    valid: @MainActor () -> Bool, present: @MainActor (CGImage) -> Void,
+                    ending: @MainActor () -> Void) async throws {
         try Task.checkCancellation()
-        guard !defaults.noScreenCapture, CGPreflightScreenCaptureAccess() else { return }
+        guard !defaults.noScreenCapture, !defaults.presentationProtected else { return }
+        guard CGPreflightScreenCaptureAccess() else { throw DockCoverStop.noAccess }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         try Task.checkCancellation()
         let frame = region.captureFrame
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let excluded = content.applications.filter { $0.processID == region.dockPID || $0.processID == ownPID }
         guard let display = content.displays.first(where: { $0.displayID == region.displayID }),
-              display.frame.contains(frame),
-              excluded.contains(where: { $0.processID == region.dockPID }),
-              excluded.contains(where: { $0.processID == ownPID }),
-              CGPreflightScreenCaptureAccess() else { return }
+              display.frame == region.display, display.frame.contains(frame),
+              excluded.contains(where: {
+                  $0.processID == region.dockPID && $0.bundleIdentifier == ShelfOverlapConstants.dockBundleID
+              }), excluded.contains(where: { $0.processID == ownPID }) else { return }
         // Keep the true wallpaper, which macOS can render in a desktop-level window owned by Dock.
         // Exclude both live processes, not just their current foreground windows (e.g. a new preview).
         let desktopLevel = Int(CGWindowLevelForKey(.desktopWindow))
@@ -255,6 +464,7 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
                 && $0.frame.intersects(display.frame)
         }
         let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: wallpaper)
+        if #available(macOS 14.0, *), CGFloat(filter.pointPixelScale) != region.scale { return }
         if #available(macOS 14.2, *) { filter.includeMenuBar = false }
         let config = SCStreamConfiguration()
         config.sourceRect = frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
@@ -267,41 +477,50 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
 
-        let (frames, output) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let consumer = DockCoverCapture(frames: output, defaults: defaults)
-        guard !Task.isCancelled, !defaults.noScreenCapture else { return }
+        let consumer = DockCoverCapture(defaults: defaults)
+        guard await valid(), !Task.isCancelled, !defaults.noScreenCapture else { return }
+        guard CGPreflightScreenCaptureAccess() else { throw DockCoverStop.noAccess }
         let stream = SCStream(filter: filter, configuration: config, delegate: consumer)
         try stream.addStreamOutput(consumer, type: .screen, sampleHandlerQueue: DispatchQueue(label: "dockecho.local-dock-cover"))
         try Task.checkCancellation()
-        guard !defaults.noScreenCapture else { return }
-        try await stream.startCapture()
-        for await image in frames {
-            guard !Task.isCancelled else { break }
-            guard image.width == config.width, image.height == config.height else { break }
-            await present(image)
+        guard !defaults.noScreenCapture, !defaults.presentationProtected else { return }
+        do { try await stream.startCapture() }
+        catch {
+            consumer.frames.finish(error)
+            throw consumer.frames.reason ?? DockCoverStop.unavailable
         }
-        try? await stream.stopCapture()
+        for await image in consumer.frames.images {
+            guard !Task.isCancelled, image.width == config.width, image.height == config.height else { break }
+            await MainActor.run {
+                if consumer.frames.reason == nil { present(image) }
+            }
+        }
+        await ending()
+        do { try await stream.stopCapture() }
+        catch {
+            let cause = DockCoverStop(error)
+            if cause == .userStopped || cause == .noAccess { throw cause }
+            // A blank frame alone does not prove that the old stream finished stopping.
+            if consumer.frames.reason == .blank { throw DockCoverStop.unavailable }
+        }
+        if let reason = consumer.frames.reason { throw reason }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        frames.finish()
+        frames.finish(error)
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of outputType: SCStreamOutputType) {
-        guard !defaults.noScreenCapture else { frames.finish(); return }
+        guard !defaults.noScreenCapture, !defaults.presentationProtected else { frames.finish(); return }
         guard outputType == .screen,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int,
               let status = SCFrameStatus(rawValue: raw) else { return }
-        if status == .blank || status == .suspended || status == .stopped {
-            frames.finish()
-            return
-        }
-        guard status == .complete, let buffer = sample.imageBuffer else { return }
-        let image = CIImage(cvPixelBuffer: buffer)
-        if let raster = context.createCGImage(image, from: image.extent, format: .RGBA8,
-                                             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) {
-            frames.yield(raster)
+        frames.receive(status) {
+            guard sample.isValid, CMSampleBufferDataIsReady(sample), let buffer = sample.imageBuffer else { return nil }
+            let image = CIImage(cvPixelBuffer: buffer)
+            return context.createCGImage(image, from: image.extent, format: .RGBA8,
+                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         }
     }
 }

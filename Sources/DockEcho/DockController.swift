@@ -361,14 +361,20 @@ extension RealDockWatcher: DockMonitoring {}
 protocol DockCovering: AnyObject {
     var onVisibilityChange: (() -> Void)? { get set }
     var coveredDisplay: CGDirectDisplayID? { get }
-    var waitingDisplay: AnyPublisher<CGDirectDisplayID?, Never> { get }
+    var statusUpdates: AnyPublisher<DockCoverStatus?, Never> { get }
+    func monitor(_ currentRegion: @escaping () -> DockCoverRegion?)
+    func retry(_ region: DockCoverRegion)
+    func reset()
     var diagnostics: String { get }
     func update(_ region: DockCoverRegion?)
 }
 
 extension DockCovering {
     // 没有首帧信号时，不从“尚未显示”推断“正在采集”。
-    var waitingDisplay: AnyPublisher<CGDirectDisplayID?, Never> { Empty().eraseToAnyPublisher() }
+    var statusUpdates: AnyPublisher<DockCoverStatus?, Never> { Empty().eraseToAnyPublisher() }
+    func monitor(_ currentRegion: @escaping () -> DockCoverRegion?) {}
+    func retry(_ region: DockCoverRegion) {}
+    func reset() { update(nil) }
 }
 
 extension DockCover: DockCovering {}
@@ -398,7 +404,7 @@ final class DockController: ObservableObject {
     private var disabledDisplays: [CGDirectDisplayID: String] = [:]
     private var fallbackDisplay: CGDirectDisplayID?
     private var coverUnavailable: CopyStatus = .unknown
-    @Published private var waitingDisplay: CGDirectDisplayID?
+    @Published private var coverStatus: DockCoverStatus?
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
     private var autohideTimer: Timer?
@@ -462,7 +468,8 @@ final class DockController: ObservableObject {
             self?.presentationChanged(protected)
         }.store(in: &privacyObservers)
         self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
-        self.cover.waitingDisplay.removeDuplicates().assign(to: &$waitingDisplay)
+        self.cover.monitor { [weak self] in self?.coverRequest().region }
+        self.cover.statusUpdates.removeDuplicates().assign(to: &$coverStatus)
     }
 
     deinit {
@@ -476,6 +483,7 @@ final class DockController: ObservableObject {
     var includePrimaryScreen: Bool {
         get { GeneralPreference.includePrimaryScreen.value(in: defaults) }
         set {
+            if !newValue { cover.reset() }
             defaults.set(newValue, forKey: Self.includePrimaryKey)
             realDock.trackBounds(newValue)
             refreshDisplayPreferences()
@@ -826,18 +834,28 @@ final class DockController: ObservableObject {
 
     private func coverRequest() -> (region: DockCoverRegion?, unavailable: CopyStatus) {
         guard includePrimaryScreen else { return (nil, .native) }
-        guard !privacy.noScreenCapture else { return (nil, .noScreenCapture) }
-        guard let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
+        guard !privacy.noScreenCapture, !defaults.noScreenCapture else { return (nil, .noScreenCapture) }
+        guard !copiesHidden, !changingScreens, let dock = realDock.visibleDock, dock.pid > 0,
+              dock.displayID != 0, dock.displayID == realDock.dockDisplay,
               let profile = profiles[dock.displayID] else { return (nil, .unknown) }
         guard !profile.preferences.hideOnOverlap else { return (nil, .nativeOverlap) }
-        guard let screen = ScreenGeometry.screen(withID: dock.displayID) else { return (nil, .unknown) }
+        let screens = connectedScreens()
+        let matches = screens.filter { displayKey($0) == profile.key }
+        guard UUID(uuidString: profile.key) != nil, matches.count == 1, let screen = matches.first,
+              ScreenGeometry.displayID(screen) == dock.displayID,
+              CGDisplayIsOnline(dock.displayID) != 0, CGDisplayIsActive(dock.displayID) != 0,
+              CGDisplayIsAsleep(dock.displayID) == 0,
+              ScreenGeometry.quartz(fromCocoa: screen.frame) == CGDisplayBounds(dock.displayID)
+        else { return (nil, .unknown) }
+        // A queued retry can run before a display preference notification has been handled.
+        let current = DisplayPreferences.load(for: profile.key, defaults: defaults)
+        guard current.isEnabled, !current.hideOnOverlap else { return (nil, .unknown) }
         let policy = privacy.policy()
-        let key = displayKey(screen)
-        guard policy.allowsPanel(on: key) else {
-            return (nil, policy.displays.contains { $0.id == key } ? .restricted : .unknown)
+        guard !defaults.presentationProtected, policy.allowsPanel(on: profile.key) else {
+            return (nil, policy.displays.contains { $0.id == profile.key } ? .restricted : .unknown)
         }
         let region = DockCoverRegion(dock: dock, display: CGDisplayBounds(dock.displayID),
-                                     settings: settings, scale: screen.backingScaleFactor)
+                                     settings: settings, scale: screen.backingScaleFactor, displayKey: profile.key)
         return (region, region == nil ? .unsupported : .unknown)
     }
 
@@ -968,7 +986,7 @@ final class DockController: ObservableObject {
 
     /// Recreates every copy from scratch (menu: Refresh Dock).
     func rebuildWindows() {
-        cover.update(nil)
+        cover.reset()
         for id in windows.keys { removeCopy(id) }
         reconcileWindows()
     }
@@ -1103,7 +1121,14 @@ final class DockController: ObservableObject {
         }
         if id == fallbackDisplay { return .fallback }
         guard id == realDock.dockDisplay else { return .unknown }
-        return waitingDisplay == id ? .waiting : coverUnavailable
+        if let coverStatus, coverStatus.id == id, coverStatus.key == display.id { return coverStatus.status }
+        return coverUnavailable
+    }
+
+    func retryCover(for display: DisplayChoice) {
+        guard copyStatus(for: display) == .retry, let region = coverRequest().region,
+              region.displayKey == display.id else { return }
+        cover.retry(region)
     }
 
     func reservations() -> [DockReservation] {
