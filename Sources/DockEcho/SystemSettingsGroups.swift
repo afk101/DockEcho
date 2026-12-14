@@ -96,6 +96,10 @@ struct ShortcutSettingsGroup: View {
             Divider()
             row(.openWindowSearch)
             Divider()
+            row(.openWindowPins)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(ShortcutConstants.windowPinShortcutID)
+            Divider()
             Text(ShortcutConstants.recordingHint + "录制时按 Esc 取消。")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -154,7 +158,11 @@ struct ShortcutSettingsGroup: View {
         if command == .openWindowSearch && !shortcuts.searchEnabled {
             return shortcuts.choices[command] == nil ? "请先启用窗口搜索。" : "窗口搜索已关闭，保留原快捷键。"
         }
+        if command == .openWindowPins && !shortcuts.canRecord(command) {
+            return "需在“窗口预览”启用固定窗口。演示保护期间暂停，保留快捷键。"
+        }
         if shortcuts.recording == command { return "请按组合键，或按 Esc 取消。" }
-        return shortcuts.feedback[command]
+        if let feedback = shortcuts.feedback[command] { return feedback }
+        return command == .openWindowPins ? "在指针所在屏打开列表，按回车在原屏唤起窗口。" : nil
     }
 }

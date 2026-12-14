@@ -47,6 +47,7 @@ enum ShortcutAction: String, CaseIterable {
 extension ShortcutConstants {
     static let displayIDKey = "displayID"
     static let pinIndexKey = "pinIndex"
+    static let windowPinShortcutID = "dockecho.settings.window-pin-shortcut"
     static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
 }
 

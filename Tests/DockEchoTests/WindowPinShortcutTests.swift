@@ -6,6 +6,56 @@ import XCTest
 
 @MainActor
 final class WindowPinShortcutTests: XCTestCase {
+    func testSettingsRecorderFollowsFeatureAndCancelsWithoutChangingTheChord() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let keys = DockEchoShortcuts(defaults: f.defaults, registrar: f.registrar, notifications: f.center) { nil }
+        keys.start()
+        defer { keys.stop() }
+        let existing = Set(NSApp.windows)
+        let owner = DockEchoSettingsWindow(settings: .isolated(f.defaults, shortcuts: keys))
+        defer { withExtendedLifetime(owner) {} }
+        let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.title == SettingsWindowText.title })
+        defer { window.close() }
+        window.setContentSize(SettingsWindowLayout.minimumSize)
+        let ui = LaunchGroupUI(window: window)
+        ui.settle()
+        let sidebar = try XCTUnwrap(ui.controls(NSTableView.self).first)
+        let page = try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .system))
+        sidebar.selectRowIndexes([page], byExtendingSelection: false)
+        func recorder() -> ShortcutRecordButton? {
+            ui.settle()
+            return ui.controls(ShortcutRecordButton.self).first { $0.command == .openWindowPins }
+        }
+        func key(_ code: UInt16, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: code))
+        }
+        XCTAssertNil(recorder())
+        f.defaults.set(true, forKey: WindowPinDefaults.enabled)
+        let button = try XCTUnwrap(recorder())
+        XCTAssertEqual(button.accessibilityLabel(), "固定窗口：录制…")
+        button.performClick(nil)
+        XCTAssertEqual(keys.recording, .openWindowPins)
+        XCTAssertTrue(window.performKeyEquivalent(with: try key(f.first.code, flags: [.command, .option])))
+        let rebind = try XCTUnwrap(recorder())
+        XCTAssertEqual(rebind.title, "重新录制…")
+        rebind.performClick(nil)
+        rebind.keyDown(with: try key(UInt16(kVK_Escape)))
+        XCTAssertNil(keys.recording)
+        f.defaults.set(true, forKey: PreviewPrivacyKeys.presentation)
+        // Protection switches settings to Privacy. Revisit System before checking its controls.
+        sidebar.selectRowIndexes([page], byExtendingSelection: false)
+        XCTAssertNil(recorder())
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+        f.defaults.set(false, forKey: PreviewPrivacyKeys.presentation)
+        XCTAssertTrue(try XCTUnwrap(recorder()).isEnabled)
+        XCTAssertEqual(keys.choices[.openWindowPins]?.key, f.first)
+        XCTAssertNotNil(f.registrar.callbacks[f.first])
+    }
+
     func testCommandsOpenExistingListAndFocusTheExactRemoteTwin() throws {
         let host = try PinHost()
         let f = ShortcutFixture()
