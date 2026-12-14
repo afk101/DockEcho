@@ -24,7 +24,7 @@ enum SettingsSearchIndex {
 
         add("search", nil, "设置侧栏", "搜索设置", "设置搜索 查找设置 ⌘F Command F 全部 本页")
         let screens = SettingsWindowText.displaysGroup
-        add("primary", .general, screens, GeneralPreference.includePrimaryScreen.title, "主屏 同屏 Dock")
+        add("primary", .general, screens, GeneralPreference.includePrimaryScreen.title, "主屏 同屏副本 Dock")
         add("open-here", .general, screens, GeneralPreference.openOnClickedDisplay.title, "移到本屏 跟随鼠标")
         add("fit", .general, screens, GeneralPreference.keepWindowsClearOfDock.title, "自动留边 避让 遮挡")
         add("fit-exceptions", .general, screens, "例外应用", "自动留边例外 排除应用 添加应用", after: "fit")
@@ -87,6 +87,7 @@ enum SettingsSearchIndex {
         add("hide", .displays, style, "暂时隐藏所有副本", "恢复显示")
         let display = "显示器"
         add("screen", .displays, display, DisplayPreferenceConstants.displayPickerTitle, "切换屏幕")
+        add(CopyStatus.searchKey, .displays, display, CopyStatus.title, "看不到副本 没有副本 副本不显示")
         add("enabled", .displays, display, "在此屏幕显示副本", "本屏")
         add("display-pins", .displays, display, PinSetDefaults.displayTitle, "跟随全局", after: "pin-sets")
         add("running", .displays, display, "运行应用", "镜像全部 本屏运行项")

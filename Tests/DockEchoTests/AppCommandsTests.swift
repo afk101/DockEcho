@@ -6,6 +6,37 @@ import XCTest
 /// Production menu, action targets and notifications. No status bar item, real
 /// hotkeys, app monitoring, login item, permission checks or foreground windows.
 final class AppCommandsTests: XCTestCase {
+    @MainActor func testDefaultSingleScreenOffersCopyStatusWithoutStartingACopy() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        let host = DockController(realDock: dock, defaults: f.defaults, cover: dock) { _ in XCTFail("unexpected copy") }
+        host.connectedScreens = { [screen] }
+        host.applyDockSnapshot(DockSettings(), items: [DockPreviewSample.front])
+        let settings = DockEchoSettings.isolated(f.defaults, controller: host)
+        let app = AppDelegate(settings: settings, notifications: f.center, permissionState: { (false, false) })
+        defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        let menu = app.startCommands()
+        app.menuNeedsUpdate(menu)
+        XCTAssertFalse(host.includePrimaryScreen)
+        XCTAssertNil(dock.requested)
+        XCTAssertTrue(host.reservations().isEmpty)
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+        let status = try XCTUnwrap(menu.item(withTitle: "查看副本状态…"))
+        XCTAssertFalse(status.isHidden)
+        status.isHidden = true // 上次打开菜单时有可见副本。
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        app.menuNeedsUpdate(menu)
+        XCTAssertFalse(status.isHidden)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        for query in ["副本状态", "看不到副本"] {
+            XCTAssertEqual(SettingsSearchIndex.results(for: query).map(\.key), ["copy-status"])
+        }
+    }
+
     @MainActor func testOnlyCurrentPresentationShortcutCanEnableOnceWithoutAPointerDisplay() throws {
         _ = NSApplication.shared
         let f = ShortcutFixture()

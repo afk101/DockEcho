@@ -44,6 +44,42 @@ enum DisplayPreferenceConstants {
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
 }
 
+/// 只包含可以展示给用户的状态，不附带设备、窗口或采样数据。
+enum CopyStatus: Equatable {
+    case shown, hiddenAll, disabled, native, nativeOverlap, fallback
+    case automatic(DockOrientation), overlap(DockOrientation)
+    case waiting, restricted, unsupported, unknown
+
+    static let searchKey = "copy-status"
+    static let title = "副本状态"
+    static let menuTitle = "查看副本状态…"
+
+    var text: (state: String, hint: String) {
+        switch self {
+        case .shown: return ("已显示", "可直接使用这块屏幕上的副本。")
+        case .hiddenAll: return ("全部已隐藏", "在下方关闭“暂时隐藏所有副本”。")
+        case .disabled: return ("本屏未启用", "在下方打开“在此屏幕显示副本”。")
+        case .native: return ("系统程序坞优先", "可在“通用”开启同屏副本。")
+        case .nativeOverlap: return ("系统程序坞优先", "同屏显示需关闭“窗口重叠时隐藏”。")
+        case .fallback: return ("位置待确认", "暂为系统程序坞保留主屏。请稍后再看。")
+        case .automatic(let edge): return ("自动隐藏", "指针停在屏幕\(edgeName(edge))中段可唤出。")
+        case .overlap(let edge): return ("重叠时已收起", "移开窗口或指向屏幕\(edgeName(edge))中段。")
+        case .waiting: return ("正在等待同屏底板", "底板就绪前请使用系统程序坞。")
+        case .restricted: return ("同屏底板已暂停", "请检查“预览隐私”中的限制。")
+        case .unsupported: return ("不支持同屏底板", "可在其他屏幕上使用副本。")
+        case .unknown: return ("待确认", "稍后再看，或从菜单选择 Refresh Dock。")
+        }
+    }
+
+    private func edgeName(_ edge: DockOrientation) -> String {
+        switch edge {
+        case .bottom: return "底边"
+        case .left: return "左边缘"
+        case .right: return "右边缘"
+        }
+    }
+}
+
 enum DockMagnification: String, CaseIterable, Codable {
     case system, off, custom
 

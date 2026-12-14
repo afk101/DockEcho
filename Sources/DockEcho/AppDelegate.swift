@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Main menu
     private let mainMenu = NSMenu()
+    private let copyStatusItem = NSMenuItem(title: CopyStatus.menuTitle, action: nil, keyEquivalent: "")
     private let presentationItem = NSMenuItem(title: PreviewPrivacyKeys.presentationTitle, action: nil, keyEquivalent: "")
     private var presentationObservation: AnyCancellable?
     private weak var trackingMenu: NSMenu?
@@ -162,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configure(presentationItem, #selector(togglePresentation))
         mainMenu.addItem(presentationItem)
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
+        configure(copyStatusItem, #selector(showCopyStatus))
+        updateCopyStatusItem()
+        mainMenu.addItem(copyStatusItem)
         configure(searchItem, #selector(searchWindows))
         mainMenu.addItem(searchItem)
         configure(offscreenItem, #selector(recoverOffscreenWindow))
@@ -283,8 +287,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func menuTracking(_ note: Notification) {
         guard let menu = note.object as? NSMenu else { return }
-        if note.name == NSMenu.didBeginTrackingNotification { trackingMenu = menu }
-        else if trackingMenu === menu { trackingMenu = nil }
+        if note.name == NSMenu.didBeginTrackingNotification {
+            // AppKit 可以先通知开始跟踪，再调用 menuNeedsUpdate。
+            if menu === mainMenu { updateCopyStatusItem() }
+            trackingMenu = menu
+        } else if trackingMenu === menu { trackingMenu = nil }
+    }
+
+    // 打开时取快照。跟踪期间副本可能因指针离开边缘而收起，不移动菜单项。
+    private func updateCopyStatusItem() {
+        guard trackingMenu == nil else { return }
+        copyStatusItem.isHidden = controller.hasVisibleCopies
     }
 
     /// Includes the native group picker, file importers and path-bearing errors.
@@ -332,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard menu === mainMenu else { return }
         moveUndo.settingsChanged()
         refreshCommands()
+        updateCopyStatusItem()
         let access = permissionState()
         accessItem.title = "⚠️ Grant \(Permissions.accessibilityName) Access…"
         accessItem.isHidden = access.accessibility || [displayItem, fitItem, previewsItem].allSatisfy { $0.state == .off }
@@ -445,6 +459,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Actions
 
     @objc private func showDockEchoSettings() { settingsWindow.show() }
+
+    @objc private func showCopyStatus() { settingsWindow.showCopyStatus() }
 
     @objc private func togglePresentation() { settings.privacy.presentationProtected.toggle() }
 

@@ -58,6 +58,7 @@ final class DockWindow: NSPanel {
 
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
+    var onRevealChange: (() -> Void)?
     var onChooseWindow: ((DockItem, HoverTarget, @escaping () -> Void) -> Bool)?
 
     private let mouseLocation: () -> NSPoint
@@ -89,9 +90,20 @@ final class DockWindow: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    private var presentedOnDesktop: Bool {
+        isVisible && isOnActiveSpace && !isMiniaturized && root.icons.window === self &&
+            !root.icons.isHiddenOrHasHiddenAncestor
+    }
+
+    /// 菜单或拖放占用图标不代表副本消失。收起原因取自当前窗口，而非用户保存的默认值。
+    var copyStatus: CopyStatus {
+        guard presentedOnDesktop, iconLayout != nil else { return .unknown }
+        if isRevealed { return alphaValue > 0 ? .shown : .unknown }
+        return overlapShelf == nil ? .automatic(metrics.orientation) : .overlap(metrics.orientation)
+    }
+
     var visibleIcons: IconsView? {
-        guard isVisible, isOnActiveSpace, isRevealed, alphaValue > 0, !isMiniaturized, root.icons.window === self,
-              !root.icons.isHiddenOrHasHiddenAncestor, !root.icons.holdsShelfOpen else { return nil }
+        guard presentedOnDesktop, isRevealed, alphaValue > 0, !root.icons.holdsShelfOpen else { return nil }
         root.layoutSubtreeIfNeeded()
         return root.icons
     }
@@ -290,6 +302,7 @@ final class DockWindow: NSPanel {
     }
 
     private func setRevealed(_ revealed: Bool, animated: Bool) {
+        let changed = isRevealed != revealed
         isRevealed = revealed
         edgeSince = nil
         leaveSince = nil
@@ -303,10 +316,13 @@ final class DockWindow: NSPanel {
                 ctx.duration = overlapShelf == nil ? max(0.05, 0.25 * settings.autohideTimeModifier)
                     : ShelfOverlapConstants.fadeDuration
                 self.animator().alphaValue = revealed ? 1 : 0
+            } completionHandler: { [weak self] in
+                if revealed && changed { self?.onRevealChange?() }
             }
         } else {
             alphaValue = revealed ? 1 : 0
         }
+        if changed { onRevealChange?() }
     }
 
     /// Called about 20 times per second. The window is taller than the shelf (room for magnified
@@ -368,8 +384,14 @@ extension RealDockWatcher: DockMonitoring {}
 protocol DockCovering: AnyObject {
     var onVisibilityChange: (() -> Void)? { get set }
     var coveredDisplay: CGDirectDisplayID? { get }
+    var waitingDisplay: AnyPublisher<CGDirectDisplayID?, Never> { get }
     var diagnostics: String { get }
     func update(_ region: DockCoverRegion?)
+}
+
+extension DockCovering {
+    // 没有首帧信号时，不从“尚未显示”推断“正在采集”。
+    var waitingDisplay: AnyPublisher<CGDirectDisplayID?, Never> { Empty().eraseToAnyPublisher() }
 }
 
 extension DockCover: DockCovering {}
@@ -396,6 +418,10 @@ final class DockController: ObservableObject {
     var readIncreaseContrast = { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     private typealias Profile = (key: String, preferences: DisplayPreferences)
     private var profiles: [CGDirectDisplayID: Profile] = [:]
+    private var disabledDisplays: [CGDirectDisplayID: String] = [:]
+    private var fallbackDisplay: CGDirectDisplayID?
+    private var coverUnavailable: CopyStatus = .unknown
+    @Published private var waitingDisplay: CGDirectDisplayID?
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
     private var autohideTimer: Timer?
@@ -456,6 +482,7 @@ final class DockController: ObservableObject {
             self?.presentationChanged(protected)
         }.store(in: &privacyObservers)
         self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
+        self.cover.waitingDisplay.removeDuplicates().assign(to: &$waitingDisplay)
     }
 
     deinit {
@@ -511,15 +538,23 @@ final class DockController: ObservableObject {
                           increaseContrast: contrast)
         let previous = profiles
         profiles.removeAll(keepingCapacity: true)
+        var disabled = [CGDirectDisplayID: String]()
         if !copiesHidden {
             let screens = connectedScreens()
             // 与屏幕选择器一致：两个设备共用一个键时，不把同一份自定样式套到两块屏上。
             for (key, matches) in Dictionary(grouping: screens, by: displayKey) {
                 var preferences = DisplayPreferences.load(for: key, defaults: defaults)
-                guard preferences.isEnabled else { continue }
+                guard preferences.isEnabled else {
+                    for screen in matches { disabled[ScreenGeometry.displayID(screen)] = key }
+                    continue
+                }
                 if matches.count != 1 { preferences.shelf = nil }
                 for screen in matches { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
             }
+        }
+        if disabled != disabledDisplays {
+            disabledDisplays = disabled
+            objectWillChange.send()
         }
         if notification != nil, oldStyle.reduceMotion == style.reduceMotion,
            oldStyle.appearance.showsWindowCounts == style.appearance.showsWindowCounts,
@@ -671,6 +706,7 @@ final class DockController: ObservableObject {
     /// transient list of screens: reconcile once things settle, then once more a bit later.
     @objc private func screensChanged() {
         changingScreens = true
+        objectWillChange.send()
         panels.browser?.dismiss()
         clearBadges()
         cancelWindowRead()
@@ -804,16 +840,29 @@ final class DockController: ObservableObject {
         if changed { layoutWindows() }
     }
 
-    private func updateCover() {
-        guard includePrimaryScreen, let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
-              profiles[dock.displayID]?.preferences.hideOnOverlap == false,
-              let screen = ScreenGeometry.screen(withID: dock.displayID),
-              privacy.policy().allowsPanel(on: displayKey(screen)) else {
-            cover.update(nil)
-            return
+    private func coverRequest() -> (region: DockCoverRegion?, unavailable: CopyStatus) {
+        guard includePrimaryScreen else { return (nil, .native) }
+        guard let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
+              let profile = profiles[dock.displayID] else { return (nil, .unknown) }
+        guard !profile.preferences.hideOnOverlap else { return (nil, .nativeOverlap) }
+        guard let screen = ScreenGeometry.screen(withID: dock.displayID) else { return (nil, .unknown) }
+        let policy = privacy.policy()
+        let key = displayKey(screen)
+        guard policy.allowsPanel(on: key) else {
+            return (nil, policy.displays.contains { $0.id == key } ? .restricted : .unknown)
         }
-        cover.update(DockCoverRegion(dock: dock, display: CGDisplayBounds(dock.displayID),
-                                     settings: settings, scale: screen.backingScaleFactor))
+        let region = DockCoverRegion(dock: dock, display: CGDisplayBounds(dock.displayID),
+                                     settings: settings, scale: screen.backingScaleFactor)
+        return (region, region == nil ? .unsupported : .unknown)
+    }
+
+    private func updateCover() {
+        let request = coverRequest()
+        if request.unavailable != coverUnavailable {
+            coverUnavailable = request.unavailable
+            objectWillChange.send()
+        }
+        cover.update(request.region)
     }
 
     func dockBoundsChanged() {
@@ -955,7 +1004,9 @@ final class DockController: ObservableObject {
 
     private func syncMirrors(refreshExisting: Bool) {
         let screens = connectedScreens()
-        let native = screens.first { ScreenGeometry.displayID($0) == realDock.dockDisplay } ?? screens.first
+        let detected = screens.first { ScreenGeometry.displayID($0) == realDock.dockDisplay }
+        let native = detected ?? screens.first
+        fallbackDisplay = detected == nil ? native.map(ScreenGeometry.displayID) : nil
         var wanted = Self.mirrorTargets(connected: screens.map(ScreenGeometry.displayID),
                                         native: realDock.dockDisplay, covered: cover.coveredDisplay,
                                         enabled: Set(profiles.keys))
@@ -971,6 +1022,7 @@ final class DockController: ObservableObject {
             let isNew = windows[id] == nil
             if isNew {
                 let window = DockWindow(panels: panels)
+                window.onRevealChange = { [weak self] in self?.objectWillChange.send() }
                 window.onHover = { [weak self, weak window] target in
                     guard let self, let window, self.windows[id] === window else { return }
                     self.routeHover(target, from: window)
@@ -1036,6 +1088,26 @@ final class DockController: ObservableObject {
         guard !changingScreens, let id = profiles.first(where: { $0.value.key == display.id })?.key,
               let layout = windows[id]?.iconLayout, layout.screenFrame == display.frame else { return nil }
         return layout
+    }
+
+    var hasVisibleCopies: Bool { windows.values.contains { $0.copyStatus == .shown } }
+
+    /// 只读当前选择与上次实际决策。换屏尚未完成、键冲突或窗口未就绪时，不借用别屏的状态。
+    func copyStatus(for display: DisplayChoice) -> CopyStatus {
+        guard !privacy.presentationProtected, !changingScreens, !display.id.isEmpty else { return .unknown }
+        let matches = connectedScreens().filter { displayKey($0) == display.id }
+        guard matches.count == 1, let screen = matches.first, screen.frame == display.frame else { return .unknown }
+        let id = ScreenGeometry.displayID(screen)
+        if copiesHidden { return .hiddenAll }
+        if disabledDisplays[id] == display.id { return .disabled }
+        guard profiles[id]?.key == display.id else { return .unknown }
+        if let window = windows[id] {
+            guard window.iconLayout?.screenFrame == display.frame else { return .unknown }
+            return window.copyStatus
+        }
+        if id == fallbackDisplay { return .fallback }
+        guard id == realDock.dockDisplay else { return .unknown }
+        return waitingDisplay == id ? .waiting : coverUnavailable
     }
 
     func reservations() -> [DockReservation] {

@@ -193,6 +193,7 @@ final class OverlapControllerTests: XCTestCase {
         let f = try OverlapFixture()
         defer { f.close() }
         let id = ScreenGeometry.displayID(f.main)
+        let display = DisplayChoice(id: ScreenGeometry.displayKey(f.main), name: "样本", frame: f.main.frame)
         let initial = try XCTUnwrap(f.copies[id])
         f.host.includePrimaryScreen = true
         f.sample([f.main], covering: f.main)
@@ -207,6 +208,7 @@ final class OverlapControllerTests: XCTestCase {
         XCTAssertNil(f.host.countRefresh)
         f.dock.coveredDisplay = id // An old backing becoming ready cannot authorize this copy.
         f.dock.onVisibilityChange?()
+        XCTAssertEqual(f.host.copyStatus(for: display), .nativeOverlap)
         XCTAssertFalse(f.host.diagnostics().contains { $0.hasPrefix("Copy on display \(id):") })
         f.save(DisplayPreferences(), f.main)
         XCTAssertEqual(f.dock.requested?.displayID, id)
@@ -222,12 +224,14 @@ final class OverlapControllerTests: XCTestCase {
         f.prohibit()
         f.screens = [f.main] // The native Dock's last display disappeared. Fall back to primary.
         f.apply()
+        XCTAssertEqual(f.host.copyStatus(for: display), .fallback)
         XCTAssertNil(f.host.countRefresh)
         XCTAssertTrue(f.host.reservations().isEmpty)
         f.sample([f.main])
         f.screens = [f.main, f.left]
         f.apply()
         try await f.finish()
+        XCTAssertEqual(f.host.copyStatus(for: display), .unknown, "A laid-out but unordered window is not shown")
         XCTAssertFalse(f.copies[id] === returned)
         XCTAssertEqual(f.copies[id]?.alphaValue, 1)
     }

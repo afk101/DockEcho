@@ -100,6 +100,16 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         window.makeKeyAndOrderFront(nil)
     }
 
+    func showCopyStatus() {
+        show()
+        // 演示中沿用整页遮挡，不构造选屏页。不要打断录制、导入或提交正在编辑的字段。
+        if settings.privacy.presentationProtected { select(.displays); return }
+        guard !(window.firstResponder is NSTextView) || (window.firstResponder as? NSTextView)?.delegate is NSSearchField,
+              let item = SettingsSearchIndex.item(CopyStatus.searchKey) else { return }
+        search.clear(resetScope: false)
+        reveal(item)
+    }
+
     private func makeSidebar() -> NSView {
         let pane = NSVisualEffectView()
         pane.material = .sidebar
@@ -205,6 +215,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                 row.scrollToVisible(row.bounds)
             }
             highlight = location.reveal()
+            if target.key == CopyStatus.searchKey, let picker = SettingsSearchIndex.item("screen"),
+               let row = SettingsSearchLocation(picker, in: detail)?.row {
+                row.scrollToVisible(row.bounds)
+            }
             NSAccessibility.post(element: window, notification: .announcementRequested,
                                  userInfo: [.announcement: message.isEmpty ? item.label : message,
                                             .priority: NSAccessibilityPriorityLevel.medium.rawValue])
@@ -214,6 +228,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 
     /// 搜索只指向前置控件，不切换屏幕、编辑范围或继承模式。
     private func displaySearchTarget(_ item: SettingsSearchItem, model: DisplaySettingsModel) -> SettingsSearchItem {
+        if item.key == CopyStatus.searchKey { return item }
         let local = item.section == ShelfEditor.display
         if let screen = SettingsSearchIndex.item("screen"),
            (model.selected == nil && item.section == screen.section) || (local && !model.canCustomize) {

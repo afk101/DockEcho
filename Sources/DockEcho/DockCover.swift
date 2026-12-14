@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreImage
 import ScreenCaptureKit
 
@@ -63,11 +64,16 @@ final class DockCover: NSPanel {
     private var presented: DockCoverRegion?
     private var capture: Task<Void, Never>?
     private var streamGeneration = 0
-    private var firstFrameDeadline: Task<Void, Never>?
+    @Published private var firstFrameDeadline: Task<Void, Never>?
     private let backdrop = NSView()
     private var status = "not requested"
 
     var coveredDisplay: CGDirectDisplayID? { isVisible ? presented?.displayID : nil }
+    // 请求可能保留在失败的流上；只有首帧期限仍生效时才称为“正在等待”。
+    var waitingDisplay: AnyPublisher<CGDirectDisplayID?, Never> {
+        $firstFrameDeadline.map { [weak self] task in task == nil ? nil : self?.requested?.displayID }
+            .eraseToAnyPublisher()
+    }
     var diagnostics: String { "Same-display local backdrop: \(status)" }
 
     init(stream: Stream? = nil, reveal: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
@@ -160,7 +166,9 @@ final class DockCover: NSPanel {
     }
 
     private func cancelFirstFrameDeadline() {
-        firstFrameDeadline?.cancel()
+        // 后续帧不再发布首帧状态。
+        guard let deadline = firstFrameDeadline else { return }
+        deadline.cancel()
         firstFrameDeadline = nil
     }
 

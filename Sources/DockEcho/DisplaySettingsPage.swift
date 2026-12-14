@@ -279,6 +279,7 @@ struct DisplaySettingsPage: View {
     @ObservedObject private var controller: DockController
     @StateObject private var model: DisplaySettingsModel
     @FocusState private var presetFocused: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
     private var reduceTransparency: Bool { systemReduceTransparency || controller.reduceTransparency }
     private let displays: () -> [DisplayChoice]
@@ -318,25 +319,48 @@ struct DisplaySettingsPage: View {
         let title = DisplayPreferenceConstants.displayPickerTitle
         let editID = model.editID
         let disabled = model.displays.isEmpty || (display != nil && model.displays.count == 1)
-        return SettingsRow(status.title, detail: status.detail) {
-            Picker(title, selection: Binding(get: { display?.id }, set: { id in
-                guard model.editID == editID, let choice = model.displays.first(where: { $0.id == id }) else { return }
-                model.select(choice)
-            })) {
-                if display == nil { Text(title).tag(String?.none).disabled(true) }
-                ForEach(model.displays) { choice in
-                    Text(choice.label(in: model.displays)).tag(Optional(choice.id))
+        return VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+            HStack(spacing: SettingsWindowLayout.iconGap) {
+                Text(status.title).fixedSize(horizontal: false, vertical: true)
+                if display != nil {
+                    Text(status.detail).font(.callout).foregroundStyle(.secondary).fixedSize()
                 }
+                Spacer(minLength: 0)
+                Picker(title, selection: Binding(get: { display?.id }, set: { id in
+                    guard model.editID == editID, let choice = model.displays.first(where: { $0.id == id }) else { return }
+                    model.select(choice)
+                })) {
+                    if display == nil { Text(title).tag(String?.none).disabled(true) }
+                    ForEach(model.displays) { choice in
+                        Text(choice.label(in: model.displays)).tag(Optional(choice.id))
+                    }
+                }
+                .labelsHidden()
+                .accessibilityHint(model.selectionHint ?? "")
+                .frame(width: DisplayPreferenceConstants.displayPickerWidth)
+                .disabled(disabled)
+                // 不要在 AppKit 仍聚焦时原地禁用弹出菜单，否则会触发 SwiftUI 布局循环。
+                .id(disabled)
             }
-            .labelsHidden()
-            .accessibilityHint(model.selectionHint ?? "")
-            .frame(width: DisplayPreferenceConstants.displayPickerWidth)
-            .disabled(disabled)
-            // 不要在 AppKit 仍聚焦时原地禁用弹出菜单，否则会触发 SwiftUI 布局循环。
-            .id(disabled)
+            .settingsSearchTarget("screen")
+            copyStatus(display.map { controller.copyStatus(for: $0) })
         }
-        .environment(\.settingsSearchPage, nil)
-        .settingsSearchTarget("screen")
+        .padding(.vertical, SettingsWindowLayout.iconGap)
+    }
+
+    private func copyStatus(_ status: CopyStatus?) -> some View {
+        let text = status?.text ?? (state: "不可用", hint: model.pickerStatus.detail)
+        return HStack(alignment: .firstTextBaseline, spacing: SettingsWindowLayout.labelGap) {
+            Image(systemName: status == .shown ? "checkmark.circle.fill" : "info.circle")
+                .foregroundColor(.accentColor).accessibilityHidden(true)
+            Text("\(CopyStatus.title)：\(text.state)").fontWeight(.medium).fixedSize()
+            Text(text.hint).foregroundColor(contrast == .increased || controller.increaseContrast ? .primary : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, SettingsWindowLayout.labelGap)
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
+        .background(SettingsSearchTarget(key: CopyStatus.searchKey).padding(-SettingsWindowLayout.labelGap))
     }
 
     @ViewBuilder

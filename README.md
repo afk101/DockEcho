@@ -152,8 +152,10 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
   real Dock to another display when you push the pointer against its bottom edge; DockEcho
   follows it (through the Accessibility API, checked every second). Without Accessibility
   access, the primary display is assumed.
-- If a display still gets no copy, use **Copy Diagnostics** in the menu and paste the result
-  into a bug report: it lists the displays, the copies and their frames.
+- Check **副本状态** under the display picker in **显示器与外观**. If no copy is visible,
+  choose **查看副本状态…** in the menu bar. In Settings, ⌘F also finds **看不到副本**.
+  [Reading the status](docs/settings.md#先让副本显示在想用的屏幕上) does not enable a copy.
+  If you still need to report a problem, **Copy Diagnostics** lists the displays, copies and frames.
 
 In **显示器与外观**, every display starts on **跟随全局**. Choose **全局样式** to change
 the theme, material, tint, border, opacity and corner radius for those displays. To

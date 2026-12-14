@@ -32,6 +32,53 @@ final class SampleDock: DockMonitoring, DockCovering {
 }
 
 final class DisplayLifecycleTests: XCTestCase {
+    @MainActor func testCopyStatusUsesTheActualCoverRequestAndStopsWaitingAfterFailure() async throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        let display = DisplayChoice(id: ScreenGeometry.displayKey(screen), name: "样本", frame: screen.frame)
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let privacy = PreviewPrivacy(defaults: f.defaults)
+        var starts = 0
+        let cover = DockCover(stream: { _, _ in starts += 1 }, reveal: { _ in XCTFail("no frame") })
+        let host = DockController(realDock: dock, defaults: f.defaults, cover: cover, privacy: privacy) {
+            _ in XCTFail("no complete backdrop")
+        }
+        host.connectedScreens = { [screen] }
+        host.observeDisplayPreferences()
+        func status() -> CopyStatus { host.copyStatus(for: display) }
+        XCTAssertEqual(status(), .unknown)
+        host.applyDockSnapshot(DockSettings(), items: [DockPreviewSample.front])
+        XCTAssertEqual(status(), .native)
+        DisplayPreferences(hideOnOverlap: true).save(for: display.id, defaults: f.defaults)
+        XCTAssertEqual(status(), .native, "同屏显示本就未开启，不应只建议关闭重叠隐藏")
+        DisplayPreferences(isEnabled: false).save(for: display.id, defaults: f.defaults)
+        XCTAssertEqual(status(), .disabled)
+        host.copiesHidden = true
+        XCTAssertEqual(status(), .hiddenAll)
+        host.includePrimaryScreen = true
+        host.copiesHidden = false
+        XCTAssertEqual(status(), .disabled)
+        privacy.paused = true
+        DisplayPreferences().save(for: display.id, defaults: f.defaults)
+        XCTAssertEqual(status(), .restricted)
+        host.applyDockSnapshot(DockSettings(orientation: .left))
+        privacy.paused = false
+        XCTAssertEqual(status(), .unsupported)
+        XCTAssertEqual(starts, 0)
+        host.applyDockSnapshot(DockSettings())
+        XCTAssertEqual(status(), .waiting)
+        let stopped = expectation(description: "首帧未到，流结束后刷新说明")
+        let observation = host.objectWillChange.first().sink { stopped.fulfill() }
+        defer { observation.cancel() }
+        await fulfillment(of: [stopped], timeout: 1)
+        XCTAssertEqual(status(), .unknown)
+        XCTAssertFalse(host.hasVisibleCopies)
+        XCTAssertFalse(status().text.hint.contains("权限"))
+        XCTAssertEqual(starts, 1)
+    }
+
     @MainActor func testMaterialRefreshKeepsTheSameCopyIconBadgeAndPendingClick() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)

@@ -74,6 +74,40 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testCopyStatusSearchKeepsTheChosenScreenAndNeverEnablesIt() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "同名屏幕", frame: .zero)
+        let b = DisplayChoice(id: UUID().uuidString, name: a.name, frame: NSRect(x: 0, y: 0, width: 960, height: 540))
+        var displays = [a, b]
+        DisplayPreferences(isEnabled: false).save(for: b.id, defaults: f.defaults)
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        screen.owner.connectedDisplays = { displays }
+        _ = try screen.type("看不到副本")
+        try screen.key("\u{1b}", 53)
+        XCTAssertEqual(screen.categories.selectedRow, SettingsCategory.allCases.firstIndex(of: .general))
+        let status = try screen.find("副本状态", at: "copy-status", page: .displays, in: f)
+        XCTAssertNil(status.control)
+        try screen.ui.choose(b.label(in: displays))
+        let picker = try XCTUnwrap(SettingsSearchLocation(try XCTUnwrap(SettingsSearchIndex.item("screen")),
+                                                         in: screen.content)?.control as? NSPopUpButton)
+        _ = try screen.find("恢复此屏默认设置", at: "reset-display", page: .displays, in: f)
+        _ = try screen.find("看不到副本", at: "copy-status", page: .displays, in: f)
+        XCTAssertEqual(picker.titleOfSelectedItem, b.label(in: displays))
+        XCTAssertFalse(picker.visibleRect.isEmpty)
+        displays = [a]
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        screen.ui.settle()
+        _ = try screen.find("副本状态", at: "copy-status", page: .displays, in: f)
+        XCTAssertEqual(picker.titleOfSelectedItem, DisplayPreferenceConstants.displayPickerTitle)
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+        screen.settings.privacy.presentationProtected = true
+        XCTAssertNil(picker.window)
+        XCTAssertFalse(screen.field.isEnabled)
+    }
+
     func testShelfPresetMenuChangesOnlyTheSampleUntilApplied() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
