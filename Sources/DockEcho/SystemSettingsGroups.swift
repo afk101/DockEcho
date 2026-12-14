@@ -102,6 +102,13 @@ struct ShortcutSettingsGroup: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(ShortcutConstants.windowPinShortcutID)
+            .environment(\.settingsSearchPage, nil)
+            .background {
+                // 录制后两行一起高亮。关闭固定窗口时仍可删除，但搜索应指向启用开关。
+                SettingsSearchTarget(key: "window-pin-shortcut")
+                    .padding(.horizontal, -SettingsSearchStyle.inset)
+                    .disabled(!shortcuts.canRecord(.openWindowPins))
+            }
             Divider()
             Text(ShortcutConstants.recordingHint + "录制时按 Esc 取消。")
                 .font(.callout).foregroundStyle(.secondary)

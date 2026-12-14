@@ -356,3 +356,92 @@ extension SettingsSidebarSearchTests {
         try png.write(to: folder.appendingPathComponent(name + ".png"))
     }
 }
+
+extension SettingsSidebarSearchTests {
+    func testPinShortcutFindsItsDependencyThenBothRecordedControls() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let keys = screen.settings.system.shortcuts
+        let query = "固定窗口快捷键"
+        let target = "window-pin-shortcut"
+        let off = try screen.find(query, at: "pins", page: .previews, in: f)
+        XCTAssertEqual((off.control as? NSSwitch)?.state, .off)
+        XCTAssertFalse(f.defaults.windowPinsEnabled)
+        f.defaults.set(true, forKey: WindowPinDefaults.enabled)
+        screen.ui.settle()
+        let available = try screen.find(query, at: target, page: .system, in: f)
+        let button = try XCTUnwrap(available.control as? ShortcutRecordButton)
+        XCTAssertEqual(button.command, .openWindowPins)
+        XCTAssertNil(keys.recording)
+        XCTAssertNil(keys.choices[.openWindowPins])
+        button.performClick(nil)
+        keys.finishRecording(f.first)
+        screen.ui.settle()
+        let saved = try screen.find(query, at: target, page: .system, in: f)
+        let toggle = try XCTUnwrap(saved.control as? NSSwitch)
+        let recorder = try XCTUnwrap(screen.ui.controls(ShortcutRecordButton.self).first { $0.command == .openWindowPins })
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertTrue(saved.row.bounds.contains(recorder.convert(recorder.bounds, to: saved.row)))
+        try capture(screen.content, "recorded-pin")
+        f.defaults.set(false, forKey: WindowPinDefaults.enabled)
+        screen.ui.settle()
+        _ = try screen.find(query, at: "pins", page: .previews, in: f)
+        XCTAssertFalse(f.defaults.windowPinsEnabled)
+        XCTAssertEqual(keys.choices[.openWindowPins]?.key, f.first)
+    }
+
+    func testLaunchGroupSearchFollowsDependenciesWithoutOpeningOrChangingGroups() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let groups = screen.settings.controller.panels.launchGroups
+        let entry = "launch-group-dock-entry"
+        let query = "点击时显示"
+        _ = try screen.find(query, at: "launch-groups", page: .projects, in: f)
+        XCTAssertFalse(f.defaults.launchGroupDockAvailable)
+        f.defaults.set(true, forKey: LaunchGroupDefaults.enabledKey)
+        screen.ui.settle()
+        _ = try screen.find("添加资源", at: "new-group", page: .projects, in: f)
+        XCTAssertTrue(groups.groups.isEmpty)
+        let dependency = try screen.find(query, at: entry, page: .projects, in: f)
+        XCTAssertEqual((dependency.control as? NSSwitch)?.state, .off)
+        groups.create()
+        let first = try XCTUnwrap(groups.selected?.id)
+        XCTAssertTrue(groups.rename(first, to: String(repeating: "联调与发布计划", count: 6) + "终稿"))
+        groups.create()
+        let current = try XCTUnwrap(groups.selected?.id)
+        f.defaults.set(first.uuidString, forKey: LaunchGroupDock.targetKey)
+        f.defaults.set(true, forKey: LaunchGroupDock.enabledKey)
+        screen.window.appearance = NSAppearance(named: .darkAqua)
+        screen.ui.settle()
+        let enabled = try screen.find("启动组图标", at: entry, page: .projects, in: f)
+        XCTAssertEqual((enabled.control as? NSSwitch)?.state, .on)
+        let choice = try screen.find(query, at: "launch-group-choice", page: .projects, in: f)
+        XCTAssertTrue((choice.control as? NSPopUpButton)?.title.hasPrefix("指定：") == true)
+        try capture(screen.content, "group-choice")
+        let picker = try screen.find("当前启动组", at: "current-group", page: .projects, in: f)
+        XCTAssertEqual((picker.control as? NSPopUpButton)?.title, groups.selected?.name)
+        let name = try screen.find("重命名启动组", at: "group-name", page: .projects, in: f)
+        XCTAssertEqual((name.control as? NSTextField)?.stringValue, groups.selected?.name)
+        let resources = try screen.find("添加资源", at: "group-resources", page: .projects, in: f)
+        XCTAssertTrue((resources.control as? NSPopUpButton)?.pullsDown == true)
+        XCTAssertEqual(groups.selected?.id, current)
+        XCTAssertEqual(f.defaults.string(forKey: LaunchGroupDock.targetKey), first.uuidString)
+    }
+}
+
+private extension SearchSettingsUI {
+    func find(_ query: String, at key: String, page: SettingsCategory, in fixture: ShortcutFixture) throws -> SettingsSearchLocation {
+        let defaults = settings.controller.defaults
+        let before = defaults.persistentDomain(forName: fixture.suite) as NSDictionary?
+        let table = try type(query)
+        XCTAssertGreaterThan(table.numberOfRows, 0)
+        try self.key("\r", 36)
+        XCTAssertEqual(categories.selectedRow, SettingsCategory.allCases.firstIndex(of: page), query)
+        XCTAssertEqual(defaults.persistentDomain(forName: fixture.suite) as NSDictionary?, before, query)
+        return try target(key)
+    }
+}

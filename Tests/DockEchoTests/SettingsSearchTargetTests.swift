@@ -9,7 +9,8 @@ final class SettingsSearchTargetTests: XCTestCase {
         let suite = "DockEcho.Targets." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        for key in [TrayCopyDefaults.enabledKey, LaunchGroupDefaults.enabledKey, ToolPreferences.launcherKey] {
+        for key in [TrayCopyDefaults.enabledKey, LaunchGroupDefaults.enabledKey, LaunchGroupDock.enabledKey,
+                    ToolPreferences.launcherKey, WindowPinDefaults.enabled] {
             defaults.set(true, forKey: key)
         }
         XCTAssertTrue(ShelfFolders(enabled: true).save(replacing: ShelfFolders(), in: defaults))
@@ -17,6 +18,8 @@ final class SettingsSearchTargetTests: XCTestCase {
         settings.controller.panels.pinSets.setEnabled(true)
         settings.controller.panels.pinSets.create()
         settings.controller.panels.launchGroups.create()
+        settings.system.shortcuts.start()
+        defer { settings.system.shortcuts.stop() }
         let existing = Set(NSApp.windows)
         let owner = DockEchoSettingsWindow(settings: settings)
         defer { withExtendedLifetime(owner) {} }
@@ -26,14 +29,11 @@ final class SettingsSearchTargetTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
         let table = try XCTUnwrap(ui.controls(NSTableView.self).first)
         window.setContentSize(SettingsWindowLayout.minimumSize)
-        // The two concurrent features and custom launch group controls are joined at integration.
-        let pending = ["window-pin-shortcut", "launch-group-dock-entry", "launch-group-choice",
-                       "current-group", "group-name", "group-resources"]
         var verified = 0
         for (index, page) in SettingsCategory.allCases.enumerated() {
             table.selectRowIndexes([index], byExtendingSelection: false)
             ui.settle()
-            for item in SettingsSearchIndex.items where item.category == page && !pending.contains(item.key) {
+            for item in SettingsSearchIndex.items where item.category == page {
                 guard let location = SettingsSearchLocation(item, in: content) else {
                     XCTFail("Missing: \(item.id) \(item.label)")
                     continue
@@ -53,6 +53,7 @@ final class SettingsSearchTargetTests: XCTestCase {
                 verified += 1
             }
         }
+        XCTAssertEqual(verified, SettingsSearchIndex.items.filter { $0.category != nil }.count)
         XCTAssertGreaterThan(verified, 90)
         print("Settings search: \(verified) destinations across ten pages")
     }

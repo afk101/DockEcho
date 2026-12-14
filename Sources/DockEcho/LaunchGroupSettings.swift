@@ -61,6 +61,7 @@ struct LaunchGroupSettings: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .help(fixed?.name ?? (missing ? LaunchGroupDock.reminder : LaunchGroupDock.follow))
         }
+        .settingsSearchTarget("launch-group-choice")
         .padding(.bottom, SettingsWindowLayout.rowSpacing)
         if missing { note(LaunchGroupDock.reminder) }
     }
@@ -69,6 +70,7 @@ struct LaunchGroupSettings: View {
         HStack {
             if let group = store.selected {
                 LaunchGroupPicker(store: store, group: group)
+                    .settingsSearchTarget("current-group")
             } else {
                 Text("尚无启动组").foregroundStyle(.secondary)
                 Spacer()
@@ -84,6 +86,7 @@ struct LaunchGroupSettings: View {
             GroupNameField(name: group.name) { name in
                 message = store.rename(group.id, to: name) ? nil : "组名不能为空或重复，已保留原名称。"
             }
+            .settingsSearchTarget("group-name")
             SettingsButton(title: "删除组…") { deleting = group }.fixedSize()
         }
         .padding(.bottom, SettingsWindowLayout.rowSpacing)
@@ -92,6 +95,7 @@ struct LaunchGroupSettings: View {
             Text("勾选随组打开的资源").foregroundStyle(.secondary).font(.callout)
             Spacer()
             AddResourceMenu { add($0, to: group.id) }.fixedSize()
+                .settingsSearchTarget("group-resources")
         }.padding(.vertical, SettingsWindowLayout.rowSpacing)
         if let message { note(message) }
         if !group.entries.isEmpty { Divider() }
