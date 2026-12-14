@@ -25,6 +25,7 @@ struct WindowSearchResult {
     let window: WindowInfo
     let source: String
     let screenLabel: String
+    var location: WindowSearchLocation?
 
     func matches(_ terms: [Substring]) -> Bool {
         terms.allSatisfy { app.name.localizedStandardContains($0) || window.title.localizedStandardContains($0) }
@@ -61,7 +62,7 @@ struct WindowSearchContext {
 struct WindowSearchCatalog {
     var windows: (pid_t) -> [AXUIElement] = AX.windows
     var frame: (AXUIElement, pid_t, CGFloat) -> NSRect? = windowFrame
-    var minimized: (AXUIElement) -> Bool = { AX.bool($0, kAXMinimizedAttribute) ?? false }
+    var minimized: (AXUIElement) -> Bool? = { AX.bool($0, kAXMinimizedAttribute) }
     var title: (AXUIElement) -> String = { AX.string($0, kAXTitleAttribute) ?? "" }
 
     static func windowFrame(_ element: AXUIElement, pid: pid_t, height: CGFloat) -> NSRect? {
@@ -82,13 +83,20 @@ struct WindowSearchCatalog {
                   !cancelled() else { continue }
             let name = title(element)
             guard !cancelled(), context.allows(app) else { return [] }
-            let window = WindowInfo(element: element, windowID: 0, pid: app.pid, title: name, isMinimized: minimized(element))
+            let state = minimized(element)
+            let window = WindowInfo(element: element, windowID: 0, pid: app.pid, title: name, isMinimized: state ?? false)
+            var verified = bounds
             // A delayed title may arrive after a drag onto a protected display.
             if context.policy.rules.checkSources {
                 guard !cancelled(), let latest = frame(element, app.pid, height),
                       context.source(at: latest)?.id == source.id else { continue }
+                verified = latest
             }
-            results.append(WindowSearchResult(app: app, window: window, source: source.id, screenLabel: source.label))
+            // Preserve the existing fallback for search, but never infer a position from unknown state.
+            let location = state == false
+                ? WindowSearchLocation(frame: verified, source: source.id, displays: context.policy.displays) : nil
+            results.append(WindowSearchResult(app: app, window: window, source: source.id,
+                                              screenLabel: source.label, location: location))
         }
         return results
     }
