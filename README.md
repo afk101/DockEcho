@@ -36,10 +36,21 @@ Copy Diagnostics and Quit. Enabling the file tray or tools makes its entry appea
 The update check and optional weather searches contact GitHub and Open-Meteo only on request.
 Music controls use Apple Events only when clicked and may require Automation permission.
 
+Press **⌘F** in Settings to search **全部** (all pages, the default) or **本页**.
+Use ↑/↓ and Return to find a control, or Esc to cancel. Searching for a disabled
+feature points you to its prerequisite without switching it on. Only settings labels
+and keywords are searched. Queries are not saved.
+
+For a long task, enable **系统与快捷键 → 睡眠 → 临时保持唤醒** (off by default),
+then start it from the status menu. It prevents idle system sleep for 30 minutes
+by default (also 15, 60 or 120), not display sleep or locking.
+
 Under **通用 → 迁移通用设置**, use **导出设置…** to save a new local JSON file.
 On the other Mac, choose **导入预览…** and check only the changes you want.
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
-device identities, permissions or login items travel with the file.
+device identities, permissions or login items travel with the file. Version 1 still
+includes only the copy, tray and window-search shortcuts. The pinned-window
+shortcut stays local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 In **小工具**, enable **启用小工具** and **声音输出** (both off by default). Open **小工具…**
@@ -67,6 +78,11 @@ press Return to restore and focus the selected window on its original display. E
 Toggle **仅本屏** (⌘1) to limit results to the display where you opened the panel, or
 **仅最小化** (⌘2) to show minimized windows. Combine both with your search text.
 Both filters start off each time you open the panel.
+For same-title windows, set **位置示意** to **仅同名** or **全部** (default: off).
+The outline uses window bounds, not pixels. Minimized and spanning windows have no map.
+With **⌥回车移至本屏** enabled (default: off), Option-Return moves a movable window
+from another screen to the display where you opened search. Plain Return still
+focuses it in place. Cross-display undo applies if enabled.
 Search uses Accessibility, respects preview privacy rules and saves no title history.
 See [local verification and screenshots](.scratch/dockecho-suite/window-search/README.md).
 
@@ -84,7 +100,9 @@ Right-click one window in its preview and choose **固定窗口…** to give it 
 The pin icon on a copy and **固定窗口…** in the menu bar share a list of up to six windows.
 Use ↑/↓ and Return to focus the exact window on its original display, even in **本屏运行项**.
 Pins respect preview privacy. They never reconnect by title and are cleared when you switch
-Spaces, turn off the feature or quit. Only the switches persist.
+Spaces, turn off the feature or quit. To open the list on the display under the
+pointer, record **系统与快捷键 → 全局快捷键 → 固定窗口** (unassigned by default).
+It works without the copy icon. The switches and shortcut persist, not the pins.
 See [pinning controls and local checks](.scratch/dockecho-suite/window-pins/README.md).
 
 **最近项目** sets a per-app limit. Stable Visual Studio Code is enabled by default;
@@ -94,10 +112,17 @@ Typed values save on Return or when editing ends; invalid entries leave the last
 The next right-click uses this limit. Pinned items are separate and still appear at zero. **Dock Settings…** (⌘,)
 still opens the macOS Desktop & Dock pane.
 
+Turn on **最近项目 → 项目查找** (off by default) to use **查找项目…** from the
+app’s right-click menu on a copy. Search the available pinned and recent items
+by name and path (default) or name only. Press Return to open or Esc to cancel.
+
 Enable **最近项目 → 项目启动组** to group local projects, Finder folders, files and apps.
 Choose the exact app for a project or file. Open **项目启动组…** from the menu bar or
 right-click Finder in a copy. Switching groups never launches anything. Choose **打开这组**
 for checked resources, **打开** for one resource, or **只重试失败项** to retry only checked failures.
+With **在副本显示启动组入口** enabled (default: off), **点击时显示** chooses
+the last selection (default) or a specific group. Click the copy icon to show the
+panel, not to launch resources. Reselect a group if the chosen one is deleted.
 See [verification and screenshots](.scratch/dockecho-suite/launch-groups/README.md).
 
 Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
@@ -117,6 +142,10 @@ In **显示器与外观 → 运行应用**, each display defaults to **镜像全
 to show unpinned running apps only when they have visible windows on that display. Pinned
 icons stay in place. Optional counts follow the display mode; notification badges do not.
 Use **全部运行应用** in the status menu to reopen apps even with no visible windows.
+Both modes support **隐藏指定运行项** (off by default). It hides selected unpinned
+running apps on this display only. Under **所有副本的外观 → 前台应用**, keep the
+running dot (default) or choose a short line or accent line for the frontmost
+app when its running icon is present.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
 
 In **显示器与外观 → 固定工具集**, enable custom pin sets, create a set and add local apps.
@@ -129,6 +158,9 @@ DockEcho remembers each display’s choice across restarts and reconnections. De
 set returns its displays to **跟随全局**. Turning off custom pin sets restores system pins
 on every copy without forgetting the choices. Neither action edits the system Dock,
 starts apps or quits them.
+Enable **允许右键固定** to append a running app to this copy’s active custom set
+from its right-click menu. **包括最近应用** also allows recent apps. Both default
+to off. Every display using that set reflects the change.
 See [native views and verification limits](.scratch/dockecho-suite/pin-sets/README.md).
 
 To open a pinned app by number, choose modifiers in **系统与快捷键 → 全局快捷键 → 本屏固定应用**
@@ -143,6 +175,10 @@ default) shortens the windows of the active app that are snapped to the Dock's e
 display with a copy, so they stop at the copy's shelf. Windows placed by hand elsewhere are
 left alone, as is everything while a mouse button is down (drag, live resize) and while the
 Dock auto-hides. Needs Accessibility access.
+
+To keep one app’s edge-aligned windows at their original size, add it under
+**通用 → 例外应用**. This list starts empty, applies by app identifier across
+displays and does not change preview privacy.
 
 For a video editor or another app that needs the whole display, select its screen in
 **显示器与外观** and turn on **窗口重叠时隐藏** (off by default). A copy retracts when a
@@ -200,6 +236,9 @@ windows or little space. You can adjust the delay, sort order, size and layout.
   display. You can reverse this preference. Right-click for more window actions.
 - Hover a thumbnail to show its close button. If the app asks to save first, the window is
   brought forward on that same display so the dialog can be seen.
+- In **窗口预览 → 显示方式**, enable **最小化／还原按钮** (off by default) for
+  thumbnails and title lists. Show the button on hover (default) or always.
+  It targets one window, restoring it on its original display.
 - Moving along the Dock switches previews. When you head towards the preview panel, a brief
   grace period helps avoid switching to a neighboring icon. Click elsewhere or leave both
   the icon and the preview to dismiss it.
@@ -258,7 +297,9 @@ Limits:
 In **窗口预览 → 双窗并排**, turn on **启用双窗并排** (off by default). Focus your
 working window, hover the other window’s app icon on the same display, then
 right-click its preview and choose **与当前窗口并排**. The selected window takes the
-right half by default. Change **所选窗口的位置** to put it on the left instead.
+right half by default. Set **所选窗口的位置** to **左侧**, **上半** or **下半**
+for the left, top or bottom half. When stacking windows, the preview menu says
+**与当前窗口上下排列** and identifies which half the selected window takes.
 
 Both windows must be ordinary, movable, resizable windows entirely on this display
 and in the current Space. A focus change, missing window or privacy restriction can
@@ -289,6 +330,10 @@ Not supported (no public API or too complex): minimized windows in the Dock, min
 stacks (fan/grid) or custom Dock tile artwork. On copies you can optionally hover a pinned
 folder to browse one level by default, drop files onto apps, or share a temporary file tray across displays.
 
+Under **文件与暂存 → 副本常用目录**, enable **在副本中显示常用目录** to add up
+to 12 local folders alongside system folders. **只显示自选目录** hides system folders
+on copies. Both switches start off. Re-add moved or replaced folders.
+
 To browse local subfolders without opening Finder, enable **文件与暂存 → 悬停时浏览文件夹**
 and **在列表中浏览子文件夹**. Click **›** to enter, **‹** to return to the previous selection and
 scroll position, or **«** to return to the pinned folder. Clicking a name still opens it.
@@ -304,6 +349,10 @@ Hovering alone does not claim Space. See [screenshots and local checks](.scratch
 Drop a file or folder onto an app icon to open the original in that app. **文件与暂存 → 拖到应用图标打开**
 is on by default. If you previously turned it off, it stays off.
 The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
+
+With the tray enabled, turn on **空格预览** (default: off). Press Space on a local
+image or PDF, use ↑/↓ to switch files and ←/→ to turn pages. For multiple selections,
+**仅浏览所选** defaults to on. Space or Esc returns to the original selection.
 
 To copy a selection to several folders, enable the file tray and **文件与暂存 → 多目录复制**
 and choose local destinations with **添加目录…**. Select files in the tray, click **复制到…** (⇧⌘C),
