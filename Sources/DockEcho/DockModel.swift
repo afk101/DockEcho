@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 struct DockItem: Equatable {
     enum Kind { case app, folder, windowPins, fileTray, trash, separator, spacer }
@@ -10,6 +11,7 @@ struct DockItem: Equatable {
     // True only for an extra app supplied by the running list, never a system tile.
     var runningOnly = false
     var pin: LaunchTarget?
+    var shelf: ShelfFolder?
 
     var installationCurrent: Bool { pin?.isInstalledApp ?? true }
     var markKey: String { pin == nil ? id : url.path }
@@ -219,6 +221,26 @@ enum DockModel {
         }
         return (visible, counts)
     }
+
+    /// Project the file section *after* app filtering. A duplicate belongs to the checked
+    /// selection, never to an unchecked system tile (even if the selection goes offline).
+    static func addingShelf(_ shelf: ShelfFolders, to items: [DockItem], visible: Bool) -> [DockItem] {
+        guard shelf.enabled else { return items }
+        var paths = Set(shelf.folders.map(\.url.path))
+        var result = items.filter {
+            $0.kind != .folder || (!shelf.customOnly && paths.insert($0.url.path).inserted)
+        }
+        guard visible, !shelf.folders.isEmpty else { return result }
+        let titles = shelf.titles
+        let folders = shelf.folders.map {
+            DockItem(id: $0.url.path, url: $0.url, name: titles[$0.url] ?? $0.url.lastPathComponent,
+                     isRunning: false, kind: .folder, shelf: $0)
+        }
+        let index = result.firstIndex { $0.kind == .folder || $0.kind == .windowPins ||
+            $0.kind == .fileTray || $0.kind == .trash }
+        result.insert(contentsOf: folders, at: index ?? result.endIndex)
+        return result
+    }
 }
 
 enum IconCache {
@@ -227,6 +249,7 @@ enum IconCache {
     private static var rasters: [String: (badge: String?, image: CGImage)] = [:]
 
     private static func key(_ item: DockItem) -> String {
+        if item.shelf != nil { return ShelfFolderDefaults.key }
         if item.kind == .fileTray || item.kind == .windowPins { return item.id }
         if let number = item.pin?.executableFileNumber { return "\(item.url.path)#\(number)" }
         return item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
@@ -241,6 +264,8 @@ enum IconCache {
     }
 
     private static func load(_ item: DockItem) -> NSImage {
+        // A custom icon must not follow a replaced path or cache private artwork.
+        if item.shelf != nil { return NSWorkspace.shared.icon(for: .folder) }
         if item.kind == .fileTray { return accessoryImage(FileTrayConstants.symbol, color: .systemBlue) }
         if item.kind == .windowPins { return accessoryImage(WindowPinDefaults.symbol, color: .systemIndigo) }
         guard item.kind == .trash else { return NSWorkspace.shared.icon(forFile: item.url.path) }
@@ -316,6 +341,7 @@ enum DockActions {
     static func activate(_ item: DockItem, on screen: NSScreen? = nil) {
         switch item.kind {
         case .trash, .folder:
+            guard item.shelf?.isCurrent != false else { return }
             NSWorkspace.shared.open(item.url)
         case .app:
             // Since macOS 14 (cooperative activation), NSRunningApplication.activate() called

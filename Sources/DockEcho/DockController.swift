@@ -159,7 +159,8 @@ final class DockWindow: NSPanel {
         }
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
         let target = HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
-                                 orientation: metrics.orientation, hitArea: hitArea, pinnedItem: item.pin == nil ? nil : item)
+                                 orientation: metrics.orientation, hitArea: hitArea,
+                                 pinnedItem: item.pin != nil || item.shelf != nil ? item : nil)
         onHover?(item.kind == .folder ? .folder(item.url, target) : .app(target))
     }
 
@@ -295,6 +296,7 @@ final class DockController: ObservableObject {
     private var windows: [CGDirectDisplayID: DockWindow] = [:]
     /// One unfiltered list per effective choice (nil = system), shared by copies and window samples.
     private var itemsByGroup: [UUID?: [DockItem]] = [:]
+    private var shelf: ShelfFolders
     private var regularApplications: [NSRunningApplication] = []
     private var runningApplicationsObservation: NSKeyValueObservation?
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
@@ -332,6 +334,7 @@ final class DockController: ObservableObject {
          privacy: PreviewPrivacy? = nil, pinSets: PinSetStore? = nil,
          present: @escaping @MainActor (DockWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.realDock = realDock
+        self.shelf = ShelfFolders.load(defaults) ?? ShelfFolders()
         self.panels = DockPanels(defaults: defaults)
         if let pinSets { self.panels.pinSets = pinSets }
         self.cover = cover ?? DockCover()
@@ -342,7 +345,17 @@ final class DockController: ObservableObject {
         }.store(in: &privacyObservers)
         panels.dragWindows = DragWindowController(defaults: defaults, privacy: self.privacy)
         panels.dragWindows?.onBegin = { [weak self] in self?.dismissPreviews() }
-        self.privacy.invalidated.sink { [weak self] in self?.dockBoundsChanged() }.store(in: &privacyObservers)
+        NotificationCenter.default.publisher(for: ShelfFolderDefaults.changed, object: defaults)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.shelf = ShelfFolders.load(defaults) ?? ShelfFolders()
+                self.layoutWindows(change: .pins)
+            }.store(in: &privacyObservers)
+        self.privacy.invalidated.sink { [weak self] in
+            guard let self else { return }
+            self.dockBoundsChanged()
+            if self.shelf.enabled && !self.privacy.presentationProtected { self.layoutWindows(change: .pins) }
+        }.store(in: &privacyObservers)
         self.privacy.presentationChanged.sink { [weak self] protected in
             self?.presentationChanged(protected)
         }.store(in: &privacyObservers)
@@ -509,6 +522,7 @@ final class DockController: ObservableObject {
     }
 
     private func presentationChanged(_ protected: Bool) {
+        shelf = ShelfFolders.load(defaults) ?? ShelfFolders()
         // A relayout normally resumes a hover. This transition must require a fresh pointer event.
         hoverSource = nil
         windows.values.forEach { $0.resetHover() }
@@ -698,6 +712,7 @@ final class DockController: ObservableObject {
         panels.dragWindows?.removed(window)
         window.onHover = nil
         window.onIconClick = nil
+        (window.contentView as? DockRootView)?.icons.retireFolderMenu()
         if hoverSource === window { dismissPreviews() }
         window.orderOut(nil)
         window.close()
@@ -777,9 +792,11 @@ final class DockController: ObservableObject {
         window.updateWindowCounts(style.appearance.showsWindowCounts ? copy.counts : [:])
         // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
         // A global switch must likewise leave a copy with unchanged pins alone.
-        guard change == .all || window.items != copy.items else { return }
+        let projected = DockModel.addingShelf(shelf, to: copy.items,
+            visible: shelf.enabled && privacy.policy().allowsPanel(on: profile.key))
+        guard change == .all || window.items != projected else { return }
         if change == .pins { resetPinHover(in: window) }
-        window.update(items: copy.items, settings: profile.preferences.applying(to: settings), on: screen,
+        window.update(items: projected, settings: profile.preferences.applying(to: settings), on: screen,
                       centerTiles: cover.coveredDisplay == id, style: style,
                       hideOnOverlap: profile.preferences.hideOnOverlap)
     }

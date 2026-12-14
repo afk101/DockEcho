@@ -29,11 +29,12 @@ struct FolderEntry: Equatable {
 struct FolderLevel {
     let location: FolderLocation
     fileprivate let entries: [URL: FolderEntry]
+    var allowsNavigation = true
 
-    func entry(_ url: URL) -> FolderEntry? { entries[url] }
+    func entry(_ url: URL) -> FolderEntry? { allowsNavigation ? entries[url] : nil }
 
     func child(_ url: URL) -> FolderLocation? {
-        guard let entry = entries[url], entry.url.hasDirectoryPath else { return nil }
+        guard let entry = entry(url), entry.url.hasDirectoryPath else { return nil }
         var result = location
         result.steps.append(entry)
         return result

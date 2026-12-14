@@ -3,7 +3,7 @@ import SwiftUI
 /// The page edits the same model used to schedule (and dismiss) a hover.
 final class FolderPreviewPreferences: ObservableObject {
     private typealias Key = FolderPreviewDefaults
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     var onChange: (() -> Void)?
 
     @Published var enabled: Bool { didSet { save(enabled, for: Key.enabled) } }

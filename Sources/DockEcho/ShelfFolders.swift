@@ -19,6 +19,11 @@ struct ShelfFolder: Codable, Equatable, Identifiable {
     }
 
     var isCurrent: Bool { (try? ShelfFolder(url)) == self }
+
+    func selected(in defaults: UserDefaults) -> Bool {
+        guard let shelf = ShelfFolders.load(defaults), shelf.enabled else { return false }
+        return shelf.folders.contains(self)
+    }
 }
 
 /// One local catalog. Never put the paths in the portable preferences or diagnostics.

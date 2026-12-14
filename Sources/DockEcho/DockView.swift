@@ -106,6 +106,7 @@ final class IconsView: NSView, NSMenuDelegate {
     private var anchor: Int?
     private weak var trackingMenu: NSMenu?
     private weak var pendingPin: CopyPinMenu?
+    private weak var folderMenu: NSMenu?
     private var dropIndex: Int?
     var holdsShelfOpen: Bool { trackingMenu != nil || dropIndex != nil }
     private var dropIdentity: FileDragID?
@@ -178,6 +179,7 @@ final class IconsView: NSView, NSMenuDelegate {
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
                    style: DockStyle = DockStyle()) {
         pendingPin?.retire()
+        retireFolderMenu()
         mouseShortcuts.cancel()
         if let dock = window as? DockWindow { panels.dragWindows?.removed(dock) }
         highlightDrop(nil)
@@ -529,6 +531,11 @@ final class IconsView: NSView, NSMenuDelegate {
             let size = NSAttributedString(string: items[k].name,
                                           attributes: [.font: NSFont.systemFont(ofSize: 13)]).size()
             tipSize = CGSize(width: ceil(size.width) + 20, height: ceil(size.height) + 8)
+            tipText.truncationMode = items[k].shelf == nil ? .none : .middle
+            if items[k].shelf != nil {
+                let available = metrics.orientation == .bottom ? bounds.width - 8 : metrics.labelRoom - 12
+                tipSize.width = min(tipSize.width, max(0, available))
+            }
             tipText.string = items[k].name
             tipText.frame = CGRect(x: 0, y: 4, width: tipSize.width, height: ceil(size.height))
         }
@@ -697,7 +704,9 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
-        mouseShortcuts.end(event, at: item(at: event), on: window?.screen, showPanel: activate)
+        let hit = item(at: event)
+        mouseShortcuts.end(event, at: hit.flatMap { canUseFolder($0) ? $0 : nil },
+                           on: window?.screen, showPanel: activate)
     }
 
     override func otherMouseDown(with event: NSEvent) {
@@ -848,12 +857,25 @@ final class IconsView: NSView, NSMenuDelegate {
     // Track this shelf's own menu only; opening a menu on another display must not pin this one.
     func menuWillOpen(_ menu: NSMenu) { trackingMenu = menu }
 
+    func retireFolderMenu() {
+        folderMenu?.discardPrivateItems()
+        folderMenu = nil
+    }
+
+    private func canUseFolder(_ item: DockItem) -> Bool {
+        guard item.kind == .folder else { return true }
+        guard !defaults.presentationProtected else { return false }
+        guard let shelf = item.shelf else { return true }
+        return item.url == shelf.url && shelf.selected(in: defaults) && shelf.isCurrent
+    }
+
     func menuDidClose(_ menu: NSMenu) {
         if trackingMenu === menu { trackingMenu = nil }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         pendingPin?.retire()
+        retireFolderMenu()
         mouseShortcuts.interrupt()
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
@@ -888,6 +910,13 @@ final class IconsView: NSView, NSMenuDelegate {
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
+        if item.kind == .folder {
+            folderMenu = menu
+            guard canUseFolder(item) else {
+                menu.addItem(withTitle: ShelfFolderDefaults.unavailable, action: nil, keyEquivalent: "").isEnabled = false
+                return menu
+            }
+        }
         addRecentProjects(to: menu, for: item, defaults: defaults, history: projectHistory, receiver: projectReceiver)
         appShortcuts.add(to: menu, for: item)
         if let dock = window as? DockWindow {
@@ -921,6 +950,10 @@ final class IconsView: NSView, NSMenuDelegate {
 
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
+        if item.kind == .folder {
+            guard let folderMenu, s.menu === folderMenu, canUseFolder(item) else { return }
+            return mouseShortcuts.actions.activate(item, window?.screen)
+        }
         activate(item)
     }
     @objc private func menuEmptyTrash(_ sender: NSMenuItem) {
@@ -930,6 +963,10 @@ final class IconsView: NSView, NSMenuDelegate {
 
     @objc private func menuReveal(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
+        if item.kind == .folder {
+            guard let folderMenu, s.menu === folderMenu, canUseFolder(item) else { return }
+            return mouseShortcuts.actions.reveal(item.url)
+        }
         guard item.installationCurrent else { return }
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }

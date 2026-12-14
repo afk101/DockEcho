@@ -32,6 +32,8 @@ final class FolderPreviewController {
     private var reading: Task<Void, Never>?
     private let privacy: PreviewPrivacy
     private var invalidation: AnyCancellable?
+    private var shelfChange: AnyCancellable?
+    private var shelf: ShelfFolder? { target?.pinnedItem?.shelf }
     private var generation = 0
     private var tracker: Timer?
     private var outsideSince: TimeInterval?
@@ -57,6 +59,8 @@ final class FolderPreviewController {
         self.present = present
         self.mouseLocation = mouseLocation
         invalidation = privacy.invalidated.sink { [weak self] in self?.hideNow() }
+        shelfChange = NotificationCenter.default.publisher(for: ShelfFolderDefaults.changed, object: defaults)
+            .sink { [weak self] _ in self?.hideNow() }
         preferences.onChange = { [weak self] in self?.hideNow() }
         panel.content.fileView.onPage = { [weak self] in self?.previewSelection(page: $0) }
         panel.content.fileView.onClose = { [weak self] in self?.closeFile() }
@@ -65,6 +69,7 @@ final class FolderPreviewController {
         panel.content.table.onDismiss = { [weak self] in self?.hideNow() }
         panel.content.table.onCommand = { [weak self] command, url in
             guard let self, self.tracker != nil else { return }
+            guard self.shelf?.isCurrent != false else { self.hideNow(); return }
             if perform(command, url) { self.hideNow() } else { self.panel.content.table.onUnavailable?() }
         }
     }
@@ -84,7 +89,8 @@ final class FolderPreviewController {
             if tracker == nil { hideNow() }
         case .folder(let url, let next):
             guard preferences.enabled, url.isFileURL, allows(next) else { hideNow(); return }
-            if folder == url, next.sameIcon(as: target), next.orientation == target?.orientation {
+            if folder == url, next.pinnedItem?.shelf == shelf,
+               next.sameIcon(as: target), next.orientation == target?.orientation {
                 target = next
                 if tracker != nil { place(count: panel.content.table.numberOfRows) }
                 return
@@ -129,8 +135,10 @@ final class FolderPreviewController {
         guard generation == current, preferences.enabled else { return }
         guard let target, allows(target) else { hideNow(); return }
         pending = nil
-        if preferences.browseSubfolders {
-            request(FolderLocation(root: url), restoring: nil)
+        if preferences.browseSubfolders || shelf != nil {
+            // A custom root must never enter the legacy path-only listing cache.
+            guard shelf?.selected(in: preferences.defaults) != false else { hideNow(); return }
+            request(FolderLocation(root: url, shelf: shelf), restoring: nil)
             return
         }
         reading = load(url, preferences.sort, preferences.showHidden, preferences.previewFiles) { [weak self] result in
@@ -194,9 +202,9 @@ final class FolderPreviewController {
 
     private func receive(_ result: Result<FolderListing?, Error>, for location: FolderLocation,
                          revision: Int, restoring point: ReturnPoint?) {
-        guard generation == revision, preferences.enabled, preferences.browseSubfolders else { return }
+        guard generation == revision, preferences.enabled, preferences.browseSubfolders || shelf != nil else { return }
         reading = nil
-        guard let target, allows(target) else { hideNow(); return }
+        guard let target, allows(target), shelf?.isCurrent != false else { hideNow(); return }
         let listing: FolderListing?
         switch result {
         case .success(nil): hideNow(); return
@@ -221,10 +229,15 @@ final class FolderPreviewController {
     private func display(_ url: URL, listing: FolderListing?, loading: Bool = false) {
         files = listing?.previews
         panel.content.show(folder: url, items: listing?.items, sort: preferences.sort,
-                           previewFiles: preferences.previewFiles, level: listing?.level,
+                           previewFiles: preferences.previewFiles, level: preferences.browseSubfolders ? listing?.level : nil,
                            parents: parents.map { $0.location.url }, loading: loading)
+        if !preferences.browseSubfolders, let listing, var level = listing.level {
+            // Keep the one-level controls and keyboard help, but bind actions and drag to the verified list.
+            level.allowsNavigation = false
+            panel.content.table.replace(with: listing.items, level: level)
+        }
         panel.content.layoutSubtreeIfNeeded()
-        if !loading && preferences.browseSubfolders {
+        if !loading && (preferences.browseSubfolders || shelf != nil) {
             inspectAt = ProcessInfo.processInfo.systemUptime + FolderFileLayout.refreshInterval
         }
     }
@@ -318,7 +331,8 @@ final class FolderPreviewController {
 
     private func acceptsFile(_ url: URL, revision: Int) -> Bool {
         guard fileRevision == revision, panel.content.isPreviewing else { return false }
-        guard let target, preferences.enabled, preferences.previewFiles, allows(target, frame: panel.frame)
+        guard let target, preferences.enabled, preferences.previewFiles, allows(target, frame: panel.frame),
+              shelf?.isCurrent != false
         else { hideNow(); return false }
         guard selection == url else { closeFile(); return false }
         return true
