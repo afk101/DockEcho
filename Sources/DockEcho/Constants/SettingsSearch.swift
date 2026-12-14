@@ -202,6 +202,9 @@ enum SettingsSearchIndex {
         add(move.shortcutKey, .system, keys, ShortcutAction.moveFocusedWindow.title, move.shortcutAliases)
         add(move.targetKey, .system, keys, move.targetTitle, move.targetAliases)
         add(move.fitKey, .system, keys, move.fitTitle, move.fitAliases)
+        for direction in WindowMoveDirection.allCases {
+            add(direction.searchKey, .system, keys, direction.action.title, direction.aliases)
+        }
         let tools = ToolShortcutSettings.self
         add(tools.shortcutKey, .system, keys, ShortcutAction.openTools.title, tools.shortcutAliases, after: "tools")
         add(tools.destinationKey, .system, keys, tools.destinationTitle, tools.destinationAliases, after: "tools")

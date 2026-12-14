@@ -7,6 +7,47 @@ import XCTest
 final class FocusedWindowMoveShortcutTests: XCTestCase {
     private let action = ShortcutAction.moveFocusedWindow
 
+    func testDirectionalCommandsAreIndependentPausedAndLocalOnly() throws {
+        let f = ShortcutFixture()
+        let keys = f.makeManager(defaults: f.defaults)
+        keys.start()
+        defer { keys.stop(); f.cleanUp() }
+        let baseline = try JSONEncoder().encode(SettingsArchive(defaults: f.defaults))
+        XCTAssertEqual(f.registrar.attempts, 0)
+        for (index, direction) in WindowMoveDirection.allCases.enumerated() {
+            let action = direction.action
+            let key = try XCTUnwrap(ShortcutKey(code: UInt16(index), flags: [.control, .shift]))
+            keys.beginRecording(action)
+            keys.finishRecording(key)
+            let forged = Data(#"["DockEcho",1,[["\#(action.rawValue)",2,2304,true]]]"#.utf8)
+            XCTAssertThrowsError(try JSONDecoder().decode(SettingsArchive.self, from: forged)) {
+                XCTAssertEqual($0 as? TransferError, .field)
+            }
+        }
+        let saved = keys.choices
+        XCTAssertEqual(saved.count, 4)
+        XCTAssertNil(saved[action])
+        keys.beginRecording(.moveWindowRight)
+        keys.finishRecording(saved[.moveWindowLeft]?.key)
+        XCTAssertTrue(keys.feedback[.moveWindowRight]?.contains("占用") == true)
+        XCTAssertEqual(keys.choices, saved)
+        keys.stop()
+        keys.start()
+        XCTAssertEqual(keys.choices, saved)
+        for setting in [PreviewPrivacyKeys.presentation, PreviewPrivacyKeys.paused] {
+            keys.beginRecording(.moveWindowUp)
+            f.defaults.set(true, forKey: setting)
+            keys.refreshAvailability()
+            XCTAssertNil(keys.recording)
+            XCTAssertTrue(f.registrar.callbacks.isEmpty)
+            f.defaults.set(false, forKey: setting)
+            keys.refreshAvailability()
+            XCTAssertEqual(keys.choices, saved)
+            XCTAssertEqual(f.registrar.callbacks.count, 4)
+        }
+        XCTAssertEqual(try JSONEncoder().encode(SettingsArchive(defaults: f.defaults)), baseline)
+    }
+
     func testOptInConflictRollbackRelaunchAndNoV1ImportOrExport() throws {
         let f = ShortcutFixture()
         let keys = f.makeManager()

@@ -990,6 +990,33 @@ private extension SearchSettingsUI {
 }
 
 extension SettingsSidebarSearchTests {
+    func testEachDirectionalMoveSearchFindsItsOwnRecorderWithoutChangingTarget() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        f.defaults.set("pointer", forKey: FocusedWindowMoveDefaults.target)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let keys = screen.settings.system.shortcuts
+        for (index, names) in [("向左", "left"), ("向右", "right"), ("向上", "up"), ("向下", "down")].enumerated() {
+            let key = "focused-window-\(names.1)-shortcut"
+            let result = try screen.find(names.0 + "移窗", at: key, page: .system, in: f)
+            let button = try XCTUnwrap(result.control as? ShortcutRecordButton)
+            XCTAssertTrue(screen.window.firstResponder === button)
+            XCTAssertTrue(button.accessibilityLabel()?.contains(names.0) == true)
+            XCTAssertNil(keys.choices[button.command])
+            try screen.key(" ", 49)
+            let chord = try screen.event(["a", "s", "d", "f"][index], UInt16(index), flags: [.control, .shift])
+            XCTAssertTrue(screen.window.performKeyEquivalent(with: chord))
+            screen.ui.settle()
+            let saved = try screen.find("move window " + names.1, at: key, page: .system, in: f)
+            XCTAssertEqual((saved.control as? NSSwitch)?.state, .on)
+            XCTAssertEqual(keys.choices[button.command]?.key.code, UInt16(index))
+        }
+        XCTAssertEqual(keys.choices.count, 4)
+        XCTAssertNil(keys.choices[.moveFocusedWindow])
+        XCTAssertEqual(f.defaults.focusedWindowTarget, .pointer)
+    }
+
     func testSameScreenCycleSearchFocusAndRecord() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

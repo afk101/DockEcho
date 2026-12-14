@@ -101,7 +101,7 @@ final class DockEchoShortcuts: ObservableObject {
         let allowed = !PreviewPrivacyRules(defaults).blocksPreviews
         if focusedWindowAvailable != allowed {
             focusedWindowAvailable = allowed
-            for action in [ShortcutAction.moveFocusedWindow, .cycleSameScreen] {
+            for action in [ShortcutAction.moveFocusedWindow, .cycleSameScreen] + WindowMoveDirection.allCases.map(\.action) {
                 if !allowed && recording == action { cancelRecording() }
                 restore(action)
             }
@@ -207,7 +207,8 @@ final class DockEchoShortcuts: ObservableObject {
         case .openFileTray: return trayEnabled
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
-        case .moveFocusedWindow, .cycleSameScreen: return focusedWindowAvailable
+        case .moveFocusedWindow, .cycleSameScreen, .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
+            return focusedWindowAvailable
         case .openTools: return toolsAvailable
         case .browseCopy: return browseAvailable
         }
@@ -357,6 +358,8 @@ final class DockEchoShortcuts: ObservableObject {
             guard let id = pointerDisplay(), id != 0 else { return }
             return notifications.post(name: .dockEchoBrowseCopyRequested, object: registration,
                                       userInfo: [ShortcutConstants.displayIDKey: id])
+        case .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
+            return notifications.post(name: .dockEchoMoveFocusedWindowRequested, object: registration)
         case .moveFocusedWindow:
             // 下一屏以焦点窗为准，不能依赖指针所在屏。仅在指针模式记录按键时的目标。
             let pointer = defaults.focusedWindowTarget == .pointer ? pointerDisplay() : nil

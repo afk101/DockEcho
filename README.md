@@ -362,6 +362,15 @@ is already there, it stays put. **窗口放不下时** defaults to **跳过**;
 choose **必要时缩小** to allow resizing. Requires Accessibility and independent
 displays. Preview privacy and cross-display undo apply.
 
+For a specific neighbor, use **移到相邻屏幕** in the same group. Press **⌘F**
+and search for **向左**, **向右**, **向上** or **向下** to record each shortcut
+separately. All four start unassigned and stay on this Mac. They use the focused
+window’s display, not the pointer or **目标屏幕**. For example, on a T-shaped
+layout, moving right from the center goes directly to the right-hand display.
+DockEcho prefers the nearest facing edge, then the longest shared span. It never
+wraps around or moves on a tie, a diagonal or a corner contact. The same fit
+and undo settings apply.
+
 ## Undo a move to another display
 
 After a shortcut, preview action or click on a copy moves a window across displays, click

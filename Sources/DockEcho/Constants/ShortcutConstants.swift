@@ -38,6 +38,10 @@ enum ShortcutAction: String, CaseIterable {
     case enablePresentationProtection = "shortcutEnablePresentationProtection"
     case browseCopy = "shortcutBrowseCopy"
     case cycleSameScreen = "shortcutCycleSameScreen"
+    case moveWindowLeft = "shortcutMoveWindowLeft"
+    case moveWindowRight = "shortcutMoveWindowRight"
+    case moveWindowUp = "shortcutMoveWindowUp"
+    case moveWindowDown = "shortcutMoveWindowDown"
 
     var title: String {
         switch self {
@@ -46,6 +50,10 @@ enum ShortcutAction: String, CaseIterable {
         case .openWindowSearch: return "搜索窗口"
         case .openWindowPins: return WindowPinDefaults.title
         case .moveFocusedWindow: return "移动当前窗口"
+        case .moveWindowLeft: return "向左移动当前窗口"
+        case .moveWindowRight: return "向右移动当前窗口"
+        case .moveWindowUp: return "向上移动当前窗口"
+        case .moveWindowDown: return "向下移动当前窗口"
         case .openTools: return "打开小工具"
         case .enablePresentationProtection: return "开启演示保护"
         case .browseCopy: return "浏览本屏副本"

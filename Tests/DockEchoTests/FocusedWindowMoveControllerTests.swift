@@ -8,16 +8,22 @@ final class FocusedWindowMoveControllerTests: XCTestCase {
         frame: CGRect(x: -900, y: 60, width: 900, height: 620),
         visible: CGRect(x: -900, y: 90, width: 900, height: 590))
 
-    private func exercise(_ body: (PairFixture, UserDefaults, PreviewPrivacy, FocusedWindowMoveController) throws -> Void) rethrows {
+    private func exercise(neighbors: [MoveDisplay]? = nil,
+                          _ body: (PairFixture, UserDefaults, PreviewPrivacy, FocusedWindowMoveController) throws -> Void) rethrows {
         _ = NSApplication.shared
         let keys = ShortcutFixture()
         defer { keys.cleanUp() }
-        let f = PairFixture(), screens = [f.screen, other]
+        let f = PairFixture(), screens = [f.screen] + (neighbors ?? [other])
         let privacy = PreviewPrivacy(defaults: keys.defaults) { _ in
             screens.map { PreviewPrivacyDisplay(id: $0.key, name: $0.key,
                 frame: ScreenGeometry.cocoa(fromQuartz: $0.frame, primaryHeight: 800)) }
         }
         let controller = FocusedWindowMoveController(defaults: keys.defaults, privacy: privacy)
+        configure(controller, using: f, screens: screens)
+        try body(f, keys.defaults, privacy, controller)
+    }
+
+    private func configure(_ controller: FocusedWindowMoveController, using f: PairFixture, screens: [MoveDisplay]) {
         controller.access = f.access
         controller.displays = { screens }
         controller.frontmost = { f.members[1].owner }
@@ -26,7 +32,6 @@ final class FocusedWindowMoveControllerTests: XCTestCase {
         controller.independent = { _ in true }
         controller.idle = { true }
         controller.hasAccess = { true }
-        try body(f, keys.defaults, privacy, controller)
     }
 
     private func wait(_ done: () -> Bool) {
@@ -61,6 +66,62 @@ final class FocusedWindowMoveControllerTests: XCTestCase {
         }
     }
 
+    func testDirectionalShortcutUsesItsOwnRegistrationAndOnlyMovesTheFocusedWindow() throws {
+        try exercise { f, defaults, privacy, fixture in
+            defaults.set("pointer", forKey: FocusedWindowMoveDefaults.target)
+            let registrar = TestShortcutRegistrar(), center = NotificationCenter()
+            let keys = DockEchoShortcuts(defaults: defaults, registrar: registrar, notifications: center) {
+                XCTFail("方向快捷键不能采样指针"); return nil
+            }
+            let undo = MoveUndo(defaults: defaults, privacy: privacy, displays: fixture.displays,
+                                access: f.access.windows, idle: { true })
+            let settings = DockEchoSettings.isolated(defaults, shortcuts: keys, privacy: privacy)
+            let host = AppDelegate(settings: settings, notifications: center, moveUndo: undo,
+                                   presentMoveNotice: { _ in }, permissionState: { (false, false) })
+            _ = host.startCommands()
+            defer { host.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+            let controller = host.focusedMove
+            configure(controller, using: f, screens: fixture.displays())
+            let key = try XCTUnwrap(ShortcutKey(code: 2, flags: [.command, .option]))
+            keys.beginRecording(.moveWindowLeft)
+            keys.finishRecording(key)
+            let press = try XCTUnwrap(registrar.callbacks[key])
+            press()
+            XCTAssertTrue(controller.busy)
+            keys.setEnabled(false, for: .moveWindowLeft)
+            wait { !controller.busy }
+            keys.setEnabled(true, for: .moveWindowLeft)
+            press()
+            XCTAssertFalse(controller.busy)
+            XCTAssertTrue(f.writes.isEmpty)
+            XCTAssertNil(undo.notice)
+            try XCTUnwrap(registrar.callbacks[key])()
+            wait { undo.notice != nil }
+            guard case .available(let ticket) = undo.notice else { return XCTFail("缺少撤销") }
+            XCTAssertEqual(f.writes, [1])
+            XCTAssertTrue(other.visible.contains(f.frames[1]))
+            undo.undo(ticket)
+            wait { undo.notice == .restored }
+            XCTAssertEqual(f.frames, f.original)
+            XCTAssertEqual(f.writes, [1, 1])
+        }
+    }
+
+    func testDirectionalAmbiguityAndMissingNeighborNeverWrite() {
+        let a = CGRect(x: -900, y: 0, width: 900, height: 400)
+        let b = a.offsetBy(dx: 0, dy: 400)
+        let neighbors = [MoveDisplay(id: 2, key: "a", frame: a, visible: a),
+                         MoveDisplay(id: 3, key: "b", frame: b, visible: b)]
+        exercise(neighbors: neighbors) { f, _, _, controller in
+            f.frames[1].size.height = 250 // Both neighbors would fit.
+            for direction in WindowMoveDirection.allCases {
+                controller.move(pointer: 2, direction: direction) { true }
+                XCTAssertFalse(controller.busy)
+            }
+            XCTAssertTrue(f.writes.isEmpty)
+        }
+    }
+
     func testIneligibleBeforeFocusDoesNotReadAX() {
         for fault in ["expired", "single", "mirror", "permission", "presentation", "pause", "app", "self", "pointer"] {
             exercise { f, defaults, privacy, controller in
@@ -84,13 +145,21 @@ final class FocusedWindowMoveControllerTests: XCTestCase {
     }
 
     func testQueuedActionNeverRetargetsAfterChangeOrExpiry() {
+        checkQueuedMove(direction: nil)
+    }
+
+    func testQueuedDirectionalMovesRecheckProtectionAndFocus() {
+        checkQueuedMove(direction: .left)
+    }
+
+    private func checkQueuedMove(direction: WindowMoveDirection?) {
         for fault in ["focus", "frame", "app", "identity", "permission", "mirror", "disconnect", "reservation",
-                      "privacy", "source", "destination", "space", "timeout", "disabled", "target", "drag"] {
+                      "privacy", "source", "destination", "space", "timeout", "disabled", "target", "drag", "protect"] {
             exercise { f, defaults, privacy, controller in
                 let gate = DispatchSemaphore(value: 0)
                 WindowMover.queue.async { _ = gate.wait(timeout: .now() + 3) }
                 var active = true
-                controller.move(pointer: nil) { active }
+                controller.move(pointer: nil, direction: direction) { active }
                 XCTAssertTrue(controller.busy, fault)
                 switch fault {
                 case "focus": f.focus = 0
@@ -107,6 +176,7 @@ final class FocusedWindowMoveControllerTests: XCTestCase {
                         visibleFrame: ScreenGeometry.cocoa(fromQuartz: f.screen.visible, primaryHeight: 800),
                         orientation: .bottom, inset: 200)] }
                 case "privacy": privacy.paused = true; privacy.paused = false
+                case "protect": privacy.presentationProtected = true
                 case "source": privacy.excludeDisplay(f.screen.key, true)
                 case "destination": privacy.excludeDisplay(other.key, true)
                 case "space": NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
@@ -118,7 +188,12 @@ final class FocusedWindowMoveControllerTests: XCTestCase {
                 }
                 gate.signal()
                 wait { !controller.busy }
-                XCTAssertTrue(f.writes.isEmpty, fault)
+                if fault == "target", direction != nil {
+                    XCTAssertEqual(f.writes, [1]) // “目标屏幕”只控制原快捷键。
+                    XCTAssertTrue(other.visible.contains(f.frames[1]))
+                } else {
+                    XCTAssertTrue(f.writes.isEmpty, fault)
+                }
             }
         }
     }

@@ -47,16 +47,16 @@ final class FocusedWindowMoveController {
             screens.count > 1 && screens.allSatisfy(independent)
     }
 
-    private func permitted(_ plan: FocusedWindowMove, app: WindowSearchApp, height: CGFloat) -> Bool {
+    private func permitted(_ plan: FocusedWindowMove, app: WindowSearchApp) -> Bool {
         let policy = privacy.policy()
         return [plan.source, plan.destination].allSatisfy { screen in
-            let frame = ScreenGeometry.cocoa(fromQuartz: screen.frame, primaryHeight: height)
+            let frame = ScreenGeometry.cocoa(fromQuartz: screen.frame, primaryHeight: plan.primaryHeight)
             return policy.allowsPanel(on: screen.key, bundleID: app.bundleID, frame: frame)
         }
     }
 
     /// 按键时固定进程、焦点对象与原帧。排队期间绝不重新选窗，也不激活应用。
-    func move(pointer: CGDirectDisplayID?, whileCurrent: @escaping () -> Bool) {
+    func move(pointer: CGDirectDisplayID?, direction: WindowMoveDirection? = nil, whileCurrent: @escaping () -> Bool) {
         guard !busy, whileCurrent(), let app = frontmost() else { return }
         let saved = revision
         let deadline = now() + FocusedWindowMoveDefaults.selectionLifetime
@@ -64,23 +64,24 @@ final class FocusedWindowMoveController {
         let shrink = defaults.focusedWindowShrink
         let screens = displays()
         let shelves = reservations()
-        guard available(app, screens: screens), let height = screens.first?.frame.height,
-              target != .pointer || screens.contains(where: { $0.id == pointer }),
+        guard available(app, screens: screens),
+              direction != nil || target != .pointer || screens.contains(where: { $0.id == pointer }),
               let element = access.focused(app.pid), let before = initialFrame(element),
               let plan = FocusedWindowMove(before: before, displays: screens, reservations: shelves,
-                                           target: target, pointer: pointer, shrink: shrink),
-              permitted(plan, app: app, height: height) else { return }
+                                           target: target, pointer: pointer, shrink: shrink, direction: direction),
+              permitted(plan, app: app) else { return }
         let member = MoveTarget(element: element, pid: app.pid, windowID: windowID(element))
         guard member.windowID != 0 else { return }
         let window = PairWindow(owner: app, target: member)
         let request = MoveUndo.current?.request(to: plan.destination.id)
         let valid: @MainActor () -> Bool = { [weak self] in
             guard let self, self.revision == saved, whileCurrent(), self.now() <= deadline,
-                  self.defaults.focusedWindowTarget == target, self.defaults.focusedWindowShrink == shrink,
+                  direction != nil || self.defaults.focusedWindowTarget == target,
+                  self.defaults.focusedWindowShrink == shrink,
                   let front = self.frontmost(), front.pid == app.pid, front.process == app.process,
                   front.bundleID == app.bundleID, self.displays() == screens, self.reservations() == shelves,
                   self.available(app, screens: screens) else { return false }
-            return self.permitted(plan, app: app, height: height)
+            return self.permitted(plan, app: app)
         }
 
         let finish: @MainActor (WindowTransfer?, TimeInterval) -> Void = { [weak self] move, finished in

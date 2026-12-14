@@ -38,6 +38,8 @@ final class ShortcutRecordButton: NSButton {
         switch command {
         case .browseCopy: scope = ShortcutConstants.browseHelp
         case .cycleSameScreen: scope = ShortcutConstants.cycleHelp
+        case .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
+            scope = FocusedWindowMoveDefaults.directionHelp
         default: scope = ""
         }
         setAccessibilityHelp(feedback ?? (scope + ShortcutConstants.recordingHint))

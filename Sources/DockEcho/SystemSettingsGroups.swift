@@ -221,6 +221,20 @@ struct ShortcutSettingsGroup: View {
             }
             .padding(.leading, SettingsWindowLayout.rowInset)
             .disabled(shortcuts.recording != nil)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+                    Text(Move.directionTitle).fontWeight(.medium).accessibilityAddTraits(.isHeader)
+                    Text(Move.directionHelp).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, SettingsWindowLayout.rowSpacing)
+                ForEach(WindowMoveDirection.allCases, id: \.self) { direction in
+                    if direction != .left { Divider() }
+                    recordedRow(direction.action, key: direction.searchKey)
+                }
+            }
+            .padding(.leading, SettingsWindowLayout.rowInset)
         }
         .environment(\.settingsSearchPage, nil)
     }
@@ -273,7 +287,10 @@ struct ShortcutSettingsGroup: View {
         if command == .openWindowPins && !shortcuts.canRecord(command) {
             return "需在“窗口预览”启用固定窗口。演示保护期间暂停，保留快捷键。"
         }
-        if command == .moveFocusedWindow && !shortcuts.canRecord(command) { return Move.pausedHelp }
+        if !shortcuts.canRecord(command) &&
+            (command == .moveFocusedWindow || WindowMoveDirection.allCases.contains { $0.action == command }) {
+            return Move.pausedHelp
+        }
         if command == .openTools && !shortcuts.canRecord(command) { return Tools.pausedHelp }
         if command == .moveFocusedWindow { return Move.help }
         if command == .openTools { return Tools.help }

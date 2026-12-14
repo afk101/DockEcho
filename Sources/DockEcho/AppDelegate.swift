@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var menuSearch = MenuSearchController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var offscreen = OffscreenController(defaults: controller.defaults, privacy: settings.privacy)
-    private lazy var focusedMove = FocusedWindowMoveController(defaults: controller.defaults, privacy: settings.privacy)
+    private(set) lazy var focusedMove = FocusedWindowMoveController(defaults: controller.defaults, privacy: settings.privacy)
     private(set) lazy var sameScreenCycle = SameScreenCycleController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
     private let presentMoveNotice: (MoveUndoPanel) -> Void
@@ -569,9 +569,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func moveFocusedWindow(_ note: Notification) {
         guard commandsStarted, let registration = note.object as? UUID else { return }
+        // 方向只由仍生效的注册令牌确定，排队后也必须是同一个动作。
+        let direction = WindowMoveDirection.allCases.first {
+            settings.system.shortcuts.isCurrent(registration, for: $0.action)
+        }
+        let action = direction?.action ?? .moveFocusedWindow
         let pointer = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID
-        focusedMove.move(pointer: pointer) { [weak self] in
-            self?.settings.system.shortcuts.isCurrent(registration, for: .moveFocusedWindow) == true
+        focusedMove.move(pointer: pointer, direction: direction) { [weak self] in
+            self?.settings.system.shortcuts.isCurrent(registration, for: action) == true
         }
     }
 

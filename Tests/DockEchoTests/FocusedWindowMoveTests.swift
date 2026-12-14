@@ -16,9 +16,75 @@ final class FocusedWindowMoveTests: XCTestCase {
 
     private func plan(_ screens: [MoveDisplay], frame: CGRect? = nil, reservations: [DockReservation] = [],
                       target: FocusedWindowTarget = .next, pointer: CGDirectDisplayID? = nil,
-                      shrink: Bool = false) -> FocusedWindowMove? {
+                      shrink: Bool = false, direction: WindowMoveDirection? = nil) -> FocusedWindowMove? {
         FocusedWindowMove(before: frame ?? before, displays: screens, reservations: reservations,
-                          target: target, pointer: pointer, shrink: shrink)
+                          target: target, pointer: pointer, shrink: shrink, direction: direction)
+    }
+
+    func testTLayoutDirectionsAreNotTheCycleOrThePointer() throws {
+        let rightFrame = CGRect(x: 1200, y: 100, width: 750, height: 650)
+        let bottomFrame = CGRect(x: 0, y: 800, width: 1150, height: 900)
+        let right = MoveDisplay(id: 3, key: "A", frame: rightFrame, visible: rightFrame)
+        let bottom = MoveDisplay(id: 4, key: "Z", frame: bottomFrame, visible: bottomFrame)
+        for screens in [[main, left, right, bottom], [bottom, right, left, main]] {
+            XCTAssertEqual(plan(screens, pointer: left.id)?.destination, bottom)
+            XCTAssertEqual(plan(screens, target: .pointer, pointer: left.id)?.destination, left)
+            XCTAssertEqual(plan(screens, direction: .left)?.destination, left)
+            XCTAssertEqual(plan(screens, target: .pointer, pointer: left.id, direction: .right)?.destination, right)
+            XCTAssertNil(plan(screens, direction: .up))
+            let down = try XCTUnwrap(plan(screens, direction: .down))
+            XCTAssertEqual(down.destination, bottom)
+            XCTAssertEqual(plan(screens, frame: down.goal, direction: .up)?.destination, main)
+            XCTAssertNil(plan(screens, frame: down.goal, direction: .left)) // 只有对角屏
+            XCTAssertNil(plan(screens, frame: down.goal, direction: .down)) // 不绕回
+        }
+        XCTAssertEqual(plan([top, main, left], direction: .up)?.destination, top)
+        XCTAssertNil(plan([main, left], frame: before.offsetBy(dx: -201, dy: 0), direction: .left))
+    }
+
+    func testFourEdgesPreferGapThenProjectionAndRejectTiesAndCorners() {
+        let square = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+        for direction in WindowMoveDirection.allCases {
+            func screen(_ id: UInt32, gap: CGFloat, start: CGFloat, length: CGFloat) -> MoveDisplay {
+                let rect: CGRect
+                switch direction {
+                case .left: rect = CGRect(x: -600 - gap, y: start, width: 600, height: length)
+                case .right: rect = CGRect(x: 1000 + gap, y: start, width: 600, height: length)
+                case .up: rect = CGRect(x: start, y: -600 - gap, width: length, height: 600)
+                case .down: rect = CGRect(x: start, y: 1000 + gap, width: length, height: 600)
+                }
+                return MoveDisplay(id: id, key: "screen\(id)", frame: rect, visible: rect)
+            }
+            let source = MoveDisplay(id: 10, key: "source", frame: square, visible: square)
+            let near = screen(1, gap: 0, start: -120, length: 420)
+            let farther = screen(2, gap: 1, start: 300, length: 700)
+            let longer = screen(3, gap: 0, start: 300, length: 700)
+            let tied = screen(4, gap: 0, start: 700, length: 300)
+            let corner = screen(5, gap: 0, start: 1000, length: 500)
+            let middle = screen(6, gap: 0, start: 300, length: 400)
+            for reversed in [true, false] {
+                func result(_ candidates: [MoveDisplay]) -> MoveDisplay? {
+                    let screens = candidates + [source]
+                    return plan(reversed ? screens.reversed() : screens, direction: direction)?.destination
+                }
+                XCTAssertEqual(result([near, farther]), near)
+                XCTAssertEqual(result([near, longer]), longer)
+                XCTAssertNil(result([near, tied]))
+                XCTAssertEqual(result([near, tied, middle]), middle)
+                XCTAssertNil(result([corner]))
+            }
+        }
+    }
+
+    func testDirectionalFitUsesShelfRegardlessOfPrimaryOrder() throws {
+        let shelf = DockReservation(screenFrame: ScreenGeometry.cocoa(fromQuartz: left.frame, primaryHeight: 800),
+            visibleFrame: ScreenGeometry.cocoa(fromQuartz: left.visible, primaryHeight: 800), orientation: .left, inset: 80)
+        let large = CGRect(x: 0, y: 20, width: 790, height: 630)
+        for screens in [[main, left], [left, main]] {
+            XCTAssertNil(plan(screens, frame: large, reservations: [shelf], direction: .left))
+            let transfer = try XCTUnwrap(plan(screens, frame: large, reservations: [shelf], shrink: true, direction: .left))
+            XCTAssertEqual(transfer.goal, CGRect(x: -720, y: 20, width: 720, height: 579))
+        }
     }
 
     func testCycleIgnoresPointerAndEnumerationOrder() throws {
