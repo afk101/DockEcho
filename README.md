@@ -400,6 +400,24 @@ Permissions:
   confirm this access.
 - **通用 → 权限状态**, the **Permissions** menu and the assistant show the same information.
 
+### Use icons and titles without screen capture
+
+In Settings, press **⌘F**, search for **不采集屏幕画面** under **预览隐私**,
+then press Return and Space. Or check **只用图标和标题** on the assistant’s
+Screen Recording page. Both control the same local setting (off by default,
+not in v1 exports). Choosing **标题列表** alone still allows hover enlargement
+and the backdrop behind a copy on the native Dock’s display.
+
+While this is on, DockEcho stops requesting screen images and Screen Recording
+access, clears existing previews and yields that display to the native Dock.
+With Accessibility access, hover or click to choose a window by icon and title.
+Titles can include file names. Other displays’ copies and local file previews
+still work under their existing rules. Use presentation protection to hide previews.
+
+Turn it off in **预览隐私** or uncheck the assistant option. This does not change
+system permissions or request access. Saved layout, enlargement and same-display
+choices apply again, subject to access. Hover again for fresh previews.
+
 ### Check permissions without requesting them
 
 Press **⌘F** in Settings and type **权限状态**, **辅助功能** or **屏幕录制**. Press Return,
@@ -418,7 +436,8 @@ These observations are not saved or transferred.
 ### Permissions assistant
 
 If macOS has not confirmed a permission at launch, the assistant explains it unless
-you selected **启动时不再显示**. Open **Permissions → Permissions Assistant…** for
+you selected **启动时不再显示**. When **不采集屏幕画面** is on, startup skips the
+Screen Recording suggestion. Open **Permissions → Permissions Assistant…** for
 both pages or select a status row for one. **系统设置…** in General opens the
 corresponding pane only. Use **申请…** in the menu or **申请并打开系统设置…** in the
 assistant to request access. If macOS asks you to reopen DockEcho, use the separate
@@ -426,7 +445,8 @@ assistant to request access. If macOS asks you to reopen DockEcho, use the separ
 
 ### If a permission is granted but DockEcho does not see it
 A system report can disagree with a real operation, especially after a rebuild.
-**Copy Diagnostics** is a separate, explicit check of runtime access.
+**Copy Diagnostics** is a separate, explicit check of runtime access. With capture
+turned off, it reports only the local choice and system preflight for Screen Recording.
 
 First, make sure DockEcho runs from `/Applications` (`./build.sh --install`). The other
 usual cause is the signature. macOS ties these permissions to the app's signature; an

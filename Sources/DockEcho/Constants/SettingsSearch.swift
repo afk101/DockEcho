@@ -80,6 +80,8 @@ enum SettingsSearchIndex {
 
         add("presentation", .privacy, "", PreviewPrivacyKeys.presentationTitle, "共享屏幕 隐藏敏感内容")
         add("pause", .privacy, "预览限制", "暂停所有预览", "文件夹 窗口")
+        add(PreviewPrivacyKeys.captureSearchKey, .privacy, "预览限制", PreviewPrivacyKeys.captureTitle,
+            "\(PreviewPrivacyKeys.iconsOnlyTitle) 不录屏 不抓图 缩略图 同屏底图")
         add("mirrors", .privacy, "预览限制", "自动停用镜像屏预览", "投屏 镜像保护")
         add("privacy-lists", .privacy, "预览限制", "查看应用和显示器限制", "停用列表")
         add("exclude-app", .privacy, "按应用停用", "不显示所选应用的窗口", "排除应用 添加应用", after: "privacy-lists")

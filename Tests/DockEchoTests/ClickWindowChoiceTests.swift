@@ -185,6 +185,65 @@ private final class ChoiceWindows {
         XCTAssertEqual(activations, 8)
     }
 
+    func testIconsOnlyRetiresInFlightThumbnailsAndKeepsExactClickSelection() throws {
+        _ = NSApplication.shared
+        let f = try MouseFixture()
+        defer { f.close() }
+        f.defaults.set(true, forKey: MouseShortcutConstants.chooseKey)
+        let icon = try target(f.item)
+        let source = ChoiceWindows()
+        var deliveries = [(CGWindowID, CGImage) -> Void]()
+        let task = Task { @MainActor in }
+        let c = PreviewController(defaults: f.defaults, capture: { _, _, receive in
+            deliveries.append(receive)
+            return task
+        })
+        defer { c.hideNow() }
+        c.preferences.mode = .thumbnails
+        c.preferences.magnify = true
+        c.canReadChoice = { true }
+        c.resolveChoice = source.request
+        var content: PreviewContentView?
+        c.showChoice = { view, _ in content = view.content }
+        var focused: AXUIElement?
+        c.focusChoice = { info, current in if current() { focused = info.element } }
+        var successes = 0
+        c.onThumbnailSuccess = { successes += 1 }
+        func open() throws -> PreviewTileView {
+            content = nil
+            XCTAssertTrue(c.chooseWindow(for: f.item, at: icon) { XCTFail("no app fallback") })
+            waitUntil { content != nil }
+            let scroll = content?.subviews.compactMap { $0 as? NSScrollView }.first
+            let tiles = try XCTUnwrap(scroll?.documentView).subviews.compactMap { $0 as? PreviewTileView }
+            return try XCTUnwrap(tiles.first { $0.info.element == source.b })
+        }
+        let old = try open()
+        let oldImage = try XCTUnwrap(old.subviews.compactMap { $0 as? NSImageView }.first)
+        let send = try XCTUnwrap(deliveries.first)
+        let image = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        send(12, image)
+        XCTAssertEqual(successes, 1)
+        c.privacy.noScreenCapture = true
+        XCTAssertNil(oldImage.image)
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertTrue(try XCTUnwrap(content).isEmpty)
+        XCTAssertFalse(c.isChoosing)
+        let title = try open()
+        XCTAssertTrue(try XCTUnwrap(content).isList)
+        XCTAssertEqual(deliveries.count, 1)
+        send(12, image)
+        XCTAssertTrue(title.accessibilityPerformPress())
+        XCTAssertEqual(focused, source.b)
+        c.privacy.noScreenCapture = false
+        XCTAssertEqual(deliveries.count, 1)
+        _ = try open()
+        XCTAssertFalse(try XCTUnwrap(content).isList)
+        XCTAssertEqual(deliveries.count, 2)
+        send(12, image)
+        XCTAssertEqual(successes, 1)
+    }
+
     func testOldImagesAndSelectionsCannotReachAnotherClickOrReplacement() throws {
         _ = NSApplication.shared
         let f = try MouseFixture()

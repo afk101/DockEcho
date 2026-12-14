@@ -70,19 +70,26 @@ enum Permissions {
 
     private static var cachedScreenRecording: (value: Bool, date: Date)?
 
+    /// Permission may have changed while the user was using icons and titles.
+    static func clearRecordingHistory() {
+        screenCaptureWorked = false
+        cachedScreenRecording = nil
+    }
+
     /// Effective Screen Recording access (the window-name check is cached for 2 seconds).
-    static var screenRecording: Bool {
+    static func screenRecording(in defaults: UserDefaults) -> Bool {
+        guard !defaults.noScreenCapture else { return false }
         if CGPreflightScreenCaptureAccess() || screenCaptureWorked { return true }
         if let cached = cachedScreenRecording, Date().timeIntervalSince(cached.date) < 2 { return cached.value }
-        let value = probeScreenRecording()
+        let value = probeScreenRecording(in: defaults)
         cachedScreenRecording = (value, Date())
         return value
     }
 
     /// Without Screen Recording access, the window server hides the titles of other apps'
     /// windows: seeing one proves access, with no prompt. (No titled window: false.)
-    static func probeScreenRecording() -> Bool {
-        guard !UserDefaults.standard.presentationProtected,
+    private static func probeScreenRecording(in defaults: UserDefaults) -> Bool {
+        guard !defaults.noScreenCapture, !defaults.presentationProtected,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return false }
         let me = ProcessInfo.processInfo.processIdentifier
@@ -100,8 +107,9 @@ enum Permissions {
 
     /// Shows the system prompt the first time; returns whether access is granted.
     @discardableResult
-    static func requestScreenRecording() -> Bool {
-        CGRequestScreenCaptureAccess()
+    static func requestScreenRecording(in defaults: UserDefaults) -> Bool {
+        guard !defaults.noScreenCapture else { return false }
+        return CGRequestScreenCaptureAccess()
     }
 
     // MARK: System Settings
@@ -120,12 +128,14 @@ enum Permissions {
 
     // MARK: Diagnostics
 
-    static var diagnostics: [String] {
+    static func diagnostics(in defaults: UserDefaults) -> [String] {
         let probe = probeAccessibility().map { "\($0)" } ?? "inconclusive"
-        return [
-            "\(accessibilityName): effective \(accessibility), AXIsProcessTrusted \(accessibilityReported), probe \(probe)",
-            "Screen Recording: effective \(screenRecording), CGPreflightScreenCaptureAccess \(screenRecordingReported), "
-                + "window titles visible \(probeScreenRecording()), capture succeeded \(screenCaptureWorked)"
-        ]
+        let ax = "\(accessibilityName): effective \(accessibility), AXIsProcessTrusted \(accessibilityReported), probe \(probe)"
+        let report = "CGPreflightScreenCaptureAccess \(screenRecordingReported)"
+        guard !defaults.noScreenCapture else {
+            return [ax, "Screen Recording: disabled by user in DockEcho, \(report)"]
+        }
+        return [ax, "Screen Recording: effective \(screenRecording(in: defaults)), \(report), "
+            + "window titles visible \(probeScreenRecording(in: defaults)), capture succeeded \(screenCaptureWorked)"]
     }
 }

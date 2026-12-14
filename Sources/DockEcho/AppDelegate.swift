@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let previewsItem = NSMenuItem(title: GeneralPreference.showWindowPreviews.title, action: nil, keyEquivalent: "")
     private let displayItem = NSMenuItem(title: GeneralPreference.openOnClickedDisplay.title, action: nil, keyEquivalent: "")
     private let fitItem = NSMenuItem(title: GeneralPreference.keepWindowsClearOfDock.title, action: nil, keyEquivalent: "")
+    private weak var recordingRequestItem: NSMenuItem?
     private let accessItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var permissionRows = [(permission: AssistantPermission, status: NSMenuItem)]()
 
@@ -237,7 +238,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             status.toolTip = "查看\(permission.name)说明"
             permissionRows.append((permission, status))
             let action = permission == .accessibility ? #selector(openAccessibility) : #selector(openScreenRecording)
-            add(permissionsMenu, "申请\(permission.name)…", action).toolTip = permission.sectionName
+            let request = add(permissionsMenu, "申请\(permission.name)…", action)
+            request.toolTip = permission.sectionName
+            if permission == .screenRecording { recordingRequestItem = request }
         }
         let permissionsRoot = NSMenuItem(title: permissionsMenu.title, action: nil, keyEquivalent: "")
         permissionsRoot.submenu = permissionsMenu
@@ -375,6 +378,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showPermissionStatus(_ snapshot: PermissionSnapshot) {
+        recordingRequestItem?.isHidden = snapshot.noScreenCapture
         for (permission, item) in permissionRows {
             let title = "\(permission.name) · \(snapshot.report(permission)) · \(snapshot.result(permission))"
             let detail = snapshot.guidance(permission)
@@ -634,8 +638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openScreenRecording() {
         // The system prompt only appears once; after that, the settings pane is the way.
-        let actions = settings.permissions.actions
-        if !actions.requestRecording() { actions.open(.screenRecording) }
+        settings.permissions.requestRecording(fromAssistant: false)
     }
 
     /// Copies a description of the displays and copies, to help diagnose display problems.
@@ -650,7 +653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lines.append("Real Dock display: \(realDock.dockDisplay.map { "\($0)" } ?? "unknown")")
         lines.append("Also show on the real Dock's display: \(controller.includePrimaryScreen)")
         lines += controller.diagnostics()
-        lines += Permissions.diagnostics
+        lines += Permissions.diagnostics(in: controller.defaults)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
     }

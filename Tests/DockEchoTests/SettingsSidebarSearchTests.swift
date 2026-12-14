@@ -74,6 +74,33 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testIconsOnlySearchTogglesLocalOverrideWithoutChangingPreviewChoices() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let settings = screen.settings
+        settings.previews.mode = .thumbnails
+        settings.previews.magnify = true
+        f.defaults.set(true, forKey: GeneralPreference.includePrimaryScreen.key)
+        let archive = PortableSetting.snapshot(f.defaults)
+        XCTAssertNil(f.defaults.object(forKey: PreviewPrivacyKeys.noScreenCapture))
+        for (query, on) in [("不采集屏幕画面", true), ("只用图标和标题", false)] {
+            let target = try screen.find(query, at: PreviewPrivacyKeys.captureSearchKey, page: .privacy, in: f)
+            let toggle = try XCTUnwrap(target.control as? NSSwitch)
+            XCTAssertTrue(screen.window.firstResponder === toggle)
+            try screen.key(" ", 49)
+            XCTAssertEqual(toggle.state, on ? .on : .off)
+            XCTAssertEqual(settings.privacy.noScreenCapture, on)
+            let reader = try XCTUnwrap(UserDefaults(suiteName: f.suite))
+            XCTAssertEqual(PreviewPrivacy(defaults: reader).noScreenCapture, on)
+            XCTAssertEqual(PreviewPreferences(defaults: reader).mode, .thumbnails)
+            XCTAssertTrue(PreviewPreferences(defaults: reader).magnify)
+            XCTAssertTrue(GeneralPreference.includePrimaryScreen.value(in: reader))
+            XCTAssertEqual(PortableSetting.snapshot(reader), archive)
+        }
+    }
+
     func testPermissionSearchFocusAndRecheckNeverApplyASetting() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

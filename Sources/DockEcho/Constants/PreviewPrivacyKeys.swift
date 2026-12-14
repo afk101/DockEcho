@@ -6,11 +6,16 @@ enum PreviewPrivacyKeys {
     static let displays = "excludedPreviewDisplayKeys"
     static let presentation = "presentationProtection"
     static let presentationTitle = "演示保护"
+    static let noScreenCapture = "noScreenCapture"
+    static let captureTitle = "不采集屏幕画面"
+    static let iconsOnlyTitle = "只用图标和标题"
+    static let captureSearchKey = "no-screen-capture"
     static let paused = "pausePreviewsForPrivacy"
     static let mirrors = "hideMirroredPreviews"
     // All switches are opt-in, both lists default to empty.
 }
 
 extension UserDefaults {
+    var noScreenCapture: Bool { bool(forKey: PreviewPrivacyKeys.noScreenCapture) }
     var presentationProtected: Bool { bool(forKey: PreviewPrivacyKeys.presentation) }
 }

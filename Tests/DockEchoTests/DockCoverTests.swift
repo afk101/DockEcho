@@ -86,6 +86,53 @@ final class DockCoverTests: XCTestCase {
         XCTAssertFalse(cover.isVisible)
     }
 
+    @MainActor func testNoCaptureCancelsBackdropAndReacquiresOnlyOnFreshFrames() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let privacy = PreviewPrivacy(defaults: f.defaults)
+        var frames = [@MainActor (CGImage) -> Void]()
+        var stops = 0
+        let cover = DockCover(defaults: f.defaults, stream: { _, send in
+            frames.append(send)
+            defer { if Task.isCancelled { stops += 1 } }
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+        }, reveal: { _ in })
+        let host = DockController(realDock: dock, defaults: f.defaults, cover: cover, privacy: privacy) { _ in }
+        host.connectedScreens = { [screen] }
+        host.buildItems = { _, _, _, _ in [DockPreviewSample.front] }
+        defer { host.copiesHidden = true }
+        let layer = try XCTUnwrap(cover.contentView?.layer)
+        let image = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        host.includePrimaryScreen = true
+        drain()
+        let first = try XCTUnwrap(frames.first)
+        first(image)
+        XCTAssertNotNil(layer.contents)
+        privacy.noScreenCapture = true
+        XCTAssertNil(layer.contents)
+        host.includePrimaryScreen = false
+        host.includePrimaryScreen = true
+        privacy.presentationProtected = true
+        privacy.presentationProtected = false
+        host.dockBoundsChanged()
+        drain()
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(frames.count, 1)
+        XCTAssertTrue(host.includePrimaryScreen)
+        privacy.noScreenCapture = false
+        drain()
+        XCTAssertEqual(frames.count, 2)
+        first(image)
+        XCTAssertNil(layer.contents)
+        try XCTUnwrap(frames.last)(image)
+        XCTAssertNotNil(layer.contents)
+    }
+
     func testBandTracksNativeWidthWithoutChangingItsBottomEdge() throws {
         let usual = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 1929, y: 1002, width: 1518, height: 67))
         let wider = VisibleDock(displayID: 2, pid: 12, frame: CGRect(x: 1903, y: 1002, width: 1570, height: 67))

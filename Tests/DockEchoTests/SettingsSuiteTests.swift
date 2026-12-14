@@ -131,7 +131,9 @@ final class SettingsSuiteTests: XCTestCase {
                 XCTAssertEqual(toggles.first?.state, .off)
                 try edit(1)
                 XCTAssertTrue(settings.privacy.paused)
-                try edit(3)
+                try edit(2)
+                XCTAssertTrue(settings.privacy.noScreenCapture)
+                try edit(4)
                 XCTAssertEqual(settings.privacy.rules.excludedDisplays, ["SAMPLE"])
             case .displays:
                 let item = try XCTUnwrap(SettingsSearchIndex.item("enabled"))

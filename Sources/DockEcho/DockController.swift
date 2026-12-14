@@ -437,7 +437,7 @@ final class DockController: ObservableObject {
         self.shelf = ShelfFolders.load(defaults) ?? ShelfFolders()
         self.panels = DockPanels(defaults: defaults)
         if let pinSets { self.panels.pinSets = pinSets }
-        self.cover = cover ?? DockCover()
+        self.cover = cover ?? DockCover(defaults: defaults)
         self.privacy = privacy ?? PreviewPrivacy(defaults: defaults)
         self.present = present
         panels.pinSets.changed.sink { [weak self] stripChanged in
@@ -456,6 +456,8 @@ final class DockController: ObservableObject {
             self.dockBoundsChanged()
             if self.shelf.enabled && !self.privacy.presentationProtected { self.layoutWindows(change: .pins) }
         }.store(in: &privacyObservers)
+        self.privacy.captureChanged.sink { [weak self] in self?.dockBoundsChanged() }
+            .store(in: &privacyObservers)
         self.privacy.presentationChanged.sink { [weak self] protected in
             self?.presentationChanged(protected)
         }.store(in: &privacyObservers)
@@ -824,6 +826,7 @@ final class DockController: ObservableObject {
 
     private func coverRequest() -> (region: DockCoverRegion?, unavailable: CopyStatus) {
         guard includePrimaryScreen else { return (nil, .native) }
+        guard !privacy.noScreenCapture else { return (nil, .noScreenCapture) }
         guard let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
               let profile = profiles[dock.displayID] else { return (nil, .unknown) }
         guard !profile.preferences.hideOnOverlap else { return (nil, .nativeOverlap) }

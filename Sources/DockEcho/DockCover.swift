@@ -57,6 +57,7 @@ struct DockCoverRegion: Equatable {
 @MainActor
 final class DockCover: NSPanel {
     typealias Stream = @MainActor (DockCoverRegion, @escaping @MainActor (CGImage) -> Void) async throws -> Void
+    private let defaults: UserDefaults
     private let stream: Stream?
     private let reveal: @MainActor (NSPanel) -> Void
     var onVisibilityChange: (() -> Void)?
@@ -76,7 +77,9 @@ final class DockCover: NSPanel {
     }
     var diagnostics: String { "Same-display local backdrop: \(status)" }
 
-    init(stream: Stream? = nil, reveal: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
+    init(defaults: UserDefaults = .standard, stream: Stream? = nil,
+         reveal: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
+        self.defaults = defaults
         self.stream = stream
         self.reveal = reveal
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -106,7 +109,8 @@ final class DockCover: NSPanel {
         }
     }
 
-    func update(_ region: DockCoverRegion?) {
+    func update(_ candidate: DockCoverRegion?) {
+        let region = defaults.noScreenCapture ? nil : candidate
         if let presented, region.map(presented.safelyCovers) != true {
             hideBackdrop()
         }
@@ -143,11 +147,13 @@ final class DockCover: NSPanel {
             return
         }
         status = "waiting for the bounded backdrop"
-        let run: Stream = stream ?? { region, frame in try await DockCoverCapture.run(region, present: frame) }
+        let run: Stream = stream ?? { [defaults] region, frame in
+            try await DockCoverCapture.run(region, defaults: defaults, present: frame)
+        }
         // A new stream can use exactly the old rectangle after a privacy pause.
         let generation = streamGeneration
         capture = Task { [weak self] in
-            if !Task.isCancelled {
+            if !Task.isCancelled, self?.defaults.noScreenCapture == false {
                 try? await run(region) { [weak self] image in
                     guard let self, self.streamGeneration == generation else { return }
                     self.present(image, for: region)
@@ -192,7 +198,7 @@ final class DockCover: NSPanel {
     }
 
     private func present(_ image: CGImage, for region: DockCoverRegion) {
-        guard !Task.isCancelled, region == requested else { return }
+        guard !Task.isCancelled, !defaults.noScreenCapture, region == requested else { return }
         cancelFirstFrameDeadline()
         let needsOrdering = !isVisible
         let frame = region.captureFrame
@@ -218,16 +224,19 @@ final class DockCover: NSPanel {
 /// The stream samples only the configured band, never audio. At most one delivered frame waits
 /// to be composited; no frame or screenshot is written or transmitted by the app.
 private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+    private let defaults: UserDefaults
     private let frames: AsyncStream<CGImage>.Continuation
     private let context = CIContext(options: [.cacheIntermediates: false])
 
-    private init(frames: AsyncStream<CGImage>.Continuation) {
+    private init(frames: AsyncStream<CGImage>.Continuation, defaults: UserDefaults) {
+        self.defaults = defaults
         self.frames = frames
     }
 
-    static func run(_ region: DockCoverRegion, present: @MainActor (CGImage) -> Void) async throws {
+    static func run(_ region: DockCoverRegion, defaults: UserDefaults,
+                    present: @MainActor (CGImage) -> Void) async throws {
         try Task.checkCancellation()
-        guard CGPreflightScreenCaptureAccess() else { return }
+        guard !defaults.noScreenCapture, CGPreflightScreenCaptureAccess() else { return }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         try Task.checkCancellation()
         let frame = region.captureFrame
@@ -259,10 +268,12 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
         config.colorSpaceName = CGColorSpace.sRGB
 
         let (frames, output) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let consumer = DockCoverCapture(frames: output)
+        let consumer = DockCoverCapture(frames: output, defaults: defaults)
+        guard !Task.isCancelled, !defaults.noScreenCapture else { return }
         let stream = SCStream(filter: filter, configuration: config, delegate: consumer)
         try stream.addStreamOutput(consumer, type: .screen, sampleHandlerQueue: DispatchQueue(label: "dockecho.local-dock-cover"))
         try Task.checkCancellation()
+        guard !defaults.noScreenCapture else { return }
         try await stream.startCapture()
         for await image in frames {
             guard !Task.isCancelled else { break }
@@ -277,6 +288,7 @@ private final class DockCoverCapture: NSObject, SCStreamOutput, SCStreamDelegate
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of outputType: SCStreamOutputType) {
+        guard !defaults.noScreenCapture else { frames.finish(); return }
         guard outputType == .screen,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int,

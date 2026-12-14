@@ -27,6 +27,7 @@ final class SettingsArchiveTests: XCTestCase {
                            "Device-681", "loginItem", "permissions", "history.recentlyOpenedPathsList"]
         for key in privateKeys { defaults.set([path, "Profile 681", "SCREEN-681"], forKey: key) }
         defaults.set(false, forKey: "presentationProtection")
+        defaults.set(true, forKey: "noScreenCapture")
         DockShelfMaterial.solid.save(defaults: defaults)
         DockShelfBorder.prominent.save(defaults: defaults)
         DockShelfTint(mode: .custom, strength: 21).save(defaults: defaults)
@@ -47,7 +48,7 @@ final class SettingsArchiveTests: XCTestCase {
         XCTAssertEqual(original, defaults.persistentDomain(forName: suite)! as NSDictionary)
         let bytes = try Data(contentsOf: url)
         let text = String(decoding: bytes, as: UTF8.self)
-        for canary in privateKeys + ["Aster-681", "私人项目", "681", "Profile", "presentationProtection", "chooseWindowOnClick",
+        for canary in privateKeys + ["Aster-681", "私人项目", "681", "Profile", "noScreenCapture", "presentationProtection", "chooseWindowOnClick",
                                      "dockShelfMaterial", "solid", "dockShelfTint", "custom", "dockShelfBorder", "prominent"] {
             XCTAssertFalse(text.contains(canary), canary)
         }
@@ -88,7 +89,7 @@ final class SettingsArchiveTests: XCTestCase {
         let invalidRows = [#"["opacity",1.01]"#, #"["opacity",true]"#, #"["opacity","0"]"#,
                            #"["cornerRadius",-1]"#, #"["cornerRadius",37]"#, #"["cornerRadius"]"#,
                            #"["showsWindowCounts",1]"#, #"["theme","red"]"#, #"["mouseClickAction","shell"]"#,
-                           #"["dockShelfMaterial","solid"]"#, #"["dockShelfTint","accent"]"#,
+                           #"["noScreenCapture",false]"#, #"["dockShelfMaterial","solid"]"#, #"["dockShelfTint","accent"]"#,
                            #"["dockShelfBorder","thin"]"#,
                            #"["folderPreviewSort","path"]"#, #"["windowPreviewSize",220.5]"#,
                            #"["windowPreviewDelay",0.31]"#, #"["dragHoverWindowDelay",0]"#,

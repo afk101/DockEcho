@@ -39,16 +39,16 @@ final class PreviewPrivacySettingsTests: XCTestCase {
         let subject = PreviewPrivacy(defaults: defaults) { _ in S.screens }
         let window = render(subject)
         let switches = controls(NSSwitch.self, in: window)
-        XCTAssertEqual(switches.map(\.state), [.off, .off, .off, .off, .off])
-        guard switches.count == 5 else { return }
-        for index in [1, 2, 4] { switches[index].performClick(nil) }
+        XCTAssertEqual(switches.map(\.state), [.off, .off, .off, .off, .off, .off])
+        guard switches.count == 6 else { return }
+        for index in [1, 3, 5] { switches[index].performClick(nil) }
         let reopened = PreviewPrivacy(defaults: try XCTUnwrap(UserDefaults(suiteName: suite))) { _ in S.screens.reversed() }
         let reordered = render(reopened, width: 480, dark: true)
-        XCTAssertEqual(controls(NSSwitch.self, in: reordered).map(\.state), [.off, .on, .on, .on, .off])
+        XCTAssertEqual(controls(NSSwitch.self, in: reordered).map(\.state), [.off, .on, .off, .on, .on, .off])
         XCTAssertEqual(reopened.rules.excludedDisplays, [S.right.id])
         let unplugged = PreviewPrivacy(defaults: try XCTUnwrap(UserDefaults(suiteName: suite))) { _ in [S.left] }
         let offline = render(unplugged)
-        XCTAssertEqual(controls(NSSwitch.self, in: offline).map(\.state), [.off, .on, .on, .off])
+        XCTAssertEqual(controls(NSSwitch.self, in: offline).map(\.state), [.off, .on, .off, .on, .off])
         XCTAssertEqual(unplugged.rules.excludedDisplays, [S.right.id])
         let button = try XCTUnwrap(controls(NSButton.self, in: offline).first { $0.title == "移除" })
         button.performClick(nil)
@@ -120,7 +120,7 @@ final class PreviewPrivacySettingsTests: XCTestCase {
             let view = try XCTUnwrap(window.contentView)
             let controls = controls(NSControl.self, in: window)
             XCTAssertEqual(controls.compactMap { $0 as? NSButton }.count, 3)
-            XCTAssertEqual(controls.compactMap { $0 as? NSSwitch }.count, 5)
+            XCTAssertEqual(controls.compactMap { $0 as? NSSwitch }.count, 6)
             for control in controls {
                 XCTAssertTrue(view.bounds.contains(control.convert(control.bounds, to: view)))
             }

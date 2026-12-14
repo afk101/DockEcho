@@ -48,7 +48,7 @@ enum DisplayPreferenceConstants {
 enum CopyStatus: Equatable {
     case shown, hiddenAll, disabled, native, nativeOverlap, fallback
     case automatic(DockOrientation), overlap(DockOrientation)
-    case waiting, restricted, unsupported, unknown
+    case waiting, restricted, noScreenCapture, unsupported, unknown
 
     static let searchKey = "copy-status"
     static let title = "副本状态"
@@ -65,6 +65,7 @@ enum CopyStatus: Equatable {
         case .automatic(let edge): return ("自动隐藏", "在屏幕\(edgeName(edge))靠近副本处停留可唤出。")
         case .overlap(let edge): return ("重叠时已收起", "移开窗口或指向屏幕\(edgeName(edge))靠近副本的位置。")
         case .waiting: return ("正在等待同屏底板", "底板就绪前请使用系统程序坞。")
+        case .noScreenCapture: return ("系统程序坞优先", "你已在“预览隐私”开启“不采集屏幕画面”。")
         case .restricted: return ("同屏底板已暂停", "请检查“预览隐私”中的限制。")
         case .unsupported: return ("不支持同屏底板", "可在其他屏幕上使用副本。")
         case .unknown: return ("待确认", "稍后再看，或从菜单选择 Refresh Dock。")

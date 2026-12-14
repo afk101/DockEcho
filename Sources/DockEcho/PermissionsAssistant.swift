@@ -52,14 +52,6 @@ enum AssistantPermission: CaseIterable {
             ]
         }
     }
-
-    func requestAndOpenSettings(using actions: PermissionActions) {
-        switch self {
-        case .accessibility: actions.requestAccessibility()
-        case .screenRecording: _ = actions.requestRecording()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + PermissionStatusText.settingsDelay) { actions.open(self) }
-    }
 }
 
 /// First-launch window: a welcome page, then one page per missing permission.
@@ -72,7 +64,9 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     static func missingAtLaunch(status: PermissionStatus, defaults: UserDefaults) -> [AssistantPermission] {
         guard !defaults.bool(forKey: hideKey) else { return [] }
         status.refresh()
-        return AssistantPermission.allCases.filter { status.snapshot.reported($0) != true }
+        return AssistantPermission.allCases.filter {
+            !($0 == .screenRecording && status.noScreenCapture) && status.snapshot.reported($0) != true
+        }
     }
 
     var onClose: (() -> Void)?
@@ -99,6 +93,8 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     private let counterLabel = NSTextField(labelWithString: "")
     private let titleLabel = NSTextField(labelWithString: "")
     private let explanationLabel = NSTextField(wrappingLabelWithString: "")
+    private let iconsOnly = NSButton(checkboxWithTitle: PreviewPrivacyKeys.iconsOnlyTitle, target: nil, action: nil)
+    private let listIcon = NSImageView()
     private let mock = SettingsMockView()
     private let stepsLabel = NSTextField(wrappingLabelWithString: "")
     private let statusIcon = NSImageView()
@@ -250,8 +246,19 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         explanationLabel.textColor = .secondaryLabelColor
         view.addSubview(explanationLabel)
 
+        iconsOnly.frame = NSRect(x: 414, y: 100, width: 154, height: 32)
+        iconsOnly.target = self
+        iconsOnly.action = #selector(toggleCapture)
+        iconsOnly.setAccessibilityHelp("同步切换预览隐私中的“不采集屏幕画面”，不更改系统权限。")
+        view.addSubview(iconsOnly)
+
         mock.frame = NSRect(x: 32, y: 158, width: 536, height: 196)
         view.addSubview(mock)
+        listIcon.frame = mock.frame
+        listIcon.image = NSImage(systemSymbolName: "list.bullet.rectangle", accessibilityDescription: nil)
+        listIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 72, weight: .regular)
+        listIcon.contentTintColor = .secondaryLabelColor
+        view.addSubview(listIcon)
 
         stepsLabel.frame = NSRect(x: 32, y: 366, width: 536, height: 82)
         view.addSubview(stepsLabel)
@@ -307,7 +314,6 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
             ? "PERMISSION \(index) OF \(permissions.count)" : "PERMISSION"
         titleLabel.stringValue = page.title
         mock.sectionTitle = page.sectionName
-        stepsLabel.attributedStringValue = numbered(page.steps)
         nextButton.title = index < permissions.count ? "下一步" : "完成"
         refreshStatus(status.snapshot)
     }
@@ -328,8 +334,21 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     private func refreshStatus(_ snapshot: PermissionSnapshot) {
         guard let page = currentPermission else { return }
         let confirmed = snapshot.confirmed(page)
-        relaunchButton.isHidden = page != .screenRecording || confirmed || snapshot.protected
+        let recording = page == .screenRecording
+        let paused = recording && snapshot.noScreenCapture
+        relaunchButton.isHidden = !recording || paused || confirmed || snapshot.protected
+        iconsOnly.isHidden = !recording
+        iconsOnly.state = paused ? .on : .off
+        openButton.isHidden = paused
+        mock.isHidden = paused
+        listIcon.isHidden = !paused
+        explanationLabel.frame.size.width = recording ? 366 : mock.frame.width
         explanationLabel.stringValue = snapshot.guidance(page)
+        stepsLabel.attributedStringValue = numbered(paused ? [
+            "有辅助功能权限时，仍可按标题选择窗口。标题可能包含文件名。",
+            "系统程序坞正常显示，其他屏幕的副本不受此开关影响。",
+            "取消勾选可恢复原设置，不会更改系统权限。"
+        ] : page.steps)
         setStatus(confirmed ? "checkmark.circle.fill" : "info.circle", confirmed ? .systemGreen : .labelColor,
                   "\(snapshot.report(page))\n\(snapshot.result(page))")
         mock.isGranted = confirmed
@@ -343,12 +362,26 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
 
     // MARK: Actions
 
-    @objc private func openSettings() { currentPermission?.requestAndOpenSettings(using: status.actions) }
+    @objc private func toggleCapture() {
+        guard currentPermission == .screenRecording else { return }
+        status.noScreenCapture = iconsOnly.state == .on
+    }
+
+    @objc private func openSettings() {
+        guard let page = currentPermission else { return }
+        if page == .screenRecording {
+            status.requestRecording(fromAssistant: true)
+        } else {
+            let actions = status.actions
+            actions.requestAccessibility()
+            DispatchQueue.main.asyncAfter(deadline: .now() + PermissionStatusText.settingsDelay) { actions.open(page) }
+        }
+    }
 
     @objc private func recheck() { refresh(recheck: true) }
 
     @objc private func relaunch() {
-        guard currentPermission == .screenRecording else { return }
+        guard currentPermission == .screenRecording, !status.noScreenCapture else { return }
         Relauncher.quitAndReopen()
     }
 

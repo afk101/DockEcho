@@ -16,7 +16,7 @@ final class PreviewWork {
     private var invalidation: AnyCancellable?
 
     init(privacy: PreviewPrivacy) {
-        invalidation = privacy.invalidated.sink { [weak self] in self?.hideNow() }
+        invalidation = privacy.invalidated.merge(with: privacy.captureChanged).sink { [weak self] in self?.hideNow() }
     }
 
     deinit { cancelAll() }

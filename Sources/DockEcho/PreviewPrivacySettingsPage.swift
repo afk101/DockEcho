@@ -62,6 +62,12 @@ struct PreviewPrivacySettingsPage: View {
             SettingsToggle("暂停所有预览", detail: "停止窗口和文件夹预览。此项不隐藏文件暂存、项目或通知。",
                            isOn: $privacy.paused)
             Divider()
+            SettingsToggle(PreviewPrivacyKeys.captureTitle,
+                           detail: privacy.noScreenCapture
+                               ? "仅显示图标和标题，不申请录屏权限。同屏保留系统程序坞，关闭后恢复原设置。"
+                               : "只用图标和标题，暂停缩略图、悬停放大和同屏副本。不更改系统权限。",
+                           isOn: $privacy.noScreenCapture)
+            Divider()
             SettingsToggle("自动停用镜像屏预览", detail: "只识别 macOS 屏幕镜像。第三方会议软件的独立共享可能无法检测。",
                            isOn: $privacy.hideMirrors)
         }

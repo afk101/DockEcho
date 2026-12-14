@@ -79,12 +79,16 @@ final class PreviewPrivacy: ObservableObject {
     private var observers = [NSObjectProtocol]()
     @Published private(set) var rules: PreviewPrivacyRules
     let invalidated = PassthroughSubject<Void, Never>()
+    // Unlike a preview exclusion, this only invalidates consumers of screen pixels.
+    private var captureDisabled: Bool
+    let captureChanged = PassthroughSubject<Void, Never>()
     let presentationChanged = PassthroughSubject<Bool, Never>()
 
     init(defaults: UserDefaults, screens: @escaping (Bool) -> [PreviewPrivacyDisplay] = PreviewPrivacyDisplay.connected) {
         self.defaults = defaults
         self.screens = screens
         rules = PreviewPrivacyRules(defaults)
+        captureDisabled = defaults.noScreenCapture
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: defaults,
                                             queue: .main) { [weak self] _ in self?.reload() })
@@ -107,6 +111,11 @@ final class PreviewPrivacy: ObservableObject {
     var presentationProtected: Bool {
         get { rules.presentationProtected }
         set { store(newValue, key: Key.presentation) }
+    }
+
+    var noScreenCapture: Bool {
+        get { captureDisabled }
+        set { store(newValue, key: Key.noScreenCapture) }
     }
 
     var paused: Bool {
@@ -140,10 +149,19 @@ final class PreviewPrivacy: ObservableObject {
 
     private func reload() {
         let latest = PreviewPrivacyRules(defaults)
-        guard latest != rules else { return }
-        let changed = latest.presentationProtected != rules.presentationProtected
-        rules = latest
-        invalidated.send()
-        if changed { presentationChanged.send(presentationProtected) }
+        let disabled = defaults.noScreenCapture
+        let captureChange = disabled != captureDisabled
+        if captureChange {
+            objectWillChange.send()
+            captureDisabled = disabled
+            Permissions.clearRecordingHistory()
+        }
+        if latest != rules {
+            let changed = latest.presentationProtected != rules.presentationProtected
+            rules = latest
+            invalidated.send()
+            if changed { presentationChanged.send(presentationProtected) }
+        }
+        if captureChange { captureChanged.send() }
     }
 }

@@ -111,6 +111,80 @@ final class PermissionStatusTests: XCTestCase {
         XCTAssertEqual(status.snapshot.thumbnail, .unverified)
     }
 
+    func testCaptureChoiceCancelsDelayedSettingsAndRefreshesOnlyTheSystemReport() {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        var grant = true, requests = 0, probes = 0
+        let privacy = PreviewPrivacy(defaults: f.defaults)
+        let actions = PermissionActions(requestRecording: { requests += 1; return true },
+                                        open: { _ in XCTFail("Obsolete settings action") })
+        let status = PermissionStatus(privacy: privacy, notifications: f.center, reports: { _ in (true, grant) },
+                                      probe: { probes += 1; $0(true) }, actions: actions)
+        status.refresh()
+        status.thumbnailSucceeded()
+        XCTAssertTrue(status.snapshot.confirmed(.screenRecording))
+        status.requestRecording(fromAssistant: true)
+        privacy.noScreenCapture = true
+        grant = false
+        privacy.noScreenCapture = false
+        RunLoop.main.run(until: Date().addingTimeInterval(PermissionStatusText.settingsDelay + 0.1))
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(probes, 1)
+        XCTAssertEqual(status.snapshot.recording, false)
+        XCTAssertEqual(status.snapshot.thumbnail, .earlier)
+    }
+
+    func testAssistantOptOutSuppressesLaunchSuggestionAndEvenStaleRequestActions() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        var settings = DockEchoSettings.isolated(f.defaults)
+        var grant = false
+        let status = PermissionStatus(privacy: settings.privacy, notifications: f.center, reports: { _ in (true, grant) },
+                                      probe: { $0(true) }, actions: settings.permissions.actions)
+        settings.permissions = status
+        let app = AppDelegate(settings: settings, notifications: f.center)
+        defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let menu = app.startCommands()
+        let submenu = try XCTUnwrap(menu.item(withTitle: "Permissions")?.submenu)
+        let request = try XCTUnwrap(submenu.item(withTitle: "申请屏幕录制…"))
+        XCTAssertEqual(PermissionsAssistant.missingAtLaunch(status: status, defaults: f.defaults), [.screenRecording])
+        let existing = Set(NSApp.windows)
+        let assistant = PermissionsAssistant(status: status, defaults: f.defaults)
+        defer { withExtendedLifetime(assistant) {} }
+        let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.title == "Welcome to DockEcho" })
+        defer { window.close() }
+        let ui = LaunchGroupUI(window: window)
+        try ui.click("下一步")
+        let toggle = try XCTUnwrap(ui.controls(NSButton.self).first { $0.title == "只用图标和标题" })
+        XCTAssertTrue(toggle.isHidden)
+        try ui.click("下一步")
+        XCTAssertFalse(toggle.isHidden)
+        let open = try XCTUnwrap(ui.controls(NSButton.self).first { $0.title == "申请并打开系统设置…" })
+        try ui.click(toggle.title)
+        XCTAssertTrue(f.defaults.noScreenCapture)
+        XCTAssertTrue(request.isHidden && open.isHidden)
+        XCTAssertTrue(try XCTUnwrap(ui.controls(SettingsMockView.self).first).isHidden)
+        for report in [false, true] {
+            grant = report
+            try ui.click("重新检查")
+            status.thumbnailSucceeded()
+            XCTAssertEqual(status.snapshot.recording, report)
+            XCTAssertTrue(status.snapshot.confirmed(.accessibility))
+            XCTAssertFalse(status.snapshot.confirmed(.screenRecording))
+            XCTAssertTrue(status.snapshot.result(.screenRecording).contains("你已选择"))
+            XCTAssertTrue(status.snapshot.guidance(.screenRecording).contains("预览隐私"))
+            XCTAssertEqual(PermissionsAssistant.missingAtLaunch(status: status, defaults: f.defaults), [])
+            // The injected requests and pane openers fail the test if either is called.
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(request.action), to: request.target, from: request))
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(open.action), to: open.target, from: open))
+        }
+        settings.privacy.noScreenCapture = false
+        XCTAssertEqual(toggle.state, .off)
+        XCTAssertFalse(request.isHidden || open.isHidden)
+        XCTAssertEqual(status.snapshot.thumbnail, .unverified)
+    }
+
     func testMenuAndAssistantFollowTheSameRecheckWithoutRequestingAccess() throws {
         _ = NSApplication.shared
         let f = ShortcutFixture()

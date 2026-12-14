@@ -11,6 +11,7 @@ struct PermissionSnapshot: Equatable {
     var dockRead: DockRead = .checking
     var thumbnail: Thumbnail = .unverified
     var protected = false
+    var noScreenCapture = false
 
     func reported(_ permission: AssistantPermission) -> Bool? {
         permission == .accessibility ? accessibility : recording
@@ -24,10 +25,12 @@ struct PermissionSnapshot: Equatable {
     /// A checkmark needs both the system report and a current observation.
     func confirmed(_ permission: AssistantPermission) -> Bool {
         guard !protected, reported(permission) == true else { return false }
+        if permission == .screenRecording && noScreenCapture { return false }
         return permission == .accessibility ? dockRead == .succeeded : thumbnail == .succeeded
     }
 
     func result(_ permission: AssistantPermission) -> String {
+        if permission == .screenRecording && noScreenCapture { return "你已选择不采集屏幕画面" }
         if protected { return "演示保护中，仅查看系统报告" }
         switch permission {
         case .accessibility:
@@ -47,7 +50,10 @@ struct PermissionSnapshot: Equatable {
     }
 
     func guidance(_ permission: AssistantPermission) -> String {
-        permission.impact + nextStep(permission)
+        if permission == .screenRecording && noScreenCapture {
+            return "缩略图、悬停放大和同屏副本已暂停。要恢复，请在“预览隐私”关闭“不采集屏幕画面”。"
+        }
+        return permission.impact + nextStep(permission)
     }
 
     private func nextStep(_ permission: AssistantPermission) -> String {
@@ -69,7 +75,7 @@ struct PermissionSnapshot: Equatable {
 struct PermissionActions {
     var accessibilityAvailable = { Permissions.accessibility }
     var requestAccessibility = Permissions.requestAccessibility
-    var requestRecording = Permissions.requestScreenRecording
+    var requestRecording = { Permissions.requestScreenRecording(in: .standard) }
     var open: (AssistantPermission) -> Void = {
         switch $0 {
         case .accessibility: Permissions.openAccessibilitySettings()
@@ -89,6 +95,7 @@ final class PermissionStatus: ObservableObject {
     private let reports: Reports
     private let probe: Probe
     private var pending: PresentationRequest?
+    private var pendingRecordingSettings: DispatchWorkItem?
     private var lastCheck: TimeInterval?
     private var observers = Set<AnyCancellable>()
 
@@ -107,9 +114,41 @@ final class PermissionStatus: ObservableObject {
         self.reports = reports
         self.probe = probe
         self.actions = actions
+        snapshot.noScreenCapture = privacy.noScreenCapture
+        privacy.captureChanged.sink { [weak self] in self?.captureChanged() }.store(in: &observers)
         privacy.presentationChanged.sink { [weak self] _ in self?.invalidate() }.store(in: &observers)
         notifications.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.invalidate() }.store(in: &observers)
+    }
+
+    var noScreenCapture: Bool {
+        get { privacy.noScreenCapture }
+        set { privacy.noScreenCapture = newValue }
+    }
+
+    private func captureChanged() {
+        pendingRecordingSettings?.cancel()
+        pendingRecordingSettings = nil
+        var next = snapshot
+        next.noScreenCapture = noScreenCapture
+        if next.recording != nil { next.recording = reports(true).recording }
+        if next.thumbnail == .succeeded { next.thumbnail = .earlier }
+        snapshot = next
+    }
+
+    /// The assistant always explains the settings pane. The menu opens it only if needed.
+    func requestRecording(fromAssistant: Bool) {
+        guard !noScreenCapture else { return }
+        let granted = actions.requestRecording()
+        guard !noScreenCapture else { return }
+        if fromAssistant {
+            pendingRecordingSettings?.cancel()
+            let open = DispatchWorkItem { [weak self] in self?.actions.open(.screenRecording) }
+            pendingRecordingSettings = open
+            DispatchQueue.main.asyncAfter(deadline: .now() + PermissionStatusText.settingsDelay, execute: open)
+        } else if !granted {
+            actions.open(.screenRecording)
+        }
     }
 
     private func invalidate() {
@@ -134,7 +173,8 @@ final class PermissionStatus: ObservableObject {
             thumbnail = .earlier
         }
         snapshot = PermissionSnapshot(accessibility: report.accessibility, recording: recording,
-                                      dockRead: protected ? .unknown : .checking, thumbnail: thumbnail, protected: protected)
+                                      dockRead: protected ? .unknown : .checking, thumbnail: thumbnail,
+                                      protected: protected, noScreenCapture: noScreenCapture)
         guard !protected else { return }
         let request = privacy.presentationRequest()
         guard request.isCurrent else { snapshot.dockRead = .unknown; return }
@@ -153,7 +193,7 @@ final class PermissionStatus: ObservableObject {
 
     /// A real preview delivered an image. Neither identity nor image leaves its normal path.
     func thumbnailSucceeded() {
-        guard !privacy.presentationProtected, snapshot.thumbnail != .succeeded else { return }
+        guard !noScreenCapture, !privacy.presentationProtected, snapshot.thumbnail != .succeeded else { return }
         snapshot.thumbnail = .succeeded
     }
 }
