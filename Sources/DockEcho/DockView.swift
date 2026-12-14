@@ -52,6 +52,19 @@ struct DockMetrics {
         shelfLength(items) + headroom * 2
     }
 
+    /// 长栏只压缩两端留白；底板、首格和悬停命中共享同一主轴原点。
+    func start(of total: CGFloat, in length: CGFloat) -> CGFloat {
+        let spare = length - total
+        return spare < 0 ? spare / 2 : settings.alignment.offset(in: spare)
+    }
+
+    func shelf(in bounds: NSRect, items: [DockItem], fillsEdge: Bool = false) -> NSRect {
+        let length = orientation.length(of: bounds)
+        let total = fillsEdge ? length : min(length, shelfLength(items))
+        return orientation.strip(in: bounds, start: start(of: total, in: length), length: total,
+                                 distance: 0, thickness: shelfThickness)
+    }
+
     func overflows(_ items: [DockItem], available: CGFloat) -> Bool {
         // 逐格相加的舍入误差不算溢出。例如 73 个 16 点宽松图标恰好占 1384 点。
         shelfLength(items) - available > available.ulp * CGFloat(items.count + 1)
@@ -124,7 +137,6 @@ final class IconsView: NSView, NSMenuDelegate {
     private var tipSize = CGSize.zero
 
     // State
-    private var scales: [CGFloat] = []
     private var rects: [NSRect] = []
     private var hoverPoint: NSPoint?
     var hovering: Bool { hoverPoint != nil }
@@ -214,6 +226,12 @@ final class IconsView: NSView, NSMenuDelegate {
         resetHover()
     }
 
+    func placementWillChange() {
+        // 布局改变后，不把同一拖动序列重新分派给移到原位置下方的项目。
+        if let dragSequence { retiredDrag = dragSequence }
+        resetHover()
+    }
+
     private func retireInteraction(willPage: Bool = false) {
         generation &+= 1
         pendingPin?.retire()
@@ -272,7 +290,6 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func renderPage() {
         pageTiles = pageRange == items.indices ? items : Array(items[pageRange])
-        scales = Array(repeating: 1, count: pageTiles.count)
         anchor = nil
         tipIndex = nil
         tipText.string = nil
@@ -565,86 +582,39 @@ final class IconsView: NSView, NSMenuDelegate {
     // MARK: Geometry (main axis = direction of the dock)
 
     private var vertical: Bool { metrics.orientation != .bottom }
-    private var mainLength: CGFloat { vertical ? bounds.height : bounds.width }
+    private var mainLength: CGFloat { metrics.orientation.length(of: bounds) }
+    private var shelf: NSRect { metrics.shelf(in: bounds, items: items, fillsEdge: pages.overflows) }
 
     private func mainCoord(_ p: NSPoint) -> CGFloat { vertical ? bounds.height - p.y : p.x }
     private func mainCenter(of r: NSRect) -> CGFloat { vertical ? bounds.height - r.midY : r.midX }
 
-    /// `cross` is the distance from the screen edge the Dock is attached to.
+    /// `cross` is measured in the copy, from the shelf's outer edge (not the physical screen edge).
     private func makeRect(mainCenter: CGFloat, mainSize: CGFloat, cross: CGFloat, crossSize: CGFloat) -> NSRect {
-        switch metrics.orientation {
-        case .bottom:
-            return NSRect(x: mainCenter - mainSize / 2, y: cross, width: mainSize, height: crossSize)
-        case .left:
-            return NSRect(x: cross, y: bounds.height - mainCenter - mainSize / 2, width: crossSize, height: mainSize)
-        case .right:
-            return NSRect(x: bounds.width - cross - crossSize, y: bounds.height - mainCenter - mainSize / 2,
-                          width: crossSize, height: mainSize)
-        }
-    }
-
-    /// Gaussian magnification around the cursor, eased in and out with `hoverAmount`.
-    private func computeScales(centers: [CGFloat], originMain: CGFloat) {
-        let peak = metrics.maxScale
-        let sigma = metrics.base * 1.1
-        for (i, item) in pageTiles.enumerated() {
-            guard item.isTile, peak > 1, hoverAmount > 0 else { scales[i] = 1; continue }
-            let d = abs(lastMain - (originMain + centers[i]))
-            let g = 1 + (peak - 1) * exp(-(d * d) / (2 * sigma * sigma))
-            scales[i] = 1 + (g - 1) * hoverAmount
-        }
+        metrics.orientation.strip(in: bounds, start: mainCenter - mainSize / 2, length: mainSize,
+                                  distance: cross, thickness: crossSize)
     }
 
     private func currentRects() -> [NSRect] {
         let m = metrics
-        let items = pageTiles
-        let (centers, total) = m.baseLayout(items)
-        // 普通副本静止时首格贴齐底板起点，覆盖系统 Dock 的副本则居中。
-        // 用同一组静止中心计算高斯距离和锚点；进入第一帧不能把整行推到相邻格。
-        let cellInset = max(0, m.hPad - m.spacing / 2)
-        let originMain = (mainLength - total) / 2 - (centerTiles || pages.overflows || total > mainLength ? 0 : cellInset)
-        computeScales(centers: centers, originMain: originMain)
-
-        // Scaled sizes and start positions (unshifted: first item starts at 0)
-        var sizes: [CGFloat] = []
-        var starts: [CGFloat] = []
-        var x: CGFloat = 0
-        for (i, item) in items.enumerated() {
-            let size = m.width(of: item) * (item.isTile ? scales[i] : 1)
-            sizes.append(size)
-            starts.append(x)
-            x += size + m.spacing
-        }
-
-        // Continuous anchoring: the point of the dock under the cursor stays under the cursor,
-        // so icons never jump when the cursor crosses from one icon to the next.
-        // The blank ends must not shift the trial's tile row out of its centered shelf.
-        let u = min(max(lastMain, originMain + cellInset), originMain + total - cellInset)
-        var k = items.count - 1
-        for i in items.indices {
-            if u < originMain + centers[i] + m.width(of: items[i]) / 2 + m.spacing / 2 { k = i; break }
-        }
-        let w = m.width(of: items[k])
-        let cellStart = originMain + centers[k] - w / 2 - m.spacing / 2
-        let f = min(max((u - cellStart) / (w + m.spacing), 0), 1)
-        let mapped = (starts[k] - m.spacing / 2) + f * (sizes[k] + m.spacing)
-        let shift = u - mapped
-
+        let depth = vertical ? bounds.width : bounds.height
+        let cells = m.layout(pageTiles, length: mainLength, depth: depth, pointer: lastMain, hover: hoverAmount,
+                             centerTiles: centerTiles || pages.overflows)
         let now = Date()
-        return items.enumerated().map { i, item in
-            let c = starts[i] + sizes[i] / 2 + shift
+        return pageTiles.enumerated().map { i, item in
+            let (c, size) = cells[i]
             switch item.kind {
             case .separator:
-                return makeRect(mainCenter: c, mainSize: sizes[i], cross: m.iconEdge + m.base * 0.1, crossSize: m.base * 0.8)
+                return makeRect(mainCenter: c, mainSize: size, cross: m.iconEdge + m.base * 0.1, crossSize: m.base * 0.8)
             case .spacer:
-                return makeRect(mainCenter: c, mainSize: sizes[i], cross: m.iconEdge, crossSize: 1)
+                return makeRect(mainCenter: c, mainSize: size, cross: m.iconEdge, crossSize: 1)
             default:
                 var cross = m.iconEdge
                 if let t = bounceStart[item.id] {
                     let dt = now.timeIntervalSince(t)
                     cross += CGFloat(abs(sin(dt * .pi / 0.8))) * m.base * 0.45
+                    cross = min(cross, depth - size)
                 }
-                return makeRect(mainCenter: c, mainSize: sizes[i], cross: cross, crossSize: sizes[i])
+                return makeRect(mainCenter: c, mainSize: size, cross: cross, crossSize: size)
             }
         }
     }
@@ -660,7 +630,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     /// Recomputes the geometry and moves the layers (no implicit animations).
     private func relayout() {
-        guard !pageTiles.isEmpty, scales.count == pageTiles.count, tileLayers.count == items.count else {
+        guard !pageTiles.isEmpty, tileLayers.count == items.count else {
             rects = Array(repeating: .zero, count: items.count)
             tipBox.opacity = 0
             return
@@ -753,8 +723,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// the shelf only an actual (possibly magnified) icon can intercept travel to the panel.
     private func hoverSlot(at point: NSPoint) -> (index: Int, area: NSRect)? {
         guard !pages.overflows || bounds.contains(point) else { return nil }
-        let shelf = makeRect(mainCenter: mainLength / 2, mainSize: pages.overflows ? mainLength : metrics.shelfLength(items),
-                             cross: 0, crossSize: metrics.shelfThickness)
+        let shelf = self.shelf
         let onShelf = shelf.contains(point)
         for i in pageRange where items[i].isTile {
             let r = rects[i]
@@ -828,17 +797,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// Like the real Dock: the hover starts on the shelf, then lasts while the pointer stays on
     /// the shelf or on the (magnified) icons.
     private func isInActiveZone(_ p: NSPoint) -> Bool {
-        let total = pages.overflows ? mainLength : metrics.shelfLength(items)
-        let originMain = (mainLength - total) / 2
-        let main = mainCoord(p)
-        let cross: CGFloat
-        switch metrics.orientation {
-        case .bottom: cross = p.y
-        case .left:   cross = p.x
-        case .right:  cross = bounds.width - p.x
-        }
-        if main >= originMain, main <= originMain + total, cross <= metrics.shelfThickness { return true }
-        return hovering && index(at: p) != nil
+        bounds.contains(p) && (shelf.contains(p) || (hovering && index(at: p) != nil))
     }
 
     /// Whether the copy takes the pointer at this window point (shelf, or magnified icons while
@@ -1414,8 +1373,7 @@ final class DockRootView: NSView {
     override func layout() {
         super.layout()
         let m = icons.metrics
-        let length = m.orientation == .bottom ? bounds.width : bounds.height
-        let total = min(length, m.shelfLength(icons.items))
+        let length = m.orientation.length(of: bounds)
         let t = m.shelfThickness
         var viewport = bounds
         if icons.pages.overflows {
@@ -1426,10 +1384,6 @@ final class DockRootView: NSView {
             if !icons.pages.usesMore { viewport = nav.remainder }
         }
         icons.frame = viewport
-        switch m.orientation {
-        case .bottom: shelf.frame = NSRect(x: (bounds.width - total) / 2, y: 0, width: total, height: t)
-        case .left:   shelf.frame = NSRect(x: 0, y: (bounds.height - total) / 2, width: t, height: total)
-        case .right:  shelf.frame = NSRect(x: bounds.width - t, y: (bounds.height - total) / 2, width: t, height: total)
-        }
+        shelf.frame = m.shelf(in: bounds, items: icons.items)
     }
 }

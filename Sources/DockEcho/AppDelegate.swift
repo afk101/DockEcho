@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         previews.windowPins = windowPins
         controller.previews = previews
+        controller.folderPreviews = folderPreviews
         controller.onHover = { [weak self] hover in self?.routeHover(hover) }
         controller.onDismissPreviews = { [weak self] in
             self?.previews.hideNow()

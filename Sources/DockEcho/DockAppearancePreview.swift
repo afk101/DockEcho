@@ -1,5 +1,63 @@
 import SwiftUI
 
+/// 用固定的示意屏幕和色条表达方位，不创建副本，也不读取图标、窗口或桌面。
+struct DockPlacementPreview: View {
+    let edge: DockOrientation
+    let alignment: DockAlignment
+    let distance: Int
+    let layout: DockWindow.IconLayout?
+
+    private var effective: DockAlignment { layout?.coversNative == true ? .center : alignment }
+    private var gap: Int { layout?.edgeDistance ?? distance }
+    private var fills: Bool { layout?.fillsEdge == true }
+
+    private var summary: String {
+        let side: String = switch edge {
+        case .bottom: "底部"
+        case .left: "左侧"
+        case .right: "右侧"
+        }
+        let position = effective == .center ? "居中" : "靠" + effective.label(on: edge)
+        return "\(side) · \(fills ? "铺满" : position) · \(gap) 点"
+    }
+
+    private var detail: String {
+        let fixed = "固定居中、距边 \(DockEdgeDistance.initial) 点"
+        if layout?.coversNative == true { return "同屏替代时\(fixed)。所选值已保留。" }
+        if gap != distance { return "本屏空间不足，暂时缩小间隙。所选值已保留。" }
+        if fills { return "底板已占满可用边长。缩短后恢复所选对齐。" }
+        return "从屏边量到底板外沿。与系统程序坞同屏时\(fixed)。"
+    }
+
+    var body: some View {
+        let size = DockPreviewSample.displaySize
+        let menu = DockPreviewSample.menuHeight
+        let area = NSRect(x: 0, y: 0, width: size.width, height: size.height - menu)
+        let span = edge.length(of: area)
+        let length = fills ? span : span * DockPreviewSample.railFraction
+        let rail = edge.strip(in: area, start: effective.offset(in: span - length), length: length,
+                              distance: CGFloat(gap) * DockPreviewSample.gapScale,
+                              thickness: DockPreviewSample.railThickness)
+        let shape = RoundedRectangle(cornerRadius: SettingsWindowLayout.iconRadius, style: .continuous)
+        SettingsRow("布局示意：\(summary)", detail: detail) {
+            ZStack(alignment: .top) {
+                LinearGradient(colors: [.teal.opacity(0.2), .indigo.opacity(0.18)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Rectangle().fill(.secondary.opacity(0.22)).frame(height: menu)
+                Capsule().fill(Color.accentColor)
+                    .frame(width: rail.width, height: rail.height)
+                    .position(x: rail.midX, y: size.height - rail.midY)
+            }
+            .frame(width: size.width, height: size.height)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
+    }
+}
+
 /// 不嵌入会监听悬停、拖放和应用切换的 IconsView。只画固定样例，不实例化副本。
 struct DockAppearancePreview: View {
     let style: DockStyle

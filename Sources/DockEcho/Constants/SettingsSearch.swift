@@ -95,6 +95,8 @@ enum SettingsSearchIndex {
         add("running-exclusions", .displays, display, RunningExclusionDefaults.title, "逐屏隐藏运行应用 本屏 排除")
         add("add-running-exclusion", .displays, display, RunningExclusionDefaults.addLabel, "添加应用", after: "running-exclusions")
         add("position", .displays, display, "位置", "左侧 底部 右侧")
+        add(DockAlignment.searchKey, .displays, display, DockAlignment.title, "本屏 副本 位置 左 中 右 上 下 居中 布局示意")
+        add(DockEdgeDistance.searchKey, .displays, display, DockEdgeDistance.title, "本屏 副本 离边距离 距屏边距离 贴边 间隙")
         add("autohide", .displays, display, "自动隐藏", "跟随系统", after: "overlap")
         add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")
         add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸 设定 实际 自动缩小 空间不足")

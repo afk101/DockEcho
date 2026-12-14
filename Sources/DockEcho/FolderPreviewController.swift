@@ -9,6 +9,7 @@ final class FolderPreviewController {
     private typealias C = FolderPanelMetrics
     let preferences: FolderPreviewPreferences
     private let panel = FolderPreviewPanel()
+    var holdsShelfOpen: Bool { panel.isVisible }
     private let load: Load
     private let readLevel: ReadLevel
     private struct ReturnPoint {

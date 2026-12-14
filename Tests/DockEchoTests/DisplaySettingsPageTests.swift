@@ -256,9 +256,13 @@ final class DisplaySettingsPageTests: XCTestCase {
         let sample = try XCTUnwrap(ui.controls(DockShelfView.self).first)
         let size = sample.bounds.size
         XCTAssertEqual(sample.layer?.cornerRadius, 12)
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: first).map(\.selectedSegment), [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: first).map(\.selectedSegment), [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: first).map(\.state), [.off, .off, .on, .off, .off])
-        XCTAssertEqual(controls(NSSlider.self, in: first).map(\.isEnabled), [false, true, true, true, false])
+        XCTAssertEqual(controls(NSSlider.self, in: first).map(\.isEnabled), [false, true, true, true, true, false])
+        XCTAssertEqual(SettingsSearchIndex.results(for: "对齐").first?.key, DockAlignment.searchKey)
+        XCTAssertEqual(SettingsSearchIndex.results(for: "离边距离").first?.key, DockEdgeDistance.searchKey)
+        let alignment: NSSegmentedControl = try target(DockAlignment.searchKey, in: first)
+        XCTAssertEqual((0..<3).map { alignment.label(forSegment: $0) }, ["左", "中", "右"])
         let temporary: NSSwitch = try target("hide", in: first)
         temporary.state = .on
         XCTAssertTrue(temporary.sendAction(temporary.action, to: temporary.target))
@@ -276,8 +280,13 @@ final class DisplaySettingsPageTests: XCTestCase {
             XCTAssertTrue(control.sendAction(control.action, to: control.target))
         }
         ui.settle()
+        let side: NSSegmentedControl = try target(DockAlignment.searchKey, in: first)
+        XCTAssertEqual((0..<3).map { side.label(forSegment: $0) }, ["上", "中", "下"])
+        side.selectedSegment = 2
+        XCTAssertTrue(side.sendAction(side.action, to: side.target))
         XCTAssertEqual(sample.appearance?.name, .darkAqua)
-        for (key, fraction) in [("opacity", 0.0), ("opacity", 0.75), ("radius", 0.5), ("icon-size", 0.5)] {
+        for (key, fraction) in [("opacity", 0.0), ("opacity", 0.75), ("radius", 0.5), ("icon-size", 0.5),
+                                (DockEdgeDistance.searchKey, 0), (DockEdgeDistance.searchKey, 1)] {
             let control: NSSlider = try target(key, in: first)
             XCTAssertTrue(first.makeFirstResponder(control))
             control.doubleValue = control.minValue + fraction * (control.maxValue - control.minValue)
@@ -298,10 +307,11 @@ final class DisplaySettingsPageTests: XCTestCase {
         first.close()
 
         let again = try open()
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [0, 0, 2, 0, 2, 0, 1, 1, 2, 0, 0])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [0, 0, 2, 0, 2, 0, 1, 1, 2, 2, 0, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .off, .off])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
-        XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, autohide: false, tileSize: 72,
+        XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, alignment: .end, edgeDistance: 16,
+                                                         autohide: false, tileSize: 72,
                                                          iconSpacing: .compact, runningItems: .local))
         XCTAssertEqual(model.appearance, DockAppearance(theme: .dark, opacity: 0.75, cornerRadius: 18, showsWindowCounts: true))
         let reopened = LaunchGroupUI(window: again)
@@ -321,9 +331,9 @@ final class DisplaySettingsPageTests: XCTestCase {
         again.close()
 
         let restored = try open()
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: restored).map(\.state), [.off, .off, .on, .off, .off])
-        XCTAssertEqual(controls(NSSlider.self, in: restored).map(\.isEnabled), [false, true, false, false, false])
+        XCTAssertEqual(controls(NSSlider.self, in: restored).map(\.isEnabled), [false, true, false, true, false, false])
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + a.id))
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.appearanceKey))
         XCTAssertNil(defaults.object(forKey: DockShelfBorder.key))

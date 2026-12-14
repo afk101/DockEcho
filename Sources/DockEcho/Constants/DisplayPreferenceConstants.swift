@@ -62,8 +62,8 @@ enum CopyStatus: Equatable {
         case .native: return ("系统程序坞优先", "可在“通用”开启同屏副本。")
         case .nativeOverlap: return ("系统程序坞优先", "同屏显示需关闭“窗口重叠时隐藏”。")
         case .fallback: return ("位置待确认", "暂为系统程序坞保留主屏。请稍后再看。")
-        case .automatic(let edge): return ("自动隐藏", "指针停在屏幕\(edgeName(edge))中段可唤出。")
-        case .overlap(let edge): return ("重叠时已收起", "移开窗口或指向屏幕\(edgeName(edge))中段。")
+        case .automatic(let edge): return ("自动隐藏", "在屏幕\(edgeName(edge))靠近副本处停留可唤出。")
+        case .overlap(let edge): return ("重叠时已收起", "移开窗口或指向屏幕\(edgeName(edge))靠近副本的位置。")
         case .waiting: return ("正在等待同屏底板", "底板就绪前请使用系统程序坞。")
         case .restricted: return ("同屏底板已暂停", "请检查“预览隐私”中的限制。")
         case .unsupported: return ("不支持同屏底板", "可在其他屏幕上使用副本。")
@@ -78,6 +78,37 @@ enum CopyStatus: Equatable {
         case .right: return "右边缘"
         }
     }
+}
+
+enum DockAlignment: String, CaseIterable, Codable {
+    case start, center, end
+
+    static let title = "对齐"
+    static let searchKey = "dock-alignment"
+
+    func label(on edge: DockOrientation) -> String {
+        switch self {
+        case .start: return edge == .bottom ? "左" : "上"
+        case .center: return "中"
+        case .end: return edge == .bottom ? "右" : "下"
+        }
+    }
+
+    /// 主轴方向与图标顺序一致：从左到右，或从上到下。
+    func offset(in spare: CGFloat) -> CGFloat {
+        switch self {
+        case .start: return 0
+        case .center: return spare / 2
+        case .end: return spare
+        }
+    }
+}
+
+enum DockEdgeDistance {
+    static let title = "距屏边"
+    static let searchKey = "dock-edge-distance"
+    static let points = 0...16
+    static let initial = 4
 }
 
 enum DockMagnification: String, CaseIterable, Codable {
@@ -227,6 +258,11 @@ enum ShelfEditor {
 }
 
 enum DockPreviewSample {
+    static let displaySize = CGSize(width: 128, height: 74)
+    static let menuHeight: CGFloat = 6
+    static let railThickness: CGFloat = 10
+    static let railFraction: CGFloat = 0.58
+    static let gapScale: CGFloat = 0.5
     static let metrics = DockMetrics(settings: DockSettings(tileSize: 56))
     static let front = app(TrashMenuConstants.finderURL, running: true)
     static let messages = app(URL(fileURLWithPath: "/System/Applications/Messages.app"), running: true)

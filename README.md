@@ -180,6 +180,14 @@ application in the same scope. For one display, choose **本屏样式 → 本屏
 first. Even **原样** leaves window counts and the active-app mark alone. Manual
 shelf edits, changing scope or display, and leaving the page clear the undo.
 
+Select a display and search for **对齐** to align its copy left, center or right
+(top, center or bottom for side copies). **距屏边** sets the gap from the screen
+edge to the resting shelf, from 0 to 16 points. The default is centered with a
+4-point gap. Use **布局示意** to check the result. A full shelf uses the entire
+available edge, and a copy over the native Dock keeps the default alignment and
+gap without overwriting your choices. To reveal a hidden copy, point to the
+physical screen edge near the shelf. Clicks in the gap pass through.
+
 Select a display and search for **图标间距** (icon spacing). Choose **紧凑** (compact),
 **标准** (standard, the default) or **宽松** (loose) independently of the shelf style.
 **图标大小** keeps your choice or follows macOS. **实际** shows the resting icon size

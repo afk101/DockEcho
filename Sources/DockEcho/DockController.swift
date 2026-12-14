@@ -36,6 +36,9 @@ final class DockWindow: NSPanel {
         let screenFrame: NSRect
         let size: CGFloat
         let pageCount: Int
+        let coversNative: Bool
+        let fillsEdge: Bool
+        let edgeDistance: Int
         var overflows: Bool { pageCount != 1 }
     }
 
@@ -44,8 +47,7 @@ final class DockWindow: NSPanel {
     private(set) var items: [DockItem] = []
     private var settings = DockSettings()
     private var metrics = DockMetrics(settings: DockSettings())
-    private var screenFrame = NSRect.zero
-    private var shownFrame = NSRect.zero
+    private var placement = DockPlacement(screen: .zero, visible: .zero, edge: .bottom, coversNative: false)
     private(set) var displayID: CGDirectDisplayID = 0
     private var badgesRetired = false
 
@@ -59,6 +61,8 @@ final class DockWindow: NSPanel {
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
     var onRevealChange: (() -> Void)?
+    var onPlacementChange: (() -> Void)?
+    var holdsPreview: (() -> Bool)?
     var onChooseWindow: ((DockItem, HoverTarget, @escaping () -> Void) -> Bool)?
 
     private let mouseLocation: () -> NSPoint
@@ -125,21 +129,29 @@ final class DockWindow: NSPanel {
         // A pinned file can disclose its contents through the icon alone. Keep the source intact.
         let newItems = root.icons.defaults.presentationProtected
             ? source.filter { $0.kind != .folder && !$0.opensPanel } : source
-        let vertical = newSettings.orientation != .bottom
-        let available = vertical ? screen.frame.height : screen.frame.width
-        let fitted = DockMetrics.fitted(style.applying(to: newSettings), items: newItems, available: available)
+        let next = DockPlacement(screen: screen.frame, visible: screen.visibleFrame, edge: newSettings.orientation,
+                                 coversNative: centerTiles)
+        let fitted = next.fitted(style.applying(to: newSettings), items: newItems)
+        let moved = placement.screen != next.screen || placement.visible != next.visible ||
+            placement.edge != next.edge || placement.coversNative != next.coversNative ||
+            settings.alignment != fitted.alignment || settings.edgeDistance != fitted.edgeDistance
         // 在长栏上拖动滑块时，多个设定值可能得到同一实际尺寸。保留图层和正在进行的交互。
-        let sameStrip = resizingIcons && newItems == items && screen.frame == screenFrame
+        let sameStrip = resizingIcons && newItems == items && !moved
         if sameStrip && fitted == settings { return }
         let magnificationOnly = sameStrip && fitted.tileSize == settings.tileSize
             && fitted.iconSpacing == settings.iconSpacing
 
         let wasPaged = root.icons.pages.overflows
-        let changedStrip = items != newItems || screenFrame != screen.frame ||
-            settings.orientation != fitted.orientation || settings.iconSpacing != fitted.iconSpacing
+        let changedStrip = items != newItems || moved || settings.iconSpacing != fitted.iconSpacing
+        if moved && !placement.shelf.isEmpty {
+            onPlacementChange?()
+            root.icons.placementWillChange()
+            edgeSince = nil
+            leaveSince = nil
+        }
         items = newItems
         reduceMotion = style.reduceMotion
-        screenFrame = screen.frame
+        placement = next
         displayID = ScreenGeometry.displayID(screen)
         let wasAutohide = settings.autohide && overlapShelf == nil
         settings = fitted
@@ -148,27 +160,15 @@ final class DockWindow: NSPanel {
         if magnificationOnly {
             root.icons.updateMagnification(fitted)
         } else {
-            root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style, available: available)
+            root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style,
+                           available: next.available)
         }
-        iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: screenFrame, size: metrics.base,
-                                                        pageCount: root.icons.pages.ranges.count)
-
-        let length = min(metrics.windowLength(newItems), available)
-        let thickness = min(metrics.thickness, vertical ? screen.frame.width : screen.frame.height)
-        let margin: CGFloat = 4
-
-        switch fitted.orientation {
-        case .bottom:
-            shownFrame = NSRect(x: screen.frame.midX - length / 2, y: screen.frame.minY + margin,
-                                width: length, height: thickness)
-        case .left:
-            shownFrame = NSRect(x: screen.frame.minX + margin, y: screen.frame.midY - length / 2,
-                                width: thickness, height: length)
-        case .right:
-            shownFrame = NSRect(x: screen.frame.maxX - margin - thickness, y: screen.frame.midY - length / 2,
-                                width: thickness, height: length)
-        }
-        setFrame(shownFrame, display: true)
+        setFrame(next.panel(metrics, items: items), display: true)
+        root.layoutSubtreeIfNeeded()
+        placement.shelf = convertToScreen(root.convert(root.shelfFrame, to: nil))
+        iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: next.screen, size: metrics.base,
+            pageCount: root.icons.pages.ranges.count, coversNative: centerTiles,
+            fillsEdge: next.edge.length(of: placement.shelf) >= next.available, edgeDistance: fitted.edgeDistance)
 
         configureVisibility(hideOnOverlap: hideOnOverlap, wasAutohide: wasAutohide)
 
@@ -208,9 +208,8 @@ final class DockWindow: NSPanel {
         // Never shorten a window to make an overlap disappear, even while temporarily revealed.
         guard overlapShelf == nil, !settings.autohide,
               let screen = ScreenGeometry.screen(withID: displayID) else { return nil }
-        let margin: CGFloat = 4
         return DockReservation(screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
-                               orientation: metrics.orientation, inset: margin + metrics.shelfThickness)
+                               orientation: metrics.orientation, inset: placement.inset)
     }
 
     var diagnostics: String {
@@ -240,14 +239,7 @@ final class DockWindow: NSPanel {
     private func previewTarget(for item: DockItem, icon rectInView: NSRect, hit: NSRect, on screen: NSScreen) -> HoverTarget {
         let icon = convertToScreen(root.icons.convert(rectInView, to: nil))
         // The previews sit beyond the magnified icons, not over them.
-        let reach = 4 + metrics.shelfThickness + metrics.overhang
-        let f = screen.frame
-        let anchor: NSRect
-        switch metrics.orientation {
-        case .bottom: anchor = NSRect(x: icon.minX, y: f.minY, width: icon.width, height: reach)
-        case .left:   anchor = NSRect(x: f.minX, y: icon.minY, width: reach, height: icon.height)
-        case .right:  anchor = NSRect(x: f.maxX - reach, y: icon.minY, width: reach, height: icon.height)
-        }
+        let anchor = placement.band(along: icon, depth: placement.inset + metrics.overhang)
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
         return HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
                            orientation: metrics.orientation, hitArea: hitArea,
@@ -263,9 +255,7 @@ final class DockWindow: NSPanel {
             if !settings.autohide || !wasAutohide { setRevealed(!settings.autohide, animated: false) }
             return
         }
-        root.layoutSubtreeIfNeeded()
-        let frame = convertToScreen(root.convert(root.shelfFrame, to: nil))
-        let shelf = ScreenGeometry.quartz(fromCocoa: frame)
+        let shelf = ScreenGeometry.quartz(fromCocoa: placement.shelf)
         if overlapShelf != shelf {
             overlapShelf = shelf
             clearOverlap()
@@ -284,21 +274,8 @@ final class DockWindow: NSPanel {
         if !overlap.confirmed && !isRevealed { setRevealed(true, animated: hit != nil) }
     }
 
-    private func zone(depth: CGFloat, extra: CGFloat) -> NSRect {
-        let available = metrics.orientation == .bottom ? shownFrame.width : shownFrame.height
-        let total = min(metrics.shelfLength(items), available) + extra * 2
-        switch metrics.orientation {
-        case .bottom:
-            return NSRect(x: shownFrame.midX - total / 2, y: screenFrame.minY, width: total, height: depth)
-        case .left:
-            return NSRect(x: screenFrame.minX, y: shownFrame.midY - total / 2, width: depth, height: total)
-        case .right:
-            return NSRect(x: screenFrame.maxX - depth, y: shownFrame.midY - total / 2, width: depth, height: total)
-        }
-    }
-
     private func atRevealEdge(_ mouse: NSPoint) -> Bool {
-        zone(depth: 3, extra: metrics.base * 2).contains(mouse)
+        placement.band(along: placement.shelf, depth: 3, extra: metrics.base * 2).contains(mouse)
     }
 
     private func setRevealed(_ revealed: Bool, animated: Bool) {
@@ -317,7 +294,7 @@ final class DockWindow: NSPanel {
                     : ShelfOverlapConstants.fadeDuration
                 self.animator().alphaValue = revealed ? 1 : 0
             } completionHandler: { [weak self] in
-                if revealed && changed { self?.onRevealChange?() }
+                if revealed && changed && self?.isRevealed == true { self?.onRevealChange?() }
             }
         } else {
             alphaValue = revealed ? 1 : 0
@@ -343,17 +320,17 @@ final class DockWindow: NSPanel {
                 leaveSince = nil
                 return
             }
-            if root.icons.holdsShelfOpen { leaveSince = nil; return }
         } else if !settings.autohide { return }
-        if root.icons.panels.dragWindows?.owns(self) == true ||
-            (root.icons.pages.overflows && (root.icons.browser != nil || root.icons.holdsShelfOpen)) {
+        if root.icons.holdsShelfOpen || holdsPreview?() == true ||
+            root.icons.panels.dragWindows?.owns(self) == true || (root.icons.pages.overflows && root.icons.browser != nil) {
             leaveSince = nil
             return
         }
         if isRevealed {
-            let active = zone(depth: 4 + metrics.shelfThickness + metrics.overhang + 12, extra: metrics.base)
-            // Keep even the ends of the wider reveal zone stable under a stationary pointer.
-            if active.contains(mouse) || (overlapShelf != nil && atRevealEdge(mouse)) {
+            // 从物理屏边到放大图标的整段都保持显示，空隙不参与 pointerTick 命中。
+            let active = placement.band(along: placement.shelf, depth: placement.inset + metrics.overhang + 12,
+                                        extra: metrics.base * 2)
+            if active.contains(mouse) {
                 leaveSince = nil
             } else {
                 if leaveSince == nil { leaveSince = now }
@@ -430,6 +407,7 @@ final class DockController: ObservableObject {
     var onHover: ((DockHover) -> Void)?
     var onDismissPreviews: (() -> Void)?
     weak var previews: PreviewController?
+    weak var folderPreviews: FolderPreviewController?
     private weak var hoverSource: DockWindow?
     let panels: DockPanels
     var defaults: UserDefaults { panels.defaults }
@@ -570,7 +548,7 @@ final class DockController: ObservableObject {
         syncMirrors(refreshExisting: true)
     }
 
-    /// 角标或底板变化时保留图层与进行中的点击。大小、间距或放大变化只重排对应的已有副本。
+    /// 角标或底板变化时保留图层与进行中的点击。位置、大小、间距或放大变化只重排对应的已有副本。
     private func updateInPlace(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) -> Bool {
         guard previous.count == profiles.count else { return false }
         var resizing = Set<CGDirectDisplayID>()
@@ -579,6 +557,9 @@ final class DockController: ObservableObject {
             old.preferences.notificationBadge = profile.preferences.notificationBadge
             old.preferences.shelf = profile.preferences.shelf
             if old.preferences != profile.preferences {
+                old.preferences.orientation = profile.preferences.orientation
+                old.preferences.alignment = profile.preferences.alignment
+                old.preferences.edgeDistance = profile.preferences.edgeDistance
                 old.preferences.tileSize = profile.preferences.tileSize
                 old.preferences.iconSpacing = profile.preferences.iconSpacing
                 old.preferences.hoverMagnification = profile.preferences.hoverMagnification
@@ -1023,6 +1004,13 @@ final class DockController: ObservableObject {
             if isNew {
                 let window = DockWindow(panels: panels)
                 window.onRevealChange = { [weak self] in self?.objectWillChange.send() }
+                window.onPlacementChange = { [weak self, weak window] in
+                    if self?.hoverSource === window { self?.dismissPreviews() }
+                }
+                window.holdsPreview = { [weak self, weak window] in
+                    guard let self, let window, self.hoverSource === window else { return false }
+                    return self.previews?.holdsShelfOpen == true || self.folderPreviews?.holdsShelfOpen == true
+                }
                 window.onHover = { [weak self, weak window] target in
                     guard let self, let window, self.windows[id] === window else { return }
                     self.routeHover(target, from: window)

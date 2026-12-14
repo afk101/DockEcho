@@ -8,6 +8,8 @@ enum RunningItemMode: String, Codable {
 struct DisplayPreferences: Codable, Equatable {
     var isEnabled = DisplayPreferenceConstants.defaultEnabled
     var orientation: DockOrientation?
+    var alignment = DockAlignment.center
+    var edgeDistance = DockEdgeDistance.initial
     var autohide: Bool?
     var tileSize: CGFloat?
     var iconSpacing = DockIconSpacing.standard
@@ -73,6 +75,8 @@ struct DisplayPreferences: Codable, Equatable {
 
     func applying(to system: DockSettings) -> DockSettings {
         var settings = system
+        settings.alignment = alignment
+        settings.edgeDistance = edgeDistance
         settings.iconSpacing = iconSpacing
         if hoverMagnification != .system { settings.magnification = hoverMagnification == .custom }
         settings.customMagnification = hoverMagnification == .custom ? magnificationFactor : nil
@@ -96,6 +100,10 @@ extension DisplayPreferences {
         }
         shelf = try? values.decode(DisplayShelf.self, forKey: .shelf)
         orientation = try? values.decode(DockOrientation.self, forKey: .orientation)
+        alignment = (try? values.decode(DockAlignment.self, forKey: .alignment)) ?? .center
+        if let distance = try? values.decode(Int.self, forKey: .edgeDistance), DockEdgeDistance.points.contains(distance) {
+            edgeDistance = distance
+        }
         autohide = try? values.decode(Bool.self, forKey: .autohide)
         tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
         iconSpacing = (try? values.decode(DockIconSpacing.self, forKey: .iconSpacing)) ?? .standard

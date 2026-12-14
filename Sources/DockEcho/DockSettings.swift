@@ -12,6 +12,8 @@ struct DockSettings: Equatable {
     var largeSize: CGFloat = 128               // largesize
     var customMagnification: CGFloat?          // 仅副本使用，保留倍数直到长栏适配结束
     var orientation: DockOrientation = .bottom // orientation
+    var alignment = DockAlignment.center       // 只在普通副本上生效
+    var edgeDistance = DockEdgeDistance.initial
     var autohide = false                       // autohide
     var autohideDelay: Double = 0.5            // autohide-delay
     var autohideTimeModifier: Double = 1.0     // autohide-time-modifier

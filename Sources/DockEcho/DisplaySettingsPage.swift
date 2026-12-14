@@ -402,6 +402,7 @@ struct DisplaySettingsPage: View {
             .labelsHidden().pickerStyle(.segmented)
             .frame(width: DisplayPreferenceConstants.controlWidth)
         }
+        placementRows(profile, layout: layout)
         Divider()
         SettingsRow("自动隐藏", detail: overlap ? "关闭下方选项后恢复。" : nil) {
             Picker("自动隐藏", selection: profile.autohide) {
@@ -435,6 +436,39 @@ struct DisplaySettingsPage: View {
             }
             // 只改了间距也会启用重置；⌘F 跳到此按钮后，原地禁用聚焦按钮会触发布局循环。
             .fixedSize().disabled(isDefault).id(isDefault)
+        }
+    }
+
+    @ViewBuilder
+    private func placementRows(_ profile: Binding<DisplayPreferences>, layout: DockWindow.IconLayout?) -> some View {
+        let edge = model.profile.orientation ?? controller.settings.orientation
+        let range = DockEdgeDistance.points
+        let distance = Binding(get: { Double(profile.wrappedValue.edgeDistance) },
+                               set: { profile.wrappedValue.edgeDistance = Int($0.rounded()) })
+        let points = "\(model.profile.edgeDistance) 点"
+        DockPlacementPreview(edge: edge, alignment: model.profile.alignment, distance: model.profile.edgeDistance,
+                             layout: layout)
+        Divider()
+        SettingsRow(DockAlignment.title) {
+            Picker("本屏副本对齐", selection: profile.alignment) {
+                ForEach(DockAlignment.allCases, id: \.self) { Text($0.label(on: edge)) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+        }
+        Divider()
+        SettingsRow(DockEdgeDistance.title, detail: "\(range.lowerBound) 点贴边，最多 \(range.upperBound) 点。") {
+            HStack {
+                Slider(value: distance, in: Double(range.lowerBound)...Double(range.upperBound), step: 1) {
+                    Text("本屏副本距屏边")
+                }
+                .labelsHidden()
+                .accessibilityValue(points)
+                Text(points).monospacedDigit()
+                    .frame(width: DisplayPreferenceConstants.percentWidth, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth)
         }
     }
 

@@ -52,6 +52,7 @@ final class PreviewController {
     }
 
     private let panel = PreviewPanel()
+    var holdsShelfOpen: Bool { isChoosing || panel.isVisible }
     private let mouseLocation: () -> NSPoint
     private var switchCandidate: HoverTarget?
     private var motionSample = NSPoint.zero
