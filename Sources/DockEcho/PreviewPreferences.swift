@@ -6,7 +6,7 @@ final class PreviewPreferences: ObservableObject {
     private typealias Key = PreviewDefaults
     private let defaults: UserDefaults
     var onEnabledChange: ((Bool) -> Void)?
-    var onMinimizeChange: (() -> Void)?
+    var onPanelInvalidation: (() -> Void)?
 
     @Published var enabled: Bool {
         didSet {
@@ -17,6 +17,13 @@ final class PreviewPreferences: ObservableObject {
     }
     @Published var delay: TimeInterval { didSet { defaults.savePreviewValue(delay, forKey: Key.delay) } }
     @Published var skipSingle: Bool { didSet { defaults.savePreviewValue(skipSingle, forKey: Key.skipSingle) } }
+    @Published var scope: PreviewScope {
+        didSet {
+            guard scope != oldValue else { return }
+            defaults.savePreviewValue(scope.rawValue, forKey: Key.scope)
+            onPanelInvalidation?()
+        }
+    }
     @Published var mode: PreviewMode { didSet { defaults.savePreviewValue(mode.rawValue, forKey: Key.mode) } }
     @Published var size: PreviewSize { didSet { defaults.savePreviewValue(size.rawValue, forKey: Key.size) } }
     @Published var sort: PreviewSort { didSet { defaults.savePreviewValue(sort.rawValue, forKey: Key.sort) } }
@@ -25,14 +32,14 @@ final class PreviewPreferences: ObservableObject {
         didSet {
             guard minimizeEnabled != oldValue else { return }
             defaults.savePreviewValue(minimizeEnabled, forKey: Key.minimizeEnabled)
-            onMinimizeChange?()
+            onPanelInvalidation?()
         }
     }
     @Published var minimizeVisibility: PreviewMinimizeVisibility {
         didSet {
             guard minimizeVisibility != oldValue else { return }
             defaults.savePreviewValue(minimizeVisibility.rawValue, forKey: Key.minimizeVisibility)
-            onMinimizeChange?()
+            onPanelInvalidation?()
         }
     }
     @Published var originalFirst: Bool { didSet { defaults.savePreviewValue(originalFirst, forKey: Key.originalFirst) } }
@@ -57,6 +64,7 @@ final class PreviewPreferences: ObservableObject {
         let seconds = defaults.object(forKey: Key.delay) as? TimeInterval
         delay = Key.delays.first { $0 == seconds } ?? Key.delaySeconds
         skipSingle = defaults.bool(forKey: Key.skipSingle)
+        scope = defaults.string(forKey: Key.scope).flatMap(PreviewScope.init) ?? Key.defaultScope
         mode = defaults.string(forKey: Key.mode).flatMap(PreviewMode.init) ?? Key.defaultMode
         size = PreviewSize(rawValue: defaults.integer(forKey: Key.size)) ?? Key.defaultSize
         sort = defaults.string(forKey: Key.sort).flatMap(PreviewSort.init) ?? Key.defaultSort

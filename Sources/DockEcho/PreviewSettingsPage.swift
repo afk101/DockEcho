@@ -58,6 +58,15 @@ struct PreviewSettingsPage: View {
 
     private var presentation: some View {
         SettingsGroup("显示方式") {
+            SettingsRow(PreviewDefaults.scopeTitle, detail: "本屏指触发预览的那块屏幕。") {
+                Picker(PreviewDefaults.scopeTitle, selection: $preferences.scope) {
+                    ForEach(PreviewScope.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .accessibilityLabel("窗口预览范围")
+            }
+            Divider()
             SettingsRow("布局", detail: "自动模式在窗口多或空间不足时改用标题列表。") {
                 Picker("布局", selection: $preferences.mode) {
                     ForEach(PreviewMode.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -73,7 +82,7 @@ struct PreviewSettingsPage: View {
             }
             .disabled(preferences.mode == .list)
             Divider()
-            SettingsRow("组内排序", detail: "按屏幕分组，本屏始终排在前面。") {
+            SettingsRow("组内排序", detail: "显示全部屏幕时，本屏的窗口排在前面。") {
                 Picker("组内排序", selection: $preferences.sort) {
                     ForEach(PreviewSort.allCases, id: \.self) { Text($0.label).tag($0) }
                 }

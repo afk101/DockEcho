@@ -15,6 +15,27 @@ final class PreviewWorkTests: XCTestCase {
         super.tearDown()
     }
 
+    @MainActor func testChangingScopeAndBackInvalidatesQueuedAndInFlightResults() {
+        let preferences = PreviewPreferences(defaults: defaults)
+        preferences.onPanelInvalidation = work.hideNow
+        let show = DispatchWorkItem {}
+        work.pendingShow = show
+        let capture = Task { @MainActor in }, zoom = Task { @MainActor in }
+        work.pendingCapture = capture
+        work.zoomCapture = zoom
+        let query = work.isCurrent(), enlargement = work.isCurrent(zoom: true)
+        preferences.scope = .all
+        XCTAssertTrue(query() && enlargement())
+        preferences.scope = .local
+        XCTAssertTrue(show.isCancelled && capture.isCancelled && zoom.isCancelled)
+        let local = work.isCurrent()
+        preferences.scope = .all
+        XCTAssertFalse(query())
+        XCTAssertFalse(enlargement())
+        XCTAssertFalse(local())
+        XCTAssertTrue(work.isCurrent()())
+    }
+
     @MainActor func testPrivacyImmediatelyClearsOffscreenContentAndPendingZoom() {
         _ = NSApplication.shared
         let view = PreviewContentView(frame: .zero)

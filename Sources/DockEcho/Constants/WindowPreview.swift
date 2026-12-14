@@ -1,5 +1,10 @@
 import Foundation
 
+enum PreviewScope: String, CaseIterable {
+    case all, local
+    var title: String { self == .all ? "全部屏幕" : "仅本屏" }
+}
+
 enum PreviewMode: String, CaseIterable {
     case automatic, thumbnails, list
     var title: String {
@@ -54,6 +59,8 @@ enum PreviewDefaults {
     static let enabled = GeneralPreference.showWindowPreviews.key       // Keep the original menu preference.
     static let delay = "windowPreviewDelay"
     static let skipSingle = "windowPreviewSkipSingle"
+    static let scope = "windowPreviewScope"
+    static let scopeTitle = "范围"
     static let mode = "windowPreviewLayout"
     static let size = "windowPreviewSize"
     static let sort = "windowPreviewSort"
@@ -72,6 +79,7 @@ enum PreviewDefaults {
     static let enabledByDefault = GeneralPreference.showWindowPreviews.defaultValue
     static let delaySeconds: TimeInterval = 0.3
     static let delays: [TimeInterval] = [0, 0.15, delaySeconds, 0.5, 0.8, 1]
+    static let defaultScope = PreviewScope.all
     static let defaultMode = PreviewMode.automatic
     static let defaultSize = PreviewSize.medium
     static let defaultSort = PreviewSort.system

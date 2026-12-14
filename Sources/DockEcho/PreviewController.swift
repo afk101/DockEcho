@@ -69,7 +69,7 @@ final class PreviewController {
             if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
         }
         // A keyboard change in Settings need not move the pointer out of the old panel.
-        preferences.onMinimizeChange = { [weak self] in self?.hideNow() }
+        preferences.onPanelInvalidation = { [weak self] in self?.hideNow() }
         panel.content.onMinimizeReveal = { [weak self] in self?.nextMinimizeCheck = 0 }
         panel.content.onSelect = { [weak self] info, option in self?.select(info, option: option) }
         panel.content.onCommand = { [weak self] info, command in self?.perform(command, for: info) }
@@ -167,8 +167,13 @@ final class PreviewController {
             hideNow()
             return
         }
+        let current = work.isCurrent()
         let policy = privacy.policy()
-        let windows = WindowList.windows(of: app).filter { policy.allowsSource($0.previewFrame) }
+        let local = ScreenGeometry.displayID(newTarget.screen)
+        let allowed = WindowList.windows(of: app).filter { policy.allowsSource($0.previewFrame) }
+        let groups = PreviewGroup.make(allowed, local: local, sort: preferences.sort, scope: preferences.scope)
+        guard current() else { return }
+        let windows = groups.flatMap(\.windows)
         guard preferences.shouldShow(windowCount: windows.count),
               let placement = PreviewPlacement(visible: newTarget.screen.visibleFrame, anchor: newTarget.anchor,
                                                orientation: newTarget.orientation) else { hideNow(); return }
@@ -179,11 +184,9 @@ final class PreviewController {
         target = newTarget
         previewApp = app
         self.placement = placement
-        let groups = PreviewGroup.make(windows, local: ScreenGeometry.displayID(newTarget.screen),
-                                       sort: preferences.sort)
         let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
         let preparePair = windowPairs.menu(for: WindowSearchApp.eligible(app),
-            on: ScreenGeometry.displayID(newTarget.screen), key: ScreenGeometry.displayKey(newTarget.screen),
+            on: local, key: ScreenGeometry.displayKey(newTarget.screen),
             dismiss: dismissal(for: newTarget))
         let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
                                       available: placement.region.size, mode: preferences.mode, size: preferences.size,
@@ -195,7 +198,7 @@ final class PreviewController {
         startTracking()
 
         guard !panel.content.isList else { return }
-        let candidates = groups.flatMap(\.windows).filter { !$0.isMinimized && $0.windowID != 0 }
+        let candidates = windows.filter { !$0.isMinimized && $0.windowID != 0 }
         work.pendingCapture = request(candidates, size: CGFloat(preferences.size.rawValue)) { [weak self] id, image in
             self?.panel.content.setThumbnail(image, for: id)
         }
@@ -228,8 +231,14 @@ final class PreviewController {
         guard isEnabled, let target else { hideNow(); return false }
         let policy = privacy.policy()
         let key = ScreenGeometry.displayKey(target.screen)
+        let local = ScreenGeometry.displayID(target.screen)
+        func allowed(_ window: WindowInfo) -> Bool {
+            // Privacy and scope must check the same position if the window is moving.
+            lazy var frame = window.previewFrame
+            return policy.allowsSource(frame) && preferences.scope.includes(PreviewGroup.displayID(for: frame), on: local)
+        }
         guard policy.allowsPanel(on: key, bundleID: target.bundleID, frame: panel.frame),
-              windows.allSatisfy({ policy.allowsSource($0.previewFrame) }) else { hideNow(); return false }
+              windows.allSatisfy(allowed) else { hideNow(); return false }
         return true
     }
 
@@ -269,7 +278,7 @@ final class PreviewController {
         guard panel.isVisible, let t = target else { hideNow(); return }
         // A source window may move while a stationary panel is open. Avoid AX work
         // on each mouse sample and do not poll at all with screen restrictions off.
-        if privacy.rules.checkSources {
+        if privacy.rules.checkSources || preferences.scope == .local {
             let now = ProcessInfo.processInfo.systemUptime
             if now >= nextSourceCheck {
                 guard validateVisible(panel.content.windows) else { return }

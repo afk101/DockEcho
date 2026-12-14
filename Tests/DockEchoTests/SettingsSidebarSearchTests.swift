@@ -74,6 +74,32 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testPreviewScopeSearchFindsTheLiveControlAndRestoresItsSelection() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        for (query, selected) in [("仅本屏", 0), ("范围", 1)] {
+            let screen = try SearchSettingsUI(try XCTUnwrap(UserDefaults(suiteName: f.suite)))
+            defer { screen.close() }
+            let row = try screen.find(query, at: "preview-scope", page: .previews, in: f)
+            let picker = try XCTUnwrap(row.control as? NSSegmentedControl)
+            XCTAssertEqual(picker.label(forSegment: 0), "全部屏幕")
+            XCTAssertEqual(picker.label(forSegment: 1), "仅本屏")
+            XCTAssertEqual(picker.selectedSegment, selected)
+            XCTAssertTrue(screen.window.makeFirstResponder(picker))
+            picker.selectedSegment = 1 - selected
+            XCTAssertTrue(picker.sendAction(picker.action, to: picker.target))
+            screen.ui.settle()
+            XCTAssertEqual(screen.settings.previews.scope, selected == 0 ? .local : .all)
+            try capture(screen.content, "preview-scope-\(screen.settings.previews.scope.rawValue)")
+        }
+        XCTAssertEqual(PreviewPreferences(defaults: f.defaults).scope, .all)
+        f.defaults.set(false, forKey: PreviewDefaults.enabled)
+        let disabled = try SearchSettingsUI(f.defaults)
+        defer { disabled.close() }
+        let prerequisite = try disabled.find("全部屏幕", at: "previews", page: .previews, in: f)
+        XCTAssertEqual((prerequisite.control as? NSSwitch)?.state, .off)
+    }
+
     func testReturnGoesToTheCorrectDelayAndPersistsOnlyExplicitMenuActions() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

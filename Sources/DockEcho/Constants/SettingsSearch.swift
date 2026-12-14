@@ -63,6 +63,7 @@ enum SettingsSearchIndex {
         add("previews", .previews, "", GeneralPreference.showWindowPreviews.title, "悬停")
         add("preview-delay", .previews, "", "显示延迟", "等待时间 悬停 秒", after: "previews")
         add("skip-single", .previews, "", "只有一个窗口时跳过", "单窗口", after: "previews")
+        add("preview-scope", .previews, "显示方式", PreviewDefaults.scopeTitle, "仅本屏 全部屏幕 预览范围 屏幕范围 悬停", after: "previews")
         add("layout", .previews, "显示方式", "布局", "自动 缩略图 标题列表", after: "previews")
         add("thumbnail-size", .previews, "显示方式", "缩略图大小", "尺寸", after: "layout")
         add("sort", .previews, "显示方式", "组内排序", "标题 顺序", after: "previews")

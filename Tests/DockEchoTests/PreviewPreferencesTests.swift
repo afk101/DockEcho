@@ -32,7 +32,7 @@ final class PreviewPreferencesTests: XCTestCase {
         XCTAssertFalse(preferences.minimizeEnabled)
         XCTAssertEqual(preferences.minimizeVisibility, .hover)
         var invalidations = 0
-        preferences.onMinimizeChange = { invalidations += 1 }
+        preferences.onPanelInvalidation = { invalidations += 1 }
         preferences.minimizeVisibility = .hover
         preferences.minimizeEnabled = false
         XCTAssertEqual(invalidations, 0)
@@ -59,6 +59,8 @@ final class PreviewPreferencesTests: XCTestCase {
         XCTAssertFalse(preferences.shouldShow(windowCount: 0))
         XCTAssertTrue(preferences.shouldShow(windowCount: 1))
         XCTAssertEqual(preferences.delay, 0.3)
+        XCTAssertEqual(preferences.scope, .all)
+        XCTAssertNil(defaults.object(forKey: PreviewDefaults.scope))
         XCTAssertEqual(preferences.mode, .automatic)
         XCTAssertEqual(preferences.size.rawValue, 220)
         XCTAssertEqual(preferences.sort, .system)
@@ -67,6 +69,7 @@ final class PreviewPreferencesTests: XCTestCase {
         XCTAssertTrue(preferences.useOriginalDisplay(option: true))
 
         preferences.delay = 0
+        preferences.scope = .local
         preferences.mode = .list
         preferences.size = .large
         preferences.sort = .title
@@ -75,6 +78,7 @@ final class PreviewPreferencesTests: XCTestCase {
         preferences.originalFirst = true
         let reopened = PreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
         XCTAssertEqual(reopened.delay, 0)
+        XCTAssertEqual(reopened.scope, .local)
         XCTAssertEqual(reopened.mode, .list)
         XCTAssertEqual(reopened.size, .large)
         XCTAssertEqual(reopened.sort, .title)
@@ -89,10 +93,12 @@ final class PreviewPreferencesTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: "showWindowPreviews") as? Bool, false)
         XCTAssertFalse(PreviewPreferences(defaults: defaults).shouldShow(windowCount: 2))
         defaults.set(-2, forKey: PreviewDefaults.delay)
+        defaults.set("unknown", forKey: PreviewDefaults.scope)
         defaults.set("unknown", forKey: PreviewDefaults.mode)
         defaults.set(99999, forKey: PreviewDefaults.size)
         let repaired = PreviewPreferences(defaults: defaults)
         XCTAssertEqual(repaired.delay, 0.3)
+        XCTAssertEqual(repaired.scope, .all)
         XCTAssertEqual(repaired.mode, .automatic)
         XCTAssertEqual(repaired.size, .medium)
     }

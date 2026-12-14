@@ -258,6 +258,10 @@ See [local checks, limitations and screenshots](.scratch/dockecho-suite/move-und
 Hover an app's icon in the real Dock or a copy. By default its windows appear after 0.3 s
 above the icon (beside a vertical Dock). Automatic layout switches to a list for many
 windows or little space. You can adjust the delay, sort order, size and layout.
+- In **窗口预览 → 显示方式 → 范围**, choose **仅本屏** to show only windows on
+  the display of the Dock or copy you hovered. Spanning windows belong to the
+  display with the most overlap. Unplaced windows are omitted. Privacy rules
+  still apply. **全部屏幕** (default) restores all groups, local one first.
 - By default, click a thumbnail to bring that window to the front **on the display of the Dock you used**:
   DockEcho un-minimizes it, moves it there if it is on another display (keeping its size
   and relative position), activates its app and raises it. Option-click keeps it on its original
