@@ -55,10 +55,13 @@ extension DisplayPreferences {
     /// Adding the mode must not discard an earlier position, size or disabled display.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        isEnabled = try values.decode(Bool.self, forKey: .isEnabled)
-        orientation = try values.decodeIfPresent(DockOrientation.self, forKey: .orientation)
-        autohide = try values.decodeIfPresent(Bool.self, forKey: .autohide)
-        tileSize = try values.decodeIfPresent(CGFloat.self, forKey: .tileSize)
+        // 旧配置缺少开关时沿用默认值；已有开关读不出来时，避免意外显示副本。
+        if values.contains(.isEnabled) {
+            isEnabled = (try? values.decode(Bool.self, forKey: .isEnabled)) ?? false
+        }
+        orientation = try? values.decode(DockOrientation.self, forKey: .orientation)
+        autohide = try? values.decode(Bool.self, forKey: .autohide)
+        tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
         runningItems = (try? values.decode(RunningItemMode.self, forKey: .runningItems))
             ?? DisplayPreferenceConstants.defaultRunningItems
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))

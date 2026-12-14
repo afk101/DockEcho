@@ -3,6 +3,54 @@ import XCTest
 @testable import DockEcho
 
 final class DisplaySettingsTests: XCTestCase {
+    func testInvalidLayoutFieldsOnlyResetTheirOwnOverridesWithoutRewritingTheDisplay() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = DisplayPreferenceConstants.keyPrefix + "B"
+        let group = UUID()
+        let record: [String: Any] = [
+            "isEnabled": false, "orientation": "left", "autohide": true, "tileSize": 48,
+            "notificationBadge": "hidden", "runningItems": "local", "hideOnOverlap": true,
+            "pinSetID": group.uuidString, "hidesRunningApps": true, "excludedRunningAppIDs": ["example.app"]
+        ]
+        let cases: [[String: Any]] = [
+            ["orientation": "top"], ["autohide": 1], ["tileSize": "48"], ["tileSize": 129],
+            ["orientation": 1, "autohide": "yes", "tileSize": false]
+        ]
+        for invalid in cases {
+            let value = record.merging(invalid) { _, bad in bad }
+            let data = try PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)
+            defaults.set(data, forKey: key)
+            let expected = DisplayPreferences(isEnabled: false, orientation: invalid["orientation"] == nil ? .left : nil,
+                autohide: invalid["autohide"] == nil ? true : nil, tileSize: invalid["tileSize"] == nil ? 48 : nil,
+                runningItems: .local, hideOnOverlap: true, pinSetID: group, hidesRunningApps: true,
+                excludedRunningAppIDs: ["example.app"], notificationBadge: .hidden)
+            XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: defaults), expected, "\(invalid)")
+            XCTAssertEqual(defaults.data(forKey: key), data)
+        }
+    }
+
+    func testMissingEnablementUsesLegacyDefaultButUnreadableEnablementKeepsTheCopyOff() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = DisplayPreferenceConstants.keyPrefix + "B"
+        var record: [String: Any] = ["orientation": "right", "notificationBadge": "future"]
+        let cases: [(Any?, Bool)] = [(nil, true), ("true", false), (1, false)]
+        for (value, enabled) in cases {
+            record["isEnabled"] = value
+            let data = try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
+            defaults.set(data, forKey: key)
+            let expected = DisplayPreferences(isEnabled: enabled, orientation: .right, notificationBadge: .hidden)
+            XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: defaults), expected)
+            XCTAssertEqual(defaults.data(forKey: key), data)
+        }
+        defaults.set(Data([1]), forKey: key)
+        XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: defaults), DisplayPreferences())
+        XCTAssertEqual(defaults.data(forKey: key), Data([1]))
+    }
+
     func testEachScreenRetainsItsLayoutAndCanReturnToFollowingTheDock() throws {
         let name = "DockEcho.DisplaySettingsTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
