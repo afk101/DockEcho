@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 /// This editor and the launch panel both display local resource names and full-path help.
 struct LaunchGroupSettings: View {
     @AppStorage(LaunchGroupDefaults.enabledKey) private var enabled = LaunchGroupDefaults.enabled
+    @AppStorage(LaunchGroupDock.enabledKey) private var dockEntry = false
+    @AppStorage(LaunchGroupDock.targetKey) private var dockTarget = ""
     @ObservedObject var store: LaunchGroupStore
     var choose: (LaunchTarget.Kind) -> URL? = LaunchGroupSettings.chooseResource
     @State private var message: String?
@@ -13,6 +15,13 @@ struct LaunchGroupSettings: View {
         SettingsGroup(LaunchGroupDefaults.title) {
             SettingsToggle("启用项目启动组", detail: "从菜单栏或副本的访达右键菜单打开。切换组不会启动资源。",
                            isOn: $enabled)
+            Divider()
+            SettingsToggle(LaunchGroupDock.title, detail: "点击只显示面板，右键可换组。点“打开这组”才打开勾选的资源。",
+                           isOn: $dockEntry)
+                .disabled(!enabled || store.unreadable)
+                .id(LaunchGroupDock.rowID)
+                .accessibilityIdentifier(LaunchGroupDock.rowID)
+            if enabled && dockEntry && !store.unreadable { dockPicker }
             if enabled {
                 Divider()
                 if store.unreadable {
@@ -33,6 +42,27 @@ struct LaunchGroupSettings: View {
                   primaryButton: .destructive(Text("删除")) { store.delete(group.id) },
                   secondaryButton: .cancel(Text("取消")))
         }
+    }
+
+    // Bind only the UUID. Changing the shortcut must not change the editor's current group.
+    @ViewBuilder private var dockPicker: some View {
+        let fixed = store.groups.first { $0.id.uuidString == dockTarget }
+        let missing = !dockTarget.isEmpty && fixed == nil
+        HStack {
+            Text("点击时显示").fixedSize()
+            Picker("点击时显示", selection: $dockTarget) {
+                Text(LaunchGroupDock.follow).tag("")
+                if missing { Text(LaunchGroupDock.missing).tag(dockTarget).disabled(true) }
+                ForEach(store.groups) { group in
+                    Text("指定：\(group.name)").tag(group.id.uuidString)
+                }
+            }
+            .labelsHidden().lineLimit(1).truncationMode(.middle)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .help(fixed?.name ?? (missing ? LaunchGroupDock.reminder : LaunchGroupDock.follow))
+        }
+        .padding(.bottom, SettingsWindowLayout.rowSpacing)
+        if missing { note(LaunchGroupDock.reminder) }
     }
 
     private var groups: some View {
