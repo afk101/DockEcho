@@ -6,11 +6,15 @@ enum FolderPreviewDefaults {
     static let sort = "folderPreviewSort"
     static let showHidden = "folderPreviewShowHidden"
     static let previewFiles = "folderPreviewFilesWithSpace"
+    static let filterCurrentLevel = "folderPreviewFilterCurrentLevel"
+    static let filterScope = "folderPreviewFilterScope"
     static let browseSubfolders = "folderPreviewBrowseSubfolders"
 
     static let enabledByDefault = false
     static let hiddenByDefault = false
     static let previewFilesByDefault = false
+    static let filterByDefault = false
+    static let defaultFilterScope = FolderFilterScope.fullName
     static let browseSubfoldersByDefault = false
     static let delaySeconds: TimeInterval = 0.3
     static let delays: [TimeInterval] = [0, 0.15, delaySeconds, 0.5, 0.8, 1]
@@ -75,7 +79,7 @@ enum FolderFilterScope: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .fullName: return "名称含扩展名"
+        case .fullName: return "名称包含扩展名"
         case .stem: return "名称不含扩展名"
         }
     }
@@ -83,4 +87,11 @@ enum FolderFilterScope: String, CaseIterable {
 
 enum FolderFilterLimits {
     static let immediateItems = 2_000
+}
+
+enum FolderFilterSettings {
+    static let toggle = SettingsSearchItem(key: "folder-filter", category: .files, section: "文件列表",
+        title: "筛选本层", aliases: "文件夹快览 过滤 当前目录 文件名 查找 搜索 ⌘F", parent: "folders")
+    static let scope = SettingsSearchItem(key: "folder-filter-scope", category: .files, section: "文件列表",
+        title: "筛选范围", aliases: "文件夹 本层 名称 扩展名 后缀", parent: toggle.key)
 }

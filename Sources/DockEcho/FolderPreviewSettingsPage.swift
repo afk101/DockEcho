@@ -10,6 +10,8 @@ final class FolderPreviewPreferences: ObservableObject {
     @Published var delay: TimeInterval { didSet { save(delay, for: Key.delay) } }
     @Published var sort: FolderSort { didSet { save(sort.rawValue, for: Key.sort) } }
     @Published var showHidden: Bool { didSet { save(showHidden, for: Key.showHidden) } }
+    @Published var filterCurrentLevel: Bool { didSet { save(filterCurrentLevel, for: Key.filterCurrentLevel) } }
+    @Published var filterScope: FolderFilterScope { didSet { save(filterScope.rawValue, for: Key.filterScope) } }
     @Published var browseSubfolders: Bool { didSet { save(browseSubfolders, for: Key.browseSubfolders) } }
     @Published var previewFiles: Bool { didSet { save(previewFiles, for: Key.previewFiles) } }
 
@@ -17,6 +19,8 @@ final class FolderPreviewPreferences: ObservableObject {
         self.defaults = defaults
         enabled = defaults.object(forKey: Key.enabled) as? Bool ?? Key.enabledByDefault
         showHidden = defaults.object(forKey: Key.showHidden) as? Bool ?? Key.hiddenByDefault
+        filterCurrentLevel = defaults.object(forKey: Key.filterCurrentLevel) as? Bool ?? Key.filterByDefault
+        filterScope = defaults.string(forKey: Key.filterScope).flatMap(FolderFilterScope.init) ?? Key.defaultFilterScope
         browseSubfolders = defaults.object(forKey: Key.browseSubfolders) as? Bool ?? Key.browseSubfoldersByDefault
         previewFiles = defaults.object(forKey: Key.previewFiles) as? Bool ?? Key.previewFilesByDefault
         let seconds = defaults.object(forKey: Key.delay) as? TimeInterval
@@ -58,6 +62,8 @@ struct FolderPreviewSettingsPage: View {
                 Divider()
                 SettingsToggle("显示隐藏文件", isOn: $preferences.showHidden)
                 Divider()
+                filterOptions
+                Divider()
                 SettingsToggle("按空格预览文件", detail: "点列表右上角的键盘按钮，用 ↑ ↓ 选中本地图片或 PDF。按空格预览，再按一次返回列表。",
                                isOn: $preferences.previewFiles)
                 Divider()
@@ -68,5 +74,23 @@ struct FolderPreviewSettingsPage: View {
         }
         .pickerStyle(.menu)
         .labelsHidden()
+    }
+
+    private var filterOptions: some View {
+        let toggle = FolderFilterSettings.toggle, scope = FolderFilterSettings.scope
+        return Group {
+            SettingsToggle(toggle.title, detail: "点键盘按钮后按 ⌘F，用空格分隔多个词，按 ↓ 选择。只查本机当前列表，不保存关键词。",
+                           isOn: $preferences.filterCurrentLevel)
+                .settingsSearchTarget(toggle.key)
+            Divider()
+            SettingsRow(scope.title) {
+                Picker(scope.title, selection: $preferences.filterScope) {
+                    ForEach(FolderFilterScope.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+            .settingsSearchTarget(scope.key)
+            .disabled(!preferences.filterCurrentLevel)
+        }
+        .environment(\.settingsSearchPage, nil)
     }
 }

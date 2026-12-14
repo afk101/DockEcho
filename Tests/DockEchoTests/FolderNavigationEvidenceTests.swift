@@ -41,9 +41,10 @@ extension FolderPreviewTests {
         let page = try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .files))
         sidebar.selectRowIndexes([page], byExtendingSelection: false)
         ui.settle()
-        let toggles = ui.controls(NSSwitch.self).suffix(4)
-        let master = try XCTUnwrap(toggles.first)
-        let navigation = try XCTUnwrap(toggles.last)
+        let content = try XCTUnwrap(window.contentView)
+        let item = try XCTUnwrap(SettingsSearchIndex.item("folders"))
+        let master = try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch)
+        let navigation = try XCTUnwrap(ui.controls(NSSwitch.self).last)
         if phase != "read" {
             XCTAssertFalse(settings.folders.browseSubfolders || navigation.isEnabled)
             master.performClick(nil)
