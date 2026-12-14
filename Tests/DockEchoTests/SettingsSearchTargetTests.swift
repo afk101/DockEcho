@@ -14,6 +14,7 @@ final class SettingsSearchTargetTests: XCTestCase {
             defaults.set(true, forKey: key)
         }
         XCTAssertTrue(ShelfFolders(enabled: true).save(replacing: ShelfFolders(), in: defaults))
+        DockShelfTint(mode: .custom).save(defaults: defaults)
         let settings = DockEchoSettings.isolated(defaults)
         settings.controller.panels.pinSets.setEnabled(true)
         settings.controller.panels.pinSets.create()

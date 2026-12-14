@@ -74,6 +74,58 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testTintSearchFollowsTheModeWithoutEnablingIt() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let target = try screen.find("底板着色", at: "shelf-tint", page: .displays, in: f)
+        let picker = try XCTUnwrap(target.control as? NSSegmentedControl)
+        let sample = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        let size = sample.bounds.size
+        XCTAssertEqual((0..<picker.segmentCount).map { picker.label(forSegment: $0) }, ["无", "系统强调色", "自选颜色"])
+        XCTAssertEqual(picker.selectedSegment, 0)
+        for query in ["系统强调色", "自选颜色", "着色强度"] {
+            let result = try screen.find(query, at: "shelf-tint", page: .displays, in: f)
+            XCTAssertTrue(result.control === picker)
+            XCTAssertTrue(screen.window.firstResponder === picker)
+            XCTAssertEqual(picker.selectedSegment, 0)
+        }
+        func nextMode() throws {
+            screen.window.sendEvent(try screen.event("\u{f703}", 124, flags: [.numericPad, .function]))
+            try screen.key(" ", 49)
+        }
+        try nextMode()
+        XCTAssertEqual(picker.selectedSegment, 1)
+        let strength = try screen.find("着色强度", at: "tint-strength", page: .displays, in: f)
+        XCTAssertTrue(strength.control is NSSlider)
+        XCTAssertTrue(screen.window.firstResponder === strength.control)
+        screen.window.sendEvent(try screen.event("\u{f703}", 124, flags: [.numericPad, .function]))
+        screen.ui.settle()
+        XCTAssertEqual(DockShelfTint.load(defaults: f.defaults).strength, 13)
+        _ = try screen.find("自选颜色", at: "shelf-tint", page: .displays, in: f)
+        XCTAssertEqual(picker.selectedSegment, 1)
+        try nextMode()
+        XCTAssertEqual(picker.selectedSegment, 2)
+        let color = try screen.find("自选颜色", at: "tint-color", page: .displays, in: f)
+        let well = try XCTUnwrap(color.control as? NSColorWell)
+        XCTAssertTrue(screen.window.firstResponder === well)
+        XCTAssertEqual(well.accessibilityLabel(), "自选颜色")
+        let custom = DockShelfTint.SRGB(red: 221, green: 48, blue: 83)
+        well.color = custom.color
+        XCTAssertTrue(well.sendAction(well.action, to: well.target))
+        screen.ui.settle()
+        XCTAssertEqual(DockShelfTint.load(defaults: f.defaults), DockShelfTint(mode: .custom, strength: 13, custom: custom))
+        XCTAssertTrue(screen.ui.controls(DockShelfView.self).first === sample)
+        XCTAssertEqual(sample.bounds.size, size)
+        screen.settings.privacy.presentationProtected = true
+        XCTAssertNil(well.window)
+        XCTAssertNil(sample.window)
+        well.color = .black
+        well.sendAction(well.action, to: well.target)
+        XCTAssertEqual(DockShelfTint.load(defaults: f.defaults).custom, custom)
+    }
+
     func testShelfMaterialSearchAndDisabledOpacityLeadToTheKeyboardPicker() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

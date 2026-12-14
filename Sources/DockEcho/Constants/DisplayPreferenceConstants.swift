@@ -60,6 +60,20 @@ enum DockShelfMaterial: String {
     }
 }
 
+enum ShelfTintDefaults {
+    static let key = "dockShelfTint"
+    static let didChange = Notification.Name("DockEchoShelfTintDidChange")
+    static let strength = 12
+    static let strengths = 0...25
+    static let color = DockShelfTint.SRGB(red: 22, green: 147, blue: 146)
+    static let title = "底板着色"
+    static let colorTitle = "自选颜色"
+    static let strengthTitle = "着色强度"
+    static let searchKey = "shelf-tint"
+    static let colorKey = "tint-color"
+    static let strengthKey = "tint-strength"
+}
+
 enum DockPreviewSample {
     static let metrics = DockMetrics(settings: DockSettings(tileSize: 56))
     static let front = app(TrashMenuConstants.finderURL, running: true)

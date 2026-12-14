@@ -205,6 +205,9 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         guard enabled else { return "“\(target.title)”当前不可用。" }
         guard target.key != item.key else { return "" }
         switch target.key {
+        case ShelfTintDefaults.searchKey:
+            return item.key == ShelfTintDefaults.colorKey ? "请在“底板着色”中选择“自选颜色”。"
+                : "请先选择“系统强调色”或“自选颜色”。"
         case "overlap": return "要调整自动隐藏，请先关闭“窗口重叠时隐藏”。"
         case "layout": return "要调整缩略图大小，请先切换到自动或缩略图布局。"
         case "global-pins": return "请先选择或新建工具集。"

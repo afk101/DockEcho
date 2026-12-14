@@ -152,6 +152,11 @@ Under **底板材质**, choose **实色** to block the backdrop. Switch back to 
 (default) to restore the saved opacity, including 0%. Reduce Transparency on macOS
 forces a solid shelf without changing either setting. The material stays on this Mac.
 
+**底板着色** defaults to **无** (no tint). Follow **系统强调色** or pick **自选颜色**
+and click the color well. **着色强度** adjusts either material from 0% to 25%
+(initially 12%). Switching tint off keeps the last strength and custom color on
+this Mac. **恢复默认外观** resets both.
+
 In **显示器与外观 → 运行应用**, each display defaults to **镜像全部**. Choose **本屏运行项**
 to show unpinned running apps only when they have visible windows on that display. Pinned
 icons stay in place. Optional counts follow the display mode; notification badges do not.

@@ -101,6 +101,11 @@ enum SettingsSearchIndex {
         add("appearance-preview", .displays, style, "外观预览", "模拟 示例背景")
         add("theme", .displays, style, "主题", "浅色 深色 跟随系统")
         add(DockShelfMaterial.searchKey, .displays, style, DockShelfMaterial.title, "半透明 实色 磨砂 降低透明度")
+        add(ShelfTintDefaults.searchKey, .displays, style, ShelfTintDefaults.title, "系统强调色 底板颜色 色调")
+        add(ShelfTintDefaults.colorKey, .displays, style, ShelfTintDefaults.colorTitle, "底板着色 色井 选色 自定义颜色",
+            after: ShelfTintDefaults.searchKey)
+        add(ShelfTintDefaults.strengthKey, .displays, style, ShelfTintDefaults.strengthTitle, "底板着色 浓度",
+            after: ShelfTintDefaults.searchKey)
         add("opacity", .displays, style, "背景不透明度", "透明度", after: DockShelfMaterial.searchKey)
         add("radius", .displays, style, "圆角")
         add("active-mark", .displays, style, ActiveAppMark.title, "前台应用标记 运行点 强调色短线 指示器")

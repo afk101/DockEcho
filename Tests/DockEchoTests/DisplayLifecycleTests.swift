@@ -73,6 +73,15 @@ final class DisplayLifecycleTests: XCTestCase {
                 eventNumber: 0, clickCount: 1, pressure: 1))
         }
         icons.mouseDown(with: try click(.leftMouseDown))
+        let untinted = try XCTUnwrap(shelf.subviews.last?.layer?.backgroundColor)
+        model.shelfTint.mode = .custom
+        XCTAssertNotEqual(shelf.subviews.last?.layer?.backgroundColor, untinted)
+        model.shelfTint.strength = 0
+        XCTAssertEqual(shelf.subviews.last?.layer?.backgroundColor, untinted)
+        model.shelfTint.strength = 25
+        XCTAssertEqual(dot.backgroundColor, ink)
+        XCTAssertEqual(icons.layer?.sublayers, layers)
+        XCTAssertTrue(tile.contents as AnyObject? === image)
         model.shelfMaterial = .translucent
         icons.mouseUp(with: try click(.leftMouseUp))
         XCTAssertEqual(opened, [DockPreviewSample.messages.id])

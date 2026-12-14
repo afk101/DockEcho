@@ -34,6 +34,11 @@ final class DisplaySettingsModel: ObservableObject {
             if shelfMaterial != oldValue { shelfMaterial.save(defaults: defaults) }
         }
     }
+    @Published var shelfTint: DockShelfTint {
+        didSet {
+            if shelfTint != oldValue { shelfTint.save(defaults: defaults) }
+        }
+    }
     @Published var activeAppMark: ActiveAppMark {
         didSet {
             if activeAppMark != oldValue { activeAppMark.save(defaults: defaults) }
@@ -44,6 +49,7 @@ final class DisplaySettingsModel: ObservableObject {
         self.defaults = defaults
         appearance = DockAppearance.load(defaults: defaults)
         shelfMaterial = DockShelfMaterial.load(defaults: defaults)
+        shelfTint = DockShelfTint.load(defaults: defaults)
         activeAppMark = ActiveAppMark.load(defaults: defaults)
         refresh(displays)
     }
@@ -105,11 +111,12 @@ final class DisplaySettingsModel: ObservableObject {
     }
 
     var usesDefaultAppearance: Bool {
-        appearance == DockAppearance() && shelfMaterial == .translucent && activeAppMark == .dot
+        appearance == DockAppearance() && shelfMaterial == .translucent && shelfTint == DockShelfTint() && activeAppMark == .dot
     }
 
     func resetAppearance() {
         shelfMaterial = .translucent
+        shelfTint = DockShelfTint()
         activeAppMark = .dot
         editAppearance.wrappedValue = DockAppearance()
     }
@@ -253,7 +260,7 @@ struct DisplaySettingsPage: View {
     }
 
     private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
-        let style = DockStyle(appearance: model.appearance, shelfMaterial: model.shelfMaterial,
+        let style = DockStyle(appearance: model.appearance, shelfMaterial: model.shelfMaterial, shelfTint: model.shelfTint,
                               reduceTransparency: reduceTransparency)
         return SettingsGroup("所有副本的外观") {
             DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
@@ -269,6 +276,8 @@ struct DisplaySettingsPage: View {
             }
             Divider()
             shelfMaterialRow
+            Divider()
+            shelfTintRows
             Divider()
             SettingsRow("背景不透明度", detail: style.usesSolidShelf ? DockShelfMaterial.opacityHint : "0% 只隐藏底板。") {
                 HStack {
@@ -308,6 +317,45 @@ struct DisplaySettingsPage: View {
             .accessibilityHint(detail)
             .disabled(reduceTransparency)
         }
+    }
+
+    @ViewBuilder
+    private var shelfTintRows: some View {
+        SettingsRow(ShelfTintDefaults.title) {
+            if model.shelfTint.mode == .custom {
+                ShelfColorWell(selection: $model.shelfTint.custom)
+                    .fixedSize()
+                    .settingsSearchTarget(ShelfTintDefaults.colorKey)
+            }
+            Picker(ShelfTintDefaults.title, selection: $model.shelfTint.mode) {
+                Text("无").tag(DockShelfTint.Mode.none)
+                Text("系统强调色").tag(DockShelfTint.Mode.accent)
+                Text(ShelfTintDefaults.colorTitle).tag(DockShelfTint.Mode.custom)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+            .settingsSearchTarget(ShelfTintDefaults.searchKey)
+        }
+        .environment(\.settingsSearchPage, nil)
+        Divider()
+        let strength = Binding(get: { Double(model.shelfTint.strength) },
+                               set: { model.shelfTint.strength = Int($0.rounded()) })
+        let percent = "\(model.shelfTint.strength)%"
+        SettingsRow(ShelfTintDefaults.strengthTitle) {
+            HStack {
+                Slider(value: strength, in: 0...Double(ShelfTintDefaults.strengths.upperBound), step: 1) {
+                    Text(ShelfTintDefaults.strengthTitle)
+                }
+                .labelsHidden()
+                .accessibilityValue(percent)
+                Text(percent).monospacedDigit()
+                    .frame(width: DisplayPreferenceConstants.percentWidth, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+        }
+        .foregroundColor(model.shelfTint.mode == .none ? .secondary : .primary)
+        .disabled(model.shelfTint.mode == .none)
     }
 
     private var activeAppRow: some View {

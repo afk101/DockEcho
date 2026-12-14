@@ -3,6 +3,53 @@ import XCTest
 @testable import DockEcho
 
 final class DisplaySettingsPageTests: XCTestCase {
+    @MainActor func testTintIsLocalAndRemembersOpaqueSRGBWhileOffUntilReset() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        DockAppearance(theme: .dark, opacity: 0.41, cornerRadius: 12, showsWindowCounts: true).save(defaults: defaults)
+        let old = try XCTUnwrap(defaults.data(forKey: DisplayPreferenceConstants.appearanceKey))
+        let page = DisplaySettingsModel(defaults: defaults, displays: [])
+        XCTAssertEqual(page.shelfTint.mode, .none)
+        XCTAssertEqual(page.shelfTint.strength, 12)
+        XCTAssertNil(defaults.object(forKey: ShelfTintDefaults.key))
+        let color = try XCTUnwrap(DockShelfTint.SRGB.from(NSColor(displayP3Red: 1, green: 0, blue: 0, alpha: 0.5)))
+        XCTAssertEqual(color, .init(red: 255, green: 0, blue: 0))
+        XCTAssertEqual(color.color.colorSpace, .sRGB)
+        XCTAssertEqual(color.color.alphaComponent, 1)
+        page.shelfTint = DockShelfTint(mode: .custom, strength: 25, custom: color)
+        page.shelfTint.mode = .none
+        let reopened = DisplaySettingsModel(defaults: try XCTUnwrap(UserDefaults(suiteName: name)), displays: [])
+        XCTAssertEqual(reopened.shelfTint, DockShelfTint(mode: .none, strength: 25, custom: color))
+        reopened.shelfTint.mode = .custom
+        XCTAssertEqual(DockShelfTint.load(defaults: defaults), DockShelfTint(mode: .custom, strength: 25, custom: color))
+        XCTAssertEqual(defaults.data(forKey: DisplayPreferenceConstants.appearanceKey), old)
+        reopened.editAppearance.wrappedValue = DockAppearance()
+        reopened.shelfTint.mode = .none
+        XCTAssertFalse(reopened.usesDefaultAppearance)
+        reopened.resetAppearance()
+        XCTAssertTrue(reopened.usesDefaultAppearance)
+        XCTAssertEqual(reopened.shelfTint, DockShelfTint())
+        XCTAssertNil(defaults.object(forKey: ShelfTintDefaults.key))
+    }
+
+    @MainActor func testBadTintDoesNotRewriteUserDataOnRead() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        func data(_ mode: String, _ strength: Any, _ red: Any) throws -> Data {
+            let value: [String: Any] = ["mode": mode, "strength": strength, "custom": ["red": red, "green": 0, "blue": 255]]
+            return try PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)
+        }
+        for value in try [Data([1]), data("future", 12, 0), data("accent", -1, 0), data("accent", 26, 0),
+                          data("custom", Double.nan, 0), data("custom", 12, 256), data("custom", 12, -1),
+                          data("custom", 12, "0"), data("custom", 12, true), data("custom", 12, 0.5)] {
+            defaults.set(value, forKey: ShelfTintDefaults.key)
+            XCTAssertEqual(DisplaySettingsModel(defaults: defaults, displays: []).shelfTint, DockShelfTint())
+            XCTAssertEqual(defaults.data(forKey: ShelfTintDefaults.key), value)
+        }
+    }
+
     private let a = DisplayChoice(id: "UUID-A", name: "Studio Display",
                                   frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))
     private let b = DisplayChoice(id: "UUID-B", name: "Studio Display",
@@ -136,9 +183,9 @@ final class DisplaySettingsPageTests: XCTestCase {
         let sample = try XCTUnwrap(ui.controls(DockShelfView.self).first)
         let size = sample.bounds.size
         XCTAssertEqual(sample.layer?.cornerRadius, 12)
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: first).map(\.selectedSegment), [0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: first).map(\.selectedSegment), [0, 0, 0, 0, 0, 0, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: first).map(\.state), [.off, .off, .on, .off, .off])
-        XCTAssertEqual(controls(NSSlider.self, in: first).map(\.isEnabled), [true, true, true])
+        XCTAssertEqual(controls(NSSlider.self, in: first).map(\.isEnabled), [false, true, true, true])
         let temporary: NSSwitch = try target("hide", in: first)
         temporary.state = .on
         XCTAssertTrue(temporary.sendAction(temporary.action, to: temporary.target))
@@ -177,7 +224,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         first.close()
 
         let again = try open()
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [0, 2, 0, 1, 1, 2])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [0, 2, 0, 0, 1, 1, 2])
         XCTAssertEqual(controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .off, .off])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
         XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, autohide: false, tileSize: 72, runningItems: .local))
@@ -198,9 +245,9 @@ final class DisplaySettingsPageTests: XCTestCase {
         again.close()
 
         let restored = try open()
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), [0, 0, 0, 0, 0, 0, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: restored).map(\.state), [.off, .off, .on, .off, .off])
-        XCTAssertEqual(controls(NSSlider.self, in: restored).map(\.isEnabled), [true, false, false])
+        XCTAssertEqual(controls(NSSlider.self, in: restored).map(\.isEnabled), [false, true, false, false])
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + a.id))
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.appearanceKey))
         restored.close()

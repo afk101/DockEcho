@@ -110,10 +110,46 @@ struct DockAppearance: Codable, Equatable {
     }
 }
 
+/// 本机偏好，不改动 v1 迁移使用的四个 DockAppearance 字段。关闭着色只切换 mode。
+struct DockShelfTint: Codable, Equatable {
+    enum Mode: String, Codable { case none, accent, custom }
+
+    struct SRGB: Codable, Equatable {
+        let red, green, blue: UInt8
+
+        static func from(_ color: NSColor) -> Self? {
+            guard let rgb = color.usingColorSpace(.sRGB),
+                  let red = UInt8(exactly: (rgb.redComponent * 255).rounded()),
+                  let green = UInt8(exactly: (rgb.greenComponent * 255).rounded()),
+                  let blue = UInt8(exactly: (rgb.blueComponent * 255).rounded()) else { return nil }
+            return Self(red: red, green: green, blue: blue)
+        }
+
+        var color: NSColor {
+            NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
+        }
+    }
+
+    var mode = Mode.none
+    var strength = ShelfTintDefaults.strength
+    var custom = ShelfTintDefaults.color
+
+    static func load(defaults: UserDefaults) -> Self {
+        let value = defaults.displayPreference(forKey: ShelfTintDefaults.key, fallback: Self())
+        return ShelfTintDefaults.strengths.contains(value.strength) ? value : Self()
+    }
+
+    func save(defaults: UserDefaults) {
+        defaults.saveDisplayPreference(self, forKey: ShelfTintDefaults.key, fallback: Self(),
+                                       notification: ShelfTintDefaults.didChange)
+    }
+}
+
 /// Accessibility overrides are applied at display time, never written to preferences.
 struct DockStyle: Equatable {
     var appearance = DockAppearance()
     var shelfMaterial = DockShelfMaterial.translucent
+    var shelfTint = DockShelfTint()
     var reduceMotion = false
     var reduceTransparency = false
 
@@ -139,7 +175,8 @@ private extension UserDefaults {
         return (try? PropertyListDecoder().decode(Value.self, from: data)) ?? fallback
     }
 
-    func saveDisplayPreference<Value: Encodable & Equatable>(_ value: Value, forKey key: String, fallback: Value) {
+    func saveDisplayPreference<Value: Encodable & Equatable>(_ value: Value, forKey key: String, fallback: Value,
+                                                            notification: Notification.Name = DisplayPreferenceConstants.didChange) {
         if value == fallback {
             removeObject(forKey: key)
         } else if let data = try? PropertyListEncoder().encode(value) {
@@ -147,6 +184,6 @@ private extension UserDefaults {
         } else {
             return
         }
-        NotificationCenter.default.post(name: DisplayPreferenceConstants.didChange, object: self)
+        NotificationCenter.default.post(name: notification, object: self)
     }
 }

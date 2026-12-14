@@ -4,6 +4,47 @@ import XCTest
 
 /// Capture only this test's unshown panels. No desktop pixels, running app list, AX or capture permissions.
 final class DisplayRenderingTests: XCTestCase {
+    @MainActor func testTintResolvesInShelfAppearanceAndTracksOnlyTheLiveAccent() throws {
+        _ = NSApplication.shared
+        let shelf = DockShelfView()
+        var accent = NSColor.red
+        shelf.accentColor = { accent }
+        func overlay() throws -> CGColor {
+            try XCTUnwrap(shelf.subviews.last?.layer?.backgroundColor)
+        }
+        for theme in [DockAppearance.Theme.system, .light, .dark] {
+            shelf.appearance = theme.override
+            for (material, reduced) in [(DockShelfMaterial.translucent, false), (.solid, false), (.translucent, true)] {
+                var style = DockStyle(appearance: DockAppearance(theme: theme, opacity: 0), shelfMaterial: material,
+                                      reduceTransparency: reduced)
+                func apply() { shelf.configure(style: style, metrics: DockPreviewSample.metrics) }
+                apply()
+                let base = try overlay()
+                style.shelfTint = DockShelfTint(mode: .accent, strength: 0)
+                apply()
+                XCTAssertEqual(try overlay(), base)
+                style.shelfTint.strength = 25
+                apply()
+                let before = try overlay()
+                XCTAssertNotEqual(before, base)
+                XCTAssertEqual(shelf.alphaValue, style.usesSolidShelf ? 1 : 0)
+                if style.usesSolidShelf { XCTAssertEqual(before.alpha, 1) }
+                accent = .blue
+                NotificationCenter.default.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+                XCTAssertNotEqual(try overlay(), before)
+                style.shelfTint.mode = .custom
+                apply()
+                let custom = try overlay()
+                accent = .red
+                NotificationCenter.default.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+                XCTAssertEqual(try overlay(), custom)
+                style.shelfTint.mode = .none
+                apply()
+                XCTAssertEqual(try overlay(), base)
+            }
+        }
+    }
+
     @MainActor func testPreviewSharesCopyStyleAndKeepsIconsWhenOnlyTheShelfIsHidden() throws {
         _ = NSApplication.shared
         let suite = UUID().uuidString
@@ -33,6 +74,7 @@ final class DisplayRenderingTests: XCTestCase {
             XCTAssertEqual(sample.material, real.material)
             XCTAssertEqual(sample.state, real.state)
             XCTAssertEqual(sample.alphaValue, real.alphaValue)
+            XCTAssertEqual(sample.subviews.last?.layer?.backgroundColor, real.subviews.last?.layer?.backgroundColor)
             let solid = style.reduceTransparency || style.shelfMaterial == .solid
             XCTAssertEqual(sample.alphaValue, solid ? 1 : style.appearance.opacity)
             XCTAssertEqual(sample.state, solid ? .inactive : .active)
@@ -58,6 +100,7 @@ final class DisplayRenderingTests: XCTestCase {
             let appearance = DockAppearance(theme: theme, opacity: 0, cornerRadius: 14, showsWindowCounts: true)
             let solid = DockStyle(appearance: appearance, shelfMaterial: .solid)
             _ = try render(solid, badge: .number)
+            _ = try render(DockStyle(appearance: appearance, shelfTint: DockShelfTint(mode: .accent)), badge: .number)
             // 同一张合成图同时检查底板内部不透底、圆角外透明、通知和计数仍可见。
             _ = try renderCopy(settings: DockSettings(magnification: true), style: solid, defaults: defaults)
         }

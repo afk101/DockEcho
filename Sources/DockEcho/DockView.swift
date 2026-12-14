@@ -385,6 +385,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     func updateShelfMaterial(_ material: DockShelfMaterial) {
+        guard style.shelfMaterial != material else { return }
         style.shelfMaterial = material
         if style.appearance.theme == .system { updateIndicatorInk() }
     }
@@ -1072,6 +1073,7 @@ final class DockShelfView: NSVisualEffectView {
     private let tint = NSView()
     private var style = DockStyle()
     private var radius: CGFloat = 0
+    var accentColor = { NSColor.controlAccentColor }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1086,6 +1088,8 @@ final class DockShelfView: NSVisualEffectView {
         addSubview(tint)
         layer?.borderWidth = 0.5
         layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
+        NotificationCenter.default.addObserver(self, selector: #selector(updateTint),
+                                               name: NSColor.systemColorsDidChangeNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -1110,12 +1114,27 @@ final class DockShelfView: NSVisualEffectView {
         updateTint()
     }
 
-    private func updateTint() {
-        let opacity = style.appearance.theme == .system ? 0 : DisplayPreferenceConstants.tintOpacity
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            tint.layer?.backgroundColor = NSColor.windowBackgroundColor
-                .withAlphaComponent(style.usesSolidShelf ? 1 : opacity).cgColor
+    @objc private func updateTint() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // 指定主题时，副本会继承 Vibrant 外观，而预览是普通外观。用同一主题解析语义色。
+        let colors = style.appearance.theme.override ?? effectiveAppearance
+        colors.performAsCurrentDrawingAppearance {
+            tint.layer?.backgroundColor = shelfColor().cgColor
         }
+        CATransaction.commit()
+    }
+
+    private func shelfColor() -> NSColor {
+        let base = NSColor.windowBackgroundColor
+        let opacity = style.usesSolidShelf ? 1 : (style.appearance.theme == .system ? 0 : DisplayPreferenceConstants.tintOpacity)
+        let tint = style.shelfTint
+        guard tint.mode != .none, tint.strength > 0 else { return base.withAlphaComponent(opacity) }
+        let color = tint.mode == .accent ? accentColor() : tint.custom.color
+        let fraction = CGFloat(tint.strength) / 100
+        // HUD 本身就是背景，不能用浅色窗口底色盖住它。其余材质先混色，再沿用原有透明度。
+        if opacity == 0 { return color.withAlphaComponent(fraction) }
+        return (base.blended(withFraction: fraction, of: color) ?? base).withAlphaComponent(opacity)
     }
 }
 
@@ -1143,7 +1162,7 @@ final class DockRootView: NSView {
         needsLayout = true
     }
 
-    func updateShelfMaterial(_ style: DockStyle) {
+    func updateShelfStyle(_ style: DockStyle) {
         shelf.configure(style: style, metrics: icons.metrics)
         icons.updateShelfMaterial(style.shelfMaterial)
     }
