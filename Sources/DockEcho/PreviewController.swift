@@ -46,6 +46,7 @@ final class PreviewController {
     private var lastPoint = NSPoint.zero
     private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
+    private var previewApp: NSRunningApplication?
     private var placement: PreviewPlacement?
     private weak var zoomTarget: PreviewTileView?
     private var zoomPanel: PreviewZoomPanel?
@@ -141,6 +142,7 @@ final class PreviewController {
         tracker = nil
         outsideSince = nil
         target = nil
+        previewApp = nil
         placement = nil
         switchCandidate = nil
         panel.orderOut(nil)
@@ -167,6 +169,7 @@ final class PreviewController {
         work.cancelAll()
         clearZoom()
         target = newTarget
+        previewApp = app
         self.placement = placement
         let groups = PreviewGroup.make(windows, local: ScreenGeometry.displayID(newTarget.screen),
                                        sort: preferences.sort)
@@ -388,8 +391,8 @@ final class PreviewController {
         guard let screen = target?.screen else { return }
         switch command {
         case .close: close(info); return
-        case .minimize: WindowActions.minimize(info)
-        case .restore: WindowActions.focus(info)
+        case .minimize: changeMinimization(info, restore: false); return
+        case .restore: changeMinimization(info, restore: true); return
         case .arrange(let layout): WindowActions.arrange(info, to: layout, on: screen)
         case .move(let id):
             guard let destination = ScreenGeometry.screen(withID: id) else { return }
@@ -401,6 +404,34 @@ final class PreviewController {
             WindowActions.minimizeAll(windows)
         }
         hideNow()
+    }
+
+    private func minimizeCheck() -> PreviewMinimizeCheck? {
+        guard isEnabled, let target, let app = previewApp, !app.isTerminated,
+              app.bundleIdentifier == target.bundleID else { return nil }
+        let policy = privacy.policy()
+        let destination = ScreenGeometry.displayKey(target.screen)
+        guard policy.allowsPanel(on: destination, bundleID: target.bundleID, frame: panel.frame) else { return nil }
+        let context = WindowSearchContext(policy: policy, destination: destination, panel: panel.frame)
+        return PreviewMinimizeCheck(app: app, context: context)
+    }
+
+    /// Keep the intent shown on the button or menu. Never reinterpret a stale press as a toggle.
+    private func changeMinimization(_ info: WindowInfo, restore: Bool) {
+        guard let check = minimizeCheck(),
+              check.state(of: info, among: AX.windows(of: info.pid)) == restore else { hideNow(); return }
+        hideNow()
+        guard restore else { WindowActions.minimize(info); return }
+
+        // The menu may have seen a newer state than the tile. Passing the verified state
+        // also tells focus not to raise an already-restored window if the AX write loses a race.
+        let current = work.isCurrent()
+        WindowActions.focus(info.withMinimized(true)) { [weak self] in
+            guard let self, self.isEnabled, current() else { return false }
+            let policy = self.privacy.policy()
+            return policy.rules == check.context.policy.rules && policy.displays == check.context.policy.displays &&
+                check.state(of: info, among: AX.windows(of: info.pid)) != nil
+        }
     }
 
     private func close(_ info: WindowInfo) {
@@ -425,5 +456,29 @@ final class PreviewController {
         }
         work.pendingCloseCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + PreviewSwitchConstants.closeCheckDelay, execute: check)
+    }
+}
+
+/// Use the original process and exact AX member, not the title, list order or an inferred ID alone.
+private struct PreviewMinimizeCheck {
+    let app: NSRunningApplication
+    let context: WindowSearchContext
+
+    func state(of info: WindowInfo, among windows: [AXUIElement]) -> Bool? {
+        let element = info.element
+        let target = MoveTarget(element: element, pid: info.pid, windowID: info.windowID)
+        guard !app.isTerminated, app.processIdentifier == info.pid,
+              target.isListed(in: windows, currentID: AX.windowID(element)),
+              let height = context.policy.displays.first?.frame.height,
+              let frame = WindowSearchCatalog.windowFrame(element, pid: info.pid, height: height),
+              context.source(at: frame) != nil, AX.bool(element, "AXFullScreen") == false,
+              AX.isSettable(element, kAXMinimizedAttribute) else { return nil }
+        return AX.bool(element, kAXMinimizedAttribute)
+    }
+}
+
+extension WindowInfo {
+    func withMinimized(_ minimized: Bool) -> WindowInfo {
+        WindowInfo(element: element, windowID: windowID, pid: pid, title: title, isMinimized: minimized)
     }
 }
