@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var menuSearch = MenuSearchController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var offscreen = OffscreenController(defaults: controller.defaults, privacy: settings.privacy)
+    private lazy var focusedMove = FocusedWindowMoveController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
     private let presentMoveNotice: (MoveUndoPanel) -> Void
     private var moveNotice: MoveUndoPanel?
@@ -102,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return self.controller.reservations()
         }
         offscreen.reservations = previews.windowPairs.reservations
+        focusedMove.reservations = previews.windowPairs.reservations
         fitter.start()
         // Missing permissions are explained in a window rather than with bare system prompts.
         if PermissionsAssistant.shouldShowAtLaunch { showPermissionsAssistant() }
@@ -130,6 +132,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoOpenWindowSearchRequested, object: nil)
         notifications.addObserver(self, selector: #selector(openWindowPanelOnPointerDisplay(_:)),
                                   name: .dockEchoOpenWindowPinsRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(moveFocusedWindow(_:)),
+                                  name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
                                   name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
@@ -241,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowPinsRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         runningMenu.removeAllItems()
@@ -476,6 +481,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .dockEchoOpenWindowSearchRequested: windowSearch.show(on: screen)
         case .dockEchoOpenWindowPinsRequested: windowPins.show(on: screen)
         default: break
+        }
+    }
+
+    @objc private func moveFocusedWindow(_ note: Notification) {
+        guard commandsStarted, let registration = note.object as? UUID else { return }
+        let pointer = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID
+        focusedMove.move(pointer: pointer) { [weak self] in
+            self?.settings.system.shortcuts.isCurrentFocusedMove(registration) == true
         }
     }
 

@@ -14,6 +14,7 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private(set) var trayEnabled = false
     @Published private(set) var searchEnabled = false
     @Published private var windowPinsAvailable = false
+    @Published private var focusedMoveAvailable = false
     @Published private(set) var pinsAvailable = false
     @Published private(set) var pinModifiers: UInt32?
     @Published private(set) var pinFeedback: String?
@@ -82,6 +83,12 @@ final class DockEchoShortcuts: ObservableObject {
         refreshFileTray()
         refreshPins()
         let protected = defaults.presentationProtected
+        let move = !PreviewPrivacyRules(defaults).blocksPreviews
+        if focusedMoveAvailable != move {
+            focusedMoveAvailable = move
+            if !move && recording == .moveFocusedWindow { cancelRecording() }
+            restore(.moveFocusedWindow)
+        }
         let search = defaults.windowSearchEnabled && !protected
         if searchEnabled != search {
             searchEnabled = search
@@ -177,6 +184,7 @@ final class DockEchoShortcuts: ObservableObject {
         case .openFileTray: return trayEnabled
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
+        case .moveFocusedWindow: return focusedMoveAvailable
         }
     }
 
@@ -284,6 +292,10 @@ final class DockEchoShortcuts: ObservableObject {
         }
     }
 
+    func isCurrentFocusedMove(_ registration: UUID) -> Bool {
+        recording == nil && canRecord(.moveFocusedWindow) && registrations[.moveFocusedWindow]?.id == registration
+    }
+
     private func pressed(_ key: ShortcutKey, for action: ShortcutAction, registration: UUID) {
         refreshAvailability()
         guard registrations[action]?.id == registration, choices[action]?.key == key else { return }
@@ -298,6 +310,11 @@ final class DockEchoShortcuts: ObservableObject {
         case .openFileTray: request = .dockEchoOpenFileTrayRequested
         case .openWindowSearch: request = .dockEchoOpenWindowSearchRequested
         case .openWindowPins: request = .dockEchoOpenWindowPinsRequested
+        case .moveFocusedWindow:
+            // 下一屏以焦点窗为准，不能依赖指针所在屏。仅在指针模式记录按键时的目标。
+            let pointer = defaults.focusedWindowTarget == .pointer ? pointerDisplay() : nil
+            return notifications.post(name: .dockEchoMoveFocusedWindowRequested, object: registration,
+                                      userInfo: pointer.map { [ShortcutConstants.displayIDKey: $0] })
         }
         guard canRecord(action), let id = pointerDisplay(), id != 0 else { return }
         notifications.post(name: request, object: nil, userInfo: [ShortcutConstants.displayIDKey: id])
