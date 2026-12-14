@@ -1,10 +1,55 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import XCTest
 @testable import DockEcho
 
 @MainActor
 final class WindowPinShortcutTests: XCTestCase {
+    func testCommandsOpenExistingListAndFocusTheExactRemoteTwin() throws {
+        let host = try PinHost()
+        let f = ShortcutFixture()
+        defer { host.stop(); f.cleanUp() }
+        let keys = DockEchoShortcuts(defaults: host.defaults, registrar: f.registrar, notifications: f.center) { f.display }
+        let settings = DockEchoSettings.isolated(host.defaults, shortcuts: keys, privacy: host.privacy)
+        let app = AppDelegate(settings: settings, notifications: f.center, windowPins: host.controller)
+        let menu = app.startCommands()
+        defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        settings.previews.windowPinsOnCopies = false
+        try host.save(0, name: "")
+        try host.save(1, name: "")
+        keys.beginRecording(.openWindowPins)
+        keys.finishRecording(f.first)
+        let press = try XCTUnwrap(f.registrar.callbacks[f.first])
+        f.display = .max
+        press()
+        XCTAssertNil(host.controller.panel)
+        f.display = ScreenGeometry.displayID(host.screen)
+        press()
+        let list = try host.loaded()
+        XCTAssertEqual(list.rows.map(\.result.window.title), ["同名标题", "同名标题"])
+        try list.press(kVK_DownArrow)
+        try list.press(kVK_Return)
+        host.wait { host.focused.count == 1 }
+        XCTAssertTrue(CFEqual(try XCTUnwrap(host.focused.first).element, host.windows.elements[1]))
+
+        let item = try XCTUnwrap(menu.item(withTitle: WindowPinDefaults.menuTitle))
+        menu.performActionForItem(at: menu.index(of: item))
+        XCTAssertEqual(try host.loaded().rows.map(\.pin.id), host.controller.pins.entries.map(\.id))
+        host.privacy.presentationProtected = true
+        XCTAssertNil(host.controller.panel)
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+        press()
+        XCTAssertNil(host.controller.panel)
+        host.privacy.presentationProtected = false
+        try XCTUnwrap(f.registrar.callbacks[f.first])()
+        XCTAssertEqual(try host.loaded().rows.count, 2)
+        settings.previews.windowPinsEnabled = false
+        XCTAssertNil(host.controller.panel)
+        XCTAssertTrue(host.controller.pins.entries.isEmpty)
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+    }
+
     func testOptInConflictAndLocalOnlyPreferenceAcrossRestart() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
