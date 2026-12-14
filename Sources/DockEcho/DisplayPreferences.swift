@@ -11,6 +11,8 @@ struct DisplayPreferences: Codable, Equatable {
     var alignment = DockAlignment.center
     var edgeDistance = DockEdgeDistance.initial
     var autohide: Bool?
+    var revealDelay = DockRevealDelay.system
+    var retractDelay = DockRetractDelay.ms150
     var tileSize: CGFloat?
     var iconSpacing = DockIconSpacing.standard
     var hoverMagnification = DockMagnification.system
@@ -83,6 +85,8 @@ struct DisplayPreferences: Codable, Equatable {
         settings.customMagnification = hoverMagnification == .custom ? magnificationFactor : nil
         if let orientation { settings.orientation = orientation }
         if let autohide { settings.autohide = autohide }
+        settings.revealDelay = revealDelay
+        settings.retractDelay = retractDelay
         if let tileSize, DisplayPreferenceConstants.iconSizes.contains(tileSize) {
             settings.tileSize = tileSize
             settings.largeSize = max(settings.largeSize, tileSize)
@@ -106,6 +110,8 @@ extension DisplayPreferences {
             edgeDistance = distance
         }
         autohide = try? values.decode(Bool.self, forKey: .autohide)
+        revealDelay = (try? values.decode(DockRevealDelay.self, forKey: .revealDelay)) ?? .system
+        retractDelay = (try? values.decode(DockRetractDelay.self, forKey: .retractDelay)) ?? .ms150
         tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
         iconSpacing = (try? values.decode(DockIconSpacing.self, forKey: .iconSpacing)) ?? .standard
         hoverMagnification = (try? values.decode(DockMagnification.self, forKey: .hoverMagnification)) ?? .system

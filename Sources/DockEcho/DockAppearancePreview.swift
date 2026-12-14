@@ -64,6 +64,40 @@ struct HoverNameSample: View {
     }
 }
 
+/// 仅在指针进出时等一次。换向、换设置或离开页面由 SwiftUI 取消等待，不启动副本或动画。
+struct AutohideSample: View {
+    let reveal: TimeInterval
+    let retract: TimeInterval
+    @State private var inside = false
+    @State private var shown = false
+
+    var body: some View {
+        HStack(spacing: SettingsWindowLayout.iconGap) {
+            Text("在这里停留，再移开").font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            HStack(spacing: SettingsWindowLayout.labelGap) {
+                ForEach(DockPreviewSample.items.prefix(3), id: \.id) { item in
+                    Image(nsImage: IconCache.image(for: item)).resizable()
+                        .frame(width: SettingsWindowLayout.iconSize, height: SettingsWindowLayout.iconSize)
+                }
+            }
+            .opacity(shown ? 1 : 0)
+        }
+        .padding(SettingsWindowLayout.labelGap)
+        .frame(width: DisplayPreferenceConstants.controlWidth)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: SettingsWindowLayout.iconRadius))
+        .contentShape(Rectangle())
+        .accessibilityHidden(true)
+        .onHover { inside = $0 }
+        .task(id: inside) { [inside] in
+            guard inside != shown,
+                  let ns = UInt64(exactly: ((inside ? reveal : retract) * Double(NSEC_PER_SEC)).rounded()) else { return }
+            if ns > 0 { try? await Task.sleep(nanoseconds: ns) }
+            if !Task.isCancelled { shown = inside }
+        }
+    }
+}
+
 /// 用固定的示意屏幕和色条表达方位，不创建副本，也不读取图标、窗口或桌面。
 struct DockPlacementPreview: View {
     let edge: DockOrientation

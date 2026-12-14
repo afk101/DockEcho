@@ -43,6 +43,8 @@ struct DockPlacement {
             // 同屏替代必须保持旧的居中位置与离边距离，不改变底图采样区域。
             settings.alignment = .center
             settings.edgeDistance = DockEdgeDistance.initial
+            settings.revealDelay = .system
+            settings.retractDelay = .ms150
         } else {
             let thickness = DockMetrics(settings: settings).shelfThickness
             if thickness > depth {

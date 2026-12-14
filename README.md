@@ -201,6 +201,14 @@ available edge, and a copy over the native Dock keeps the default alignment and
 gap without overwriting your choices. To reveal a hidden copy, point to the
 physical screen edge near the shelf. Clicks in the gap pass through.
 
+Under **自动隐藏**, set **出现延迟** (reveal) and **收起延迟** (retract)
+separately for each display. Reveal follows macOS by default. Choose **立即**
+for the next pointer check or **0.3 秒** to ignore brief passes over the edge.
+Retraction waits 0.15 seconds by default; try 0.4 or 0.8 seconds for more time
+to reach a preview. Hover over **延迟示例** to try the timing without waking a
+copy. These choices stay saved but don't affect overlap hiding or the native
+Dock display.
+
 Select a display and search for **图标间距** (icon spacing). Choose **紧凑** (compact),
 **标准** (standard, the default) or **宽松** (loose) independently of the shelf style.
 **图标大小** keeps your choice or follows macOS. **实际** shows the resting icon size

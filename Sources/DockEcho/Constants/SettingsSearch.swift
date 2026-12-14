@@ -103,6 +103,10 @@ enum SettingsSearchIndex {
         add(DockAlignment.searchKey, .displays, display, DockAlignment.title, "本屏 副本 位置 左 中 右 上 下 居中 布局示意")
         add(DockEdgeDistance.searchKey, .displays, display, DockEdgeDistance.title, "本屏 副本 离边距离 距屏边距离 贴边 间隙")
         add("autohide", .displays, display, "自动隐藏", "跟随系统", after: "overlap")
+        add(DockRevealDelay.searchKey, .displays, display, DockRevealDelay.title,
+            "本屏 自动隐藏 屏边 停留 唤出延迟 立即 跟随系统 0.3 秒", after: "autohide")
+        add(DockRetractDelay.searchKey, .displays, display, DockRetractDelay.title,
+            "本屏 自动隐藏 离开 隐藏延迟 0.15 0.4 0.8 秒", after: "autohide")
         add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")
         add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸 设定 实际 自动缩小 空间不足")
         add("icon-spacing", .displays, display, DockIconSpacing.title, "本屏 紧凑 标准 宽松 间隔")

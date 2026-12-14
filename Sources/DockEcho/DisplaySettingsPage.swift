@@ -163,6 +163,21 @@ final class DisplaySettingsModel: ObservableObject {
         return status.title + "。" + status.detail
     }
 
+    /// 搜索和表单使用同一个前置条件；暂停期间仍显示本屏保存的两项选择。
+    func delayPrerequisite(_ controller: DockController) -> (key: String, hint: String)? {
+        if let selectionHint { return ("screen", selectionHint) }
+        if controller.copiesHidden { return ("hide", "所有副本已暂时隐藏。请先恢复显示。") }
+        if !profile.isEnabled { return ("enabled", "请先开启“在此屏幕显示副本”。") }
+        if profile.hideOnOverlap { return ("overlap", "重叠时优先让位，不使用这两项延迟。") }
+        if let selected, controller.sharesSystemDock(selected) {
+            return (CopyStatus.searchKey, "与系统程序坞同屏时，暂不使用自定延迟。")
+        }
+        if !(profile.autohide ?? controller.settings.autohide) {
+            return ("autohide", profile.autohide == nil ? "系统未开启自动隐藏。可在本屏单独开启。" : "请先开启本屏的自动隐藏。")
+        }
+        return nil
+    }
+
     private var editGlobal: Binding<DockStyle> {
         Binding(get: { self.globalStyle }, set: { value in
             let old = self.globalStyle
@@ -425,7 +440,7 @@ struct DisplaySettingsPage: View {
         }
         placementRows(profile, layout: layout)
         Divider()
-        SettingsRow("自动隐藏", detail: overlap ? "关闭下方选项后恢复。" : nil) {
+        SettingsRow("自动隐藏", detail: overlap ? "关闭“窗口重叠时隐藏”后恢复。" : nil) {
             Picker("自动隐藏", selection: profile.autohide) {
                 Text("跟随系统").tag(Bool?.none)
                 Text("开启").tag(Bool?.some(true))
@@ -435,6 +450,7 @@ struct DisplaySettingsPage: View {
             .frame(width: DisplayPreferenceConstants.controlWidth)
             .disabled(overlap)
         }
+        delayRows(profile)
         Divider()
         SettingsToggle("窗口重叠时隐藏", detail: """
             窗口挡住副本时收起，移开后恢复。指向屏幕边缘可临时唤出。
@@ -457,6 +473,41 @@ struct DisplaySettingsPage: View {
             }
             // 只改了间距也会启用重置；⌘F 跳到此按钮后，原地禁用聚焦按钮会触发布局循环。
             .fixedSize().disabled(isDefault).id(isDefault)
+        }
+    }
+
+    @ViewBuilder
+    private func delayRows(_ profile: Binding<DisplayPreferences>) -> some View {
+        let prerequisite = model.delayPrerequisite(controller)
+        let reveal = prerequisite?.hint ?? (model.profile.revealDelay == .immediate
+            ? "触边后，下次检查时出现。" : "指针需在副本所在的屏边停留。")
+        let retract = prerequisite == nil ? "移向预览时，多留一点时间。" : "两项选择均已保留。"
+        Divider()
+        SettingsRow(DockRevealDelay.title, detail: reveal) {
+            Picker(DockRevealDelay.title, selection: profile.revealDelay) {
+                ForEach(DockRevealDelay.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+            .accessibilityHint(reveal)
+        }
+        .disabled(prerequisite != nil)
+        Divider()
+        SettingsRow(DockRetractDelay.title, detail: retract) {
+            Picker(DockRetractDelay.title, selection: profile.retractDelay) {
+                ForEach(DockRetractDelay.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+            .accessibilityHint(prerequisite?.hint ?? retract)
+        }
+        .disabled(prerequisite != nil)
+        if prerequisite == nil {
+            let show = model.profile.revealDelay.seconds(system: controller.settings.autohideDelay)
+            let hide = model.profile.retractDelay.seconds
+            SettingsRow("延迟示例", detail: "仅作示意，不唤出副本。") {
+                AutohideSample(reveal: show, retract: hide).id([show, hide])
+            }
         }
     }
 

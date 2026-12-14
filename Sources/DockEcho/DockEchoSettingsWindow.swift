@@ -235,6 +235,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     /// 搜索只指向前置控件，不切换屏幕、编辑范围或继承模式。
     private func displaySearchTarget(_ item: SettingsSearchItem, model: DisplaySettingsModel) -> SettingsSearchItem {
         if item.key == CopyStatus.searchKey { return item }
+        if item.key == DockRevealDelay.searchKey || item.key == DockRetractDelay.searchKey,
+           let prerequisite = model.delayPrerequisite(settings.controller) {
+            return SettingsSearchIndex.item(prerequisite.key) ?? item
+        }
         let local = item.section == ShelfEditor.display
         if let screen = SettingsSearchIndex.item("screen"),
            (model.selected == nil && item.section == screen.section) || (local && !model.canCustomize) {
@@ -250,6 +254,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func explanation(for item: SettingsSearchItem, at target: SettingsSearchItem, enabled: Bool) -> String {
+        if item.key == DockRevealDelay.searchKey || item.key == DockRetractDelay.searchKey,
+           let prerequisite = displayModel?.delayPrerequisite(settings.controller) {
+            return prerequisite.hint
+        }
         if target.key == "screen" {
             if let hint = displayModel?.selectionHint { return hint }
             if item.section == ShelfEditor.display { return ShelfEditor.temporary }

@@ -125,6 +125,46 @@ enum DockEdgeDistance {
     static let initial = 4
 }
 
+enum DockRevealDelay: String, CaseIterable, Codable {
+    case system, immediate, ms300
+
+    static let title = "出现延迟"
+    static let searchKey = "reveal-delay"
+
+    var label: String {
+        switch self {
+        case .system: "跟随系统"
+        case .immediate: "立即"
+        case .ms300: "0.3 秒"
+        }
+    }
+
+    func seconds(system: TimeInterval) -> TimeInterval {
+        switch self {
+        case .system: system
+        case .immediate: 0
+        case .ms300: 0.3
+        }
+    }
+}
+
+enum DockRetractDelay: String, CaseIterable, Codable {
+    case ms150, ms400, ms800
+
+    static let title = "收起延迟"
+    static let searchKey = "retract-delay"
+
+    var label: String { "\(seconds) 秒" }
+
+    var seconds: TimeInterval {
+        switch self {
+        case .ms150: 0.15
+        case .ms400: 0.4
+        case .ms800: 0.8
+        }
+    }
+}
+
 enum DockMagnification: String, CaseIterable, Codable {
     case system, off, custom
 

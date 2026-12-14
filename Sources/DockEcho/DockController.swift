@@ -55,8 +55,8 @@ final class DockWindow: NSPanel {
     private var isRevealed = true
     private(set) var overlapShelf: CGRect?  // Only the drawn shelf, in WindowServer coordinates.
     private var overlap = ShelfOverlap()
-    private var edgeSince: Date?
-    private var leaveSince: Date?
+    // 收起时只等连续触边，显示时只等连续离开。切换状态时丢弃上一段时间。
+    private var waitingSince: Date?
 
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
@@ -114,12 +114,14 @@ final class DockWindow: NSPanel {
     }
 
     override func orderOut(_ sender: Any?) {
+        waitingSince = nil
         root.icons.browser?.dismiss()
         root.icons.suspendTipAndPaging()
         super.orderOut(sender)
     }
 
     func screenWillChange() {
+        waitingSince = nil
         clearOverlap()
         root.icons.suspendTipAndPaging()
     }
@@ -144,11 +146,10 @@ final class DockWindow: NSPanel {
 
         let wasPaged = root.icons.pages.overflows
         let changedStrip = items != newItems || moved || settings.iconSpacing != fitted.iconSpacing
+        if moved || (!hideOnOverlap && (items != newItems || fitted != settings)) { waitingSince = nil }
         if moved && !placement.shelf.isEmpty {
             onPlacementChange?()
             root.icons.placementWillChange()
-            edgeSince = nil
-            leaveSince = nil
         }
         items = newItems
         reduceMotion = style.reduceMotion
@@ -286,8 +287,7 @@ final class DockWindow: NSPanel {
     private func setRevealed(_ revealed: Bool, animated: Bool) {
         let changed = isRevealed != revealed
         isRevealed = revealed
-        edgeSince = nil
-        leaveSince = nil
+        waitingSince = nil
         ignoresMouseEvents = !revealed
         if !revealed {
             root.icons.browser?.dismiss()
@@ -316,38 +316,40 @@ final class DockWindow: NSPanel {
         if !wants { root.icons.endHover() }
     }
 
+    private func elapsed(at now: Date) -> TimeInterval {
+        guard let waitingSince else { waitingSince = now; return 0 }
+        return now.timeIntervalSince(waitingSince)
+    }
+
     /// Called about 20 times per second while auto-hide is active.
     func autohideTick(mouse: NSPoint, now: Date = Date()) {
         if overlapShelf != nil {
             overlap.expire(at: now)
             guard overlap.confirmed else {
                 if !isRevealed { setRevealed(true, animated: false) }
-                leaveSince = nil
+                waitingSince = nil
                 return
             }
         } else if !settings.autohide { return }
+        let browsing = (overlapShelf == nil || root.icons.pages.overflows) && root.icons.browser != nil
         if root.icons.holdsShelfOpen || holdsPreview?() == true ||
-            root.icons.panels.dragWindows?.owns(self) == true || (root.icons.pages.overflows && root.icons.browser != nil) {
-            leaveSince = nil
+            root.icons.panels.dragWindows?.owns(self) == true || browsing {
+            waitingSince = nil
             return
         }
         if isRevealed {
             // 从物理屏边到放大图标的整段都保持显示，空隙不参与 pointerTick 命中。
             let active = placement.band(along: placement.shelf, depth: placement.inset + metrics.overhang + 12,
                                         extra: metrics.base * 2)
-            if active.contains(mouse) {
-                leaveSince = nil
-            } else {
-                if leaveSince == nil { leaveSince = now }
-                if now.timeIntervalSince(leaveSince!) > 0.15 { setRevealed(false, animated: true) }
-            }
+            if active.contains(mouse) { waitingSince = nil; return }
+            let delay = overlapShelf == nil ? settings.retractDelay : .ms150
+            if elapsed(at: now) > delay.seconds { setRevealed(false, animated: true) }
         } else if atRevealEdge(mouse) {
-            if edgeSince == nil { edgeSince = now }
-            if overlapShelf != nil || now.timeIntervalSince(edgeSince!) >= settings.autohideDelay {
+            if overlapShelf != nil || elapsed(at: now) >= settings.revealDelay.seconds(system: settings.autohideDelay) {
                 setRevealed(true, animated: true)
             }
         } else {
-            edgeSince = nil
+            waitingSince = nil
         }
     }
 }
@@ -575,6 +577,8 @@ final class DockController: ObservableObject {
                 old.preferences.orientation = profile.preferences.orientation
                 old.preferences.alignment = profile.preferences.alignment
                 old.preferences.edgeDistance = profile.preferences.edgeDistance
+                old.preferences.revealDelay = profile.preferences.revealDelay
+                old.preferences.retractDelay = profile.preferences.retractDelay
                 old.preferences.tileSize = profile.preferences.tileSize
                 old.preferences.iconSpacing = profile.preferences.iconSpacing
                 old.preferences.hoverMagnification = profile.preferences.hoverMagnification
@@ -1126,6 +1130,12 @@ final class DockController: ObservableObject {
 
     var hasVisibleCopies: Bool { windows.values.contains { $0.copyStatus == .shown } }
 
+    /// 同屏副本即使已经显示，也不能用普通副本的延迟覆盖原行为。
+    func sharesSystemDock(_ display: DisplayChoice) -> Bool {
+        guard let id = fallbackDisplay ?? realDock.dockDisplay else { return false }
+        return profiles[id]?.key == display.id
+    }
+
     /// 只读当前选择与上次实际决策。换屏尚未完成、键冲突或窗口未就绪时，不借用别屏的状态。
     func copyStatus(for display: DisplayChoice) -> CopyStatus {
         guard !privacy.presentationProtected, !changingScreens, !display.id.isEmpty else { return .unknown }
@@ -1168,9 +1178,10 @@ final class DockController: ObservableObject {
         guard autohideTimer == nil else { return }
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
+                guard let self else { return }
                 let mouse = NSEvent.mouseLocation
-                self?.windows.values.forEach {
-                    $0.autohideTick(mouse: mouse)
+                self.windows.values.forEach {
+                    if !self.changingScreens { $0.autohideTick(mouse: mouse) }
                     $0.pointerTick(mouse: mouse)
                 }
             }

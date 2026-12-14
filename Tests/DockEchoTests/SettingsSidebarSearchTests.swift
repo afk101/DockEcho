@@ -74,6 +74,35 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testAutohideDelaySearchFindsThePrerequisiteThenEditsOnlyTheSelectedCopy() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "Studio A", frame: .zero)
+        let b = DisplayChoice(id: UUID().uuidString, name: "Studio B", frame: .zero)
+        screen.owner.connectedDisplays = { [a, b] }
+        for (query, key) in [("出现延迟", "autohide"), ("出现延迟", DockRevealDelay.searchKey),
+                             ("收起延迟", DockRetractDelay.searchKey)] {
+            let row = try screen.find(query, at: key, page: .displays, in: f)
+            let picker = try XCTUnwrap(row.control as? NSSegmentedControl)
+            XCTAssertTrue(screen.window.firstResponder === picker)
+            XCTAssertEqual(picker.selectedSegment, 0)
+            try screen.key("\u{f703}", 124)
+            try screen.key(" ", 49)
+        }
+        let profile = DisplayPreferences(autohide: true, revealDelay: .immediate, retractDelay: .ms400)
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults), profile)
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + b.id))
+        let overlap = try screen.find("窗口重叠时隐藏", at: "overlap", page: .displays, in: f)
+        try XCTUnwrap(overlap.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        _ = try screen.find("收起延迟", at: "overlap", page: .displays, in: f)
+        var retained = profile
+        retained.hideOnOverlap = true
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults), retained)
+    }
+
     func testFolderScopeSearchStopsAtPrerequisitesAndEditsOnlyTheSelectedRow() throws {
         let f = ShortcutFixture(), files = try TrayCopyFixture()
         defer { f.cleanUp() }

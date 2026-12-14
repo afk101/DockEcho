@@ -256,7 +256,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let sample = try XCTUnwrap(ui.controls(DockShelfView.self).first)
         let size = sample.bounds.size
         XCTAssertEqual(sample.layer?.cornerRadius, 12)
-        let defaultSegments = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0]
+        let defaultSegments = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0]
         XCTAssertEqual(controls(NSSegmentedControl.self, in: first).map(\.selectedSegment), defaultSegments)
         let names: NSSegmentedControl = try target("hover-name", in: first)
         XCTAssertEqual((0..<names.segmentCount).map { names.label(forSegment: $0) }, ["原样", "停留后", "关闭"])
@@ -313,7 +313,8 @@ final class DisplaySettingsPageTests: XCTestCase {
         first.close()
 
         let again = try open()
-        XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment), [0, 0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 2, 0, 0])
+        XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment),
+                       [0, 0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 2, 0, 0, 0, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .off, .off])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
         XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, alignment: .end, edgeDistance: 16,
