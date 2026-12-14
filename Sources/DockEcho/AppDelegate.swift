@@ -141,6 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
                                   name: .dockEchoActivatePinRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(browseCopy(_:)),
+                                  name: .dockEchoBrowseCopyRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
                                                name: UserDefaults.didChangeNotification, object: controller.defaults)
         NotificationCenter.default.addObserver(self, selector: #selector(menuTracking(_:)),
@@ -151,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if protected { self?.dismissTransientUI() }
             self?.refreshCommands()
         }
+        settings.system.shortcuts.onBrowseInvalidated = { [weak self] in self?.controller.panels.browser?.dismiss() }
         settings.system.shortcuts.start(pinSets: controller.panels.pinSets)
 
         mainMenu.delegate = self
@@ -232,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         idleSleep.didExpire = nil
         idleSleep.stop()
         settings.system.shortcuts.stop()
+        settings.system.shortcuts.onBrowseInvalidated = nil
         presentationObservation = nil
         NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSMenu.didEndTrackingNotification, object: nil)
@@ -254,6 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenToolsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoBrowseCopyRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         runningMenu.removeAllItems()
         // A retained menu must release the reusable command rows before the next startCommands.
@@ -504,6 +509,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pointer = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID
         focusedMove.move(pointer: pointer) { [weak self] in
             self?.settings.system.shortcuts.isCurrent(registration, for: .moveFocusedWindow) == true
+        }
+    }
+
+    @objc private func browseCopy(_ note: Notification) {
+        guard commandsStarted, trackingMenu == nil, NSApp.modalWindow == nil,
+              let registration = note.object as? UUID,
+              let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID else { return }
+        controller.browseCopy(on: id) { [weak self] in
+            self?.settings.system.shortcuts.isCurrent(registration, for: .browseCopy) == true
         }
     }
 

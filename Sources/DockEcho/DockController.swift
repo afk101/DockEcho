@@ -7,6 +7,7 @@ final class DockPanels {
     let defaults: UserDefaults
     weak var windowPins: WindowPinController?
     weak var menuSearch: MenuSearchController?
+    var browser: CopyBrowser?
     var dragWindows: DragWindowController?
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)
@@ -87,6 +88,18 @@ final class DockWindow: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    var visibleIcons: IconsView? {
+        guard isVisible, isOnActiveSpace, isRevealed, alphaValue > 0, !isMiniaturized, root.icons.window === self,
+              !root.icons.isHiddenOrHasHiddenAncestor, !root.icons.holdsShelfOpen else { return nil }
+        root.layoutSubtreeIfNeeded()
+        return root.icons
+    }
+
+    override func orderOut(_ sender: Any?) {
+        root.icons.browser?.dismiss()
+        super.orderOut(sender)
+    }
+
     func update(items source: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
                 centerTiles: Bool = false, style: DockStyle = DockStyle(), hideOnOverlap: Bool = false,
                 resizingIcons: Bool = false) {
@@ -142,6 +155,7 @@ final class DockWindow: NSPanel {
             root.layoutSubtreeIfNeeded()
             root.icons.resumeHover(atWindowPoint: convertPoint(fromScreen: mouseLocation()))
         }
+        root.icons.browser?.refresh()
     }
 
     func resetHover() { root.icons.resetHover() }
@@ -266,7 +280,10 @@ final class DockWindow: NSPanel {
         edgeSince = nil
         leaveSince = nil
         ignoresMouseEvents = !revealed
-        if !revealed { root.icons.resetHover() }
+        if !revealed {
+            root.icons.browser?.dismiss()
+            root.icons.resetHover()
+        }
         if animated && !reduceMotion {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = overlapShelf == nil ? max(0.05, 0.25 * settings.autohideTimeModifier)
@@ -636,6 +653,7 @@ final class DockController: ObservableObject {
     /// transient list of screens: reconcile once things settle, then once more a bit later.
     @objc private func screensChanged() {
         changingScreens = true
+        panels.browser?.dismiss()
         clearBadges()
         cancelWindowRead()
         windows.values.forEach { $0.clearOverlap() }
@@ -651,6 +669,7 @@ final class DockController: ObservableObject {
     }
 
     private func presentationChanged(_ protected: Bool) {
+        if protected { panels.browser?.dismiss() }
         shelf = ShelfFolders.load(defaults) ?? ShelfFolders()
         // A relayout normally resumes a hover. This transition must require a fresh pointer event.
         hoverSource = nil
@@ -811,6 +830,32 @@ final class DockController: ObservableObject {
         return items
     }
 
+    /// 只借用按键时已显示的这一个副本。后续按键既不重读指针，也不创建或唤出副本。
+    func browseCopy(on id: CGDirectDisplayID, isCurrent: @escaping () -> Bool) {
+        guard panels.browser == nil, id != 0, let copy = windows[id], let icons = copy.visibleIcons else { return }
+        let screen = { [weak self, weak copy] () -> NSScreen? in
+            guard let self, let copy, isCurrent(), !self.changingScreens, !self.copiesHidden,
+                  !self.defaults.presentationProtected, self.panels.dragWindows?.active != true,
+                  self.windows[id] === copy, copy.displayID == id, copy.visibleIcons != nil,
+                  let screen = self.connectedScreens().first(where: { ScreenGeometry.displayID($0) == id }),
+                  let profile = self.profiles[id], profile.key == self.displayKey(screen),
+                  copy.iconLayout?.screenFrame == screen.frame,
+                  self.realDock.dockDisplay != id || self.cover.coveredDisplay == id else { return nil }
+            let display = DisplayPreferences.load(for: profile.key, defaults: self.defaults)
+            guard display.isEnabled, display.pinSetID == profile.preferences.pinSetID else { return nil }
+            return screen
+        }
+        guard screen() != nil, let first = CopySelection.first(in: icons) else { return }
+        dismissPreviews()
+        icons.prepareToBrowse()
+        let browser = CopyBrowser(icons: icons, selection: first, screen: screen) { [weak self] item, screen in
+            guard let self else { return }
+            self.activateItem(item, GeneralPreference.openOnClickedDisplay.value(in: self.defaults) ? screen : nil)
+        }
+        panels.browser = browser
+        browser.show()
+    }
+
     /// Number the saved slots, not the strip: the strip omits invalid pins and adds running apps.
     func activatePin(at index: Int, on id: CGDirectDisplayID) {
         guard ShortcutConstants.pinCodes.indices.contains(index), panels.pinSets.canSwitch,
@@ -828,7 +873,7 @@ final class DockController: ObservableObject {
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
-        guard !privacy.presentationProtected, panels.dragWindows?.active != true,
+        guard panels.browser == nil, !privacy.presentationProtected, panels.dragWindows?.active != true,
               previews?.isChoosing != true, !MouseShortcuts.waitingForChoice else { return }
         switch hover {
         case .app, .folder:
@@ -910,7 +955,10 @@ final class DockController: ObservableObject {
                     guard let self, let window, self.windows[id] === window else { return }
                     self.routeHover(target, from: window)
                 }
-                window.onIconClick = { [weak self] in self?.dismissPreviews() }
+                window.onIconClick = { [weak self] in
+                    self?.panels.browser?.dismiss()
+                    self?.dismissPreviews()
+                }
                 window.onChooseWindow = { [weak self, weak window] item, target, fallback in
                     guard let self, let window, self.windows[id] === window, !self.changingScreens else { return true }
                     self.dismissPreviews()

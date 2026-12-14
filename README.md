@@ -49,8 +49,8 @@ Under **通用 → 迁移通用设置**, use **导出设置…** to save a new l
 On the other Mac, choose **导入预览…** and check only the changes you want.
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
 device identities, permissions or login items travel with the file. Version 1 still
-includes only the copy, tray and window-search shortcuts. The pinned-window, focused-window,
-tools and presentation protection shortcuts stay local.
+includes only the show/hide copies, tray and window-search shortcuts. The pinned-window,
+focused-window, tools, presentation protection and copy browsing shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 Under **系统与快捷键 → 全局快捷键**, switch off a recorded shortcut to keep its
@@ -244,6 +244,13 @@ To open a pinned app by number, choose modifiers in **系统与快捷键 → 全
 (off by default). Press them with **1–9** for the corresponding slot in the custom set on
 the display under the pointer. Missing apps keep their numbers. System pins and running
 apps outside the set never count. See [examples and limits](docs/settings.md#按数字打开本屏固定应用).
+
+To browse **all visible apps**, including unpinned ones, record **系统与快捷键 → 全局快捷键 → 浏览本屏副本**
+(unassigned by default). Press the shortcut with the pointer on a display that already shows a copy.
+Follow the focus ring and app name: use ←/→ along the bottom or ↑/↓ on either side.
+Return opens the selected installation directly. Esc exits without opening anything.
+The selection stays on that display. The shortcut never reveals a hidden copy, takes over the
+macOS Dock or runs during presentation protection. [Details](docs/settings.md#用方向键浏览本屏副本).
 
 ## Windows under a copy
 macOS keeps filled, zoomed and tiled windows clear of the real Dock only: on the other

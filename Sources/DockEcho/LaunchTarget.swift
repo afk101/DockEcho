@@ -23,6 +23,21 @@ struct LaunchTarget: Codable, Equatable {
     private let document: FileTrayItem?
     var url: URL { document?.url ?? application.url }
 
+    /// 浏览时也用固定项的精确安装校验。系统访达是 FNDR，只在副本上接受，不放宽工具集或启动组的添加规则。
+    init?(copyApplication url: URL) {
+        guard url == TrashMenuConstants.finderURL else {
+            guard let target = try? Self(.application, url: url) else { return nil }
+            self = target
+            return
+        }
+        let finder = DockItem(id: TrashMenuConstants.finderID, url: url, name: "", isRunning: true, kind: .app)
+        guard let target = ApplicationTarget(finder) else { return nil }
+        kind = .application
+        application = target
+        executable = nil
+        document = nil
+    }
+
     init(_ kind: Kind, url: URL, openWith app: URL? = nil) throws {
         self.kind = kind
         document = kind == .application ? nil : try Self.localDocument(url, kind: kind)

@@ -16,6 +16,7 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private var windowPinsAvailable = false
     @Published private var focusedMoveAvailable = false
     @Published private var toolsAvailable = false
+    @Published private var browseAvailable = false
     @Published private(set) var pinsAvailable = false
     @Published private(set) var pinModifiers: UInt32?
     @Published private(set) var pinFeedback: String?
@@ -24,7 +25,14 @@ final class DockEchoShortcuts: ObservableObject {
     private let registrar: ShortcutRegistrar
     private let notifications: NotificationCenter
     private let pointerDisplay: () -> CGDirectDisplayID?
-    private var registrations: [ShortcutAction: Registration] = [:]
+    var onBrowseInvalidated: (() -> Void)?
+    private var registrations: [ShortcutAction: Registration] = [:] {
+        didSet {
+            if let old = oldValue[.browseCopy], old.id != registrations[.browseCopy]?.id {
+                onBrowseInvalidated?()
+            }
+        }
+    }
     private var observer: AnyCancellable?
     private var pinRegistrations: [ShortcutKey: Registration] = [:]
     private var pinSets: PinSetStore?
@@ -84,6 +92,12 @@ final class DockEchoShortcuts: ObservableObject {
         refreshFileTray()
         refreshPins()
         let protected = defaults.presentationProtected
+        let browse = !protected
+        if browseAvailable != browse {
+            browseAvailable = browse
+            if !browse && recording == .browseCopy { cancelRecording() }
+            restore(.browseCopy)
+        }
         let move = !PreviewPrivacyRules(defaults).blocksPreviews
         if focusedMoveAvailable != move {
             focusedMoveAvailable = move
@@ -193,6 +207,7 @@ final class DockEchoShortcuts: ObservableObject {
         case .openWindowPins: return windowPinsAvailable
         case .moveFocusedWindow: return focusedMoveAvailable
         case .openTools: return toolsAvailable
+        case .browseCopy: return browseAvailable
         }
     }
 
@@ -334,6 +349,10 @@ final class DockEchoShortcuts: ObservableObject {
         case .openWindowSearch: request = .dockEchoOpenWindowSearchRequested
         case .openWindowPins: request = .dockEchoOpenWindowPinsRequested
         case .openTools: request = .dockEchoOpenToolsRequested
+        case .browseCopy:
+            guard let id = pointerDisplay(), id != 0 else { return }
+            return notifications.post(name: .dockEchoBrowseCopyRequested, object: registration,
+                                      userInfo: [ShortcutConstants.displayIDKey: id])
         case .moveFocusedWindow:
             // 下一屏以焦点窗为准，不能依赖指针所在屏。仅在指针模式记录按键时的目标。
             let pointer = defaults.focusedWindowTarget == .pointer ? pointerDisplay() : nil

@@ -898,6 +898,29 @@ private extension SearchSettingsUI {
 }
 
 extension SettingsSidebarSearchTests {
+    func testBrowseCopySearchRecordsALocalShortcutWithNoPinSet() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let key = "browse-copy-shortcut"
+        let location = try screen.find("浏览本屏副本", at: key, page: .system, in: f)
+        let button = try XCTUnwrap(location.control as? ShortcutRecordButton)
+        XCTAssertEqual(button.accessibilityLabel(), "浏览本屏副本：录制…")
+        XCTAssertTrue(button.accessibilityHelp()?.contains("指针所在屏") == true)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        let keys = screen.settings.system.shortcuts
+        XCTAssertNil(keys.choices[button.command])
+        try screen.key(" ", 49)
+        XCTAssertEqual(keys.recording, button.command)
+        XCTAssertTrue(screen.window.performKeyEquivalent(with: try screen.event("t", f.second.code, flags: [.control, .shift])))
+        screen.ui.settle()
+        let saved = try screen.find("方向键 录制", at: key, page: .system, in: f)
+        XCTAssertEqual((saved.control as? NSSwitch)?.state, .on)
+        XCTAssertEqual(keys.choices[button.command], ShortcutPreference(key: f.second, enabled: true))
+        XCTAssertFalse(SettingsArchive(defaults: f.defaults).items.contains { $0.id == button.command.rawValue })
+    }
+
     func testFindAndRecordPresentationShortcutWithoutTurningOnProtection() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

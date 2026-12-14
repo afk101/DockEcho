@@ -177,7 +177,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
         bounceObserver = NotificationCenter.default.addObserver(forName: .dockBounce, object: nil, queue: .main) { [weak self] note in
             guard let self, let id = note.object as? String,
-                  self.metrics.settings.launchAnimation,
+                  self.browser == nil, self.metrics.settings.launchAnimation,
                   self.items.contains(where: { $0.id == id }) else { return }
             self.bounceStart[id] = Date()
             self.driver.start()
@@ -253,6 +253,23 @@ final class IconsView: NSView, NSMenuDelegate {
         anchor = nil
         driver.stop()
         relayout()
+    }
+
+    var browser: CopyBrowser? { panels.browser?.icons === self ? panels.browser : nil }
+    var increasedContrast: Bool { style.increaseContrast }
+
+    func prepareToBrowse() {
+        mouseShortcuts.interrupt()
+        bounceStart.removeAll()
+        resetHover()
+    }
+
+    /// rects 按底栏从左到右、侧栏从上到下排列。用实际绘制区域，不用更宽的鼠标命中区。
+    func visibleAppFrame(at index: Int) -> NSRect? {
+        guard items.indices.contains(index), items[index].kind == .app, rects.indices.contains(index),
+              let tile = tileLayers[index], tile.contents != nil, !tile.isHidden,
+              !rects[index].isEmpty, visibleRect.contains(rects[index]), let window else { return nil }
+        return window.convertToScreen(convert(rects[index], to: nil))
     }
 
     /// Swap only the changed icon bitmaps; keep hover, magnification and bounce intact.
@@ -427,6 +444,7 @@ final class IconsView: NSView, NSMenuDelegate {
     func updateShelfStyle(_ next: DockStyle) {
         let previous = style
         style = next
+        browser?.refresh()
         if previous.reduceTransparency != next.reduceTransparency { updateTipBackground() }
         if previous.appearance.theme != next.appearance.theme || previous.usesSolidShelf != next.usesSolidShelf {
             updateIndicatorInk()
@@ -699,6 +717,7 @@ final class IconsView: NSView, NSMenuDelegate {
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
 
     override func mouseMoved(with event: NSEvent) {
+        guard browser == nil else { return }
         let p = convert(event.locationInWindow, from: nil)
         // The window reaches far above the shelf (magnified icons, bounce, labels): only that
         // zone counts, as with the real Dock.
@@ -912,7 +931,8 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        draggingUpdated(sender)
+        panels.browser?.dismiss()
+        return draggingUpdated(sender)
     }
 
     override func wantsPeriodicDraggingUpdates() -> Bool { true }

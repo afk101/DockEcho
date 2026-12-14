@@ -4,7 +4,7 @@ import Foundation
 /// Reuse the launch group's package + executable identity, never its open action.
 extension LaunchTarget {
     var isInstalledApp: Bool {
-        kind == .application && (try? LaunchTarget(.application, url: url)) == self
+        kind == .application && LaunchTarget(copyApplication: url) == self
     }
 }
 

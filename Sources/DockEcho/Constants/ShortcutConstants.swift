@@ -36,6 +36,7 @@ enum ShortcutAction: String, CaseIterable {
     case moveFocusedWindow = "shortcutMoveFocusedWindow"
     case openTools = "shortcutOpenTools"
     case enablePresentationProtection = "shortcutEnablePresentationProtection"
+    case browseCopy = "shortcutBrowseCopy"
 
     var title: String {
         switch self {
@@ -46,6 +47,7 @@ enum ShortcutAction: String, CaseIterable {
         case .moveFocusedWindow: return "移动当前窗口"
         case .openTools: return "打开小工具"
         case .enablePresentationProtection: return "开启演示保护"
+        case .browseCopy: return "浏览本屏副本"
         }
     }
 }
@@ -56,6 +58,9 @@ extension ShortcutConstants {
     static let windowPinShortcutID = "dockecho.settings.window-pin-shortcut"
     static let presentationShortcutKey = "presentation-shortcut"
     static let presentationShortcutHelp = "只能开启保护。请在菜单栏或“预览隐私”中关闭。"
+    static let browseKey = "browse-copy-shortcut"
+    static let browseHelp = "只浏览指针所在屏的可见副本。用方向键选应用，回车打开，Esc 退出。"
+    static let browsePaused = "演示保护期间暂停，保留原快捷键。"
     static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
     static let saveFailedUnset = "未能保存，快捷键仍未设置。"
     static let saveFailedDisabled = "未能保存，原快捷键仍处于停用状态。"
@@ -72,4 +77,14 @@ extension Notification.Name {
     static let dockEchoMoveFocusedWindowRequested = Notification.Name("DockEcho.moveFocusedWindowRequested")
     static let dockEchoOpenToolsRequested = Notification.Name("DockEcho.openToolsRequested")
     static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
+    static let dockEchoBrowseCopyRequested = Notification.Name("DockEcho.browseCopyRequested")
+}
+
+enum CopyFocusStyle {
+    static let ring: CGFloat = 2
+    static let prominentRing: CGFloat = 3
+    static let radiusFraction: CGFloat = 0.23
+    static let gap: CGFloat = 8
+    static let maxWidth: CGFloat = 240
+    static let padding = NSSize(width: 10, height: 4)
 }
