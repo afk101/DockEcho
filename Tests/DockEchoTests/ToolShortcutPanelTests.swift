@@ -208,6 +208,39 @@ final class ToolShortcutPanelTests: XCTestCase {
         XCTAssertTrue(hal.state.writes.isEmpty)
     }
 
+    func testMarkerAttachedAfterUpdateStillPositionsExactlyOnce() throws {
+        _ = NSApplication.shared
+        defer { f.cleanUp() }
+        let frame = try XCTUnwrap(viewport)
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.close() }
+        let ui = LaunchGroupUI(window: panel)
+        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: frame.size))
+        panel.contentView = scroll
+        let document = NSView(frame: NSRect(x: 0, y: 0, width: frame.width, height: 700))
+        scroll.documentView = document
+        let navigation = ToolPanelNavigation()
+        f.defaults.set(true, forKey: ToolPreferences.launcherKey)
+        f.defaults.set(ToolDestination.launcher.rawValue, forKey: ToolPreferences.shortcutDestinationKey)
+        let landing = ToolShortcutLanding(displayID: 42, defaults: f.defaults)
+        navigation.request = landing
+        let marker = ToolShortcutFocus.Marker(frame: NSRect(x: 0, y: 320, width: 280, height: 80))
+        let target = ToolShortcutFocus(navigation: navigation, request: landing, waiting: false)
+        marker.target = target
+        ui.settle()
+        XCTAssertNil(marker.window)
+        document.addSubview(marker)
+        ui.settle()
+        XCTAssertTrue(panel.firstResponder === marker)
+        XCTAssertEqual(scroll.contentView.bounds.minY, marker.frame.minY - ToolLayout.gap / 2, accuracy: 1)
+        scroll.contentView.scroll(to: .zero)
+        marker.target = target
+        ui.settle()
+        XCTAssertEqual(scroll.contentView.bounds.minY, 0, accuracy: 1)
+    }
+
     func testLateInitialAudioReadCannotReclaimLauncherFocusOrRevealItAgain() throws {
         _ = NSApplication.shared
         defer { clean() }

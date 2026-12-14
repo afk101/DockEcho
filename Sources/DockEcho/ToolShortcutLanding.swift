@@ -62,12 +62,28 @@ struct ToolShortcutFocus: NSViewRepresentable {
     func updateNSView(_ view: Marker, context: Context) {
         view.setAccessibilityLabel(request.notice ?? "小工具，\(request.destination.title)")
         view.setAccessibilityHelp(request.destination.focusHelp)
-        DispatchQueue.main.async { [weak view] in
-            if let view { navigation.position(view, for: request, waiting: waiting) }
-        }
+        view.target = self
     }
 
     final class Marker: NSView {
+        var target: ToolShortcutFocus? {
+            didSet { schedulePosition() }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            schedulePosition()
+        }
+
+        // SwiftUI 可能先更新背景，隔一轮布局才把它挂到窗口。两种顺序都只消费同一请求。
+        private func schedulePosition() {
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let target = self.target else { return }
+                target.navigation.position(self, for: target.request, waiting: target.waiting)
+            }
+        }
+
         override var acceptsFirstResponder: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
