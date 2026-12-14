@@ -169,6 +169,68 @@ final class PinSetStore: ObservableObject {
         save(next)
     }
 
+    struct CopyPinSwap: Equatable {
+        let display: String
+        let overrideID: UUID?
+        let group: PinSet
+        let item: DockItem
+        let source: Int
+        let wholeSet: Bool
+        let privacy: PreviewPrivacyRules
+
+        // 只限定目标。第 10 位以后的应用也可以和前 9 位交换。
+        var targets: Range<Int> {
+            let slots = group.applications.indices
+            return wholeSet ? slots : slots.prefix(CopyPinSwapDefaults.firstSlots)
+        }
+
+        func isProtected(_ index: Int) -> Bool {
+            privacy.excludedApps.contains(group.applications[index].application.identifier)
+        }
+
+        func canChoose(_ index: Int) -> Bool {
+            targets.contains(index) && index != source && !isProtected(index)
+                && group.applications[index].isInstalledApp
+        }
+    }
+
+    // 读取副本可回退全局，写入不能：拒绝损坏的选择和已删除的指定组。
+    private struct PinChoice: Decodable {
+        let isEnabled: Bool
+        let pinSetID: UUID?
+    }
+
+    func copyPinSwap(for item: DockItem, on display: String) -> CopyPinSwap? {
+        guard canSwitch, defaults.bool(forKey: CopyPinSwapDefaults.enabled),
+              item.kind == .app, !item.runningOnly, let pin = item.pin,
+              pin.url == item.url, pin.application.identifier == item.id,
+              defaults.data(forKey: PinSetDefaults.key) == saved else { return nil }
+        let key = DisplayPreferenceConstants.keyPrefix + display
+        var overrideID: UUID?
+        if let raw = defaults.object(forKey: key) {
+            guard let data = raw as? Data, let choice = try? PropertyListDecoder().decode(PinChoice.self, from: data),
+                  choice.isEnabled else { return nil }
+            overrideID = choice.pinSetID
+        }
+        guard let id = overrideID ?? catalog.selection, let group = groups.first(where: { $0.id == id }),
+              group.applications.count > 1, let source = group.applications.firstIndex(of: pin) else { return nil }
+        let rules = PreviewPrivacyRules(defaults)
+        let policy = PreviewPrivacyPolicy(rules: rules, displays: PreviewPrivacyDisplay.connected(checkMirrors: rules.hideMirrors))
+        guard policy.allowsPanel(on: display, bundleID: item.id), pin.isInstalledApp else { return nil }
+        return CopyPinSwap(display: display, overrideID: overrideID, group: group, item: item, source: source,
+                           wholeSet: defaults.bool(forKey: CopyPinSwapDefaults.wholeSet), privacy: rules)
+    }
+
+    func swap(_ request: CopyPinSwap, with target: Int) -> Bool {
+        guard copyPinSwap(for: request.item, on: request.display) == request,
+              request.canChoose(target), let i = groups.firstIndex(where: { $0.id == request.group.id })
+        else { return false }
+        var next = catalog
+        next.groups[i].applications.swapAt(request.source, target)
+        save(next)
+        return catalog == next
+    }
+
     func remove(_ app: LaunchTarget, from id: UUID) {
         edit(id) { $0.removeAll { $0 == app } }
     }
