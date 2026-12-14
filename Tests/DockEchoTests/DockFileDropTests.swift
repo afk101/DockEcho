@@ -31,6 +31,8 @@ final class DockFileDropTests: XCTestCase {
         drag.draggingLocation = NSPoint(x: view.bounds.midX, y: view.metrics.base / 2)
         XCTAssertTrue(drag.draggingPasteboard.writeObjects([FileManager.default.temporaryDirectory as NSURL]))
         XCTAssertNil(defaults.object(forKey: FileTrayConstants.openWithDropKey))
+        XCTAssertEqual(view.draggingEntered(drag), .copy)
+        defaults.set(false, forKey: FileTrayConstants.openWithDropKey)
         XCTAssertEqual(view.draggingEntered(drag), [])
         XCTAssertFalse(view.performDragOperation(drag))
         defaults.set(true, forKey: FileTrayConstants.openWithDropKey)

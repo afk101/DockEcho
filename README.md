@@ -301,7 +301,8 @@ To compare local images or read a PDF, enable **文件与暂存 → 悬停时浏
 Use ↑/↓ to switch files, ←/→ to turn pages and Space or Esc to return to the same list.
 Hovering alone does not claim Space. See [screenshots and local checks](.scratch/dockecho-suite/folder-files/README.md).
 
-Dropping onto apps is off until you enable **文件与暂存 → 拖到应用图标打开**. Saved choices are preserved.
+Drop a file or folder onto an app icon to open the original in that app. **文件与暂存 → 拖到应用图标打开**
+is on by default. If you previously turned it off, it stays off.
 The tray stores references in memory; dragging out only copies. The Trash is a separate move target.
 
 To copy a selection to several folders, enable the file tray and **文件与暂存 → 多目录复制**

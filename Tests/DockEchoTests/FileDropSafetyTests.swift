@@ -85,6 +85,9 @@ final class FileDropSafetyTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("测试 副本.txt")
         try "原件".write(to: file, atomically: true, encoding: .utf8)
+        let image = folder.appendingPathComponent("图标 原件.svg")
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg"/>"#
+        try svg.write(to: image, atomically: true, encoding: .utf8)
         let applications = try ["com.apple.finder", "com.apple.TextEdit"].map { id in
             let url = try XCTUnwrap(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id))
             return DockItem(id: id, url: url, name: id, isRunning: false, kind: .app)
@@ -93,7 +96,7 @@ final class FileDropSafetyTests: XCTestCase {
         let suite = UUID().uuidString
         view.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { view.defaults.removePersistentDomain(forName: suite) }
-        view.defaults.set(true, forKey: FileTrayConstants.openWithDropKey)
+        XCTAssertNil(view.defaults.object(forKey: FileTrayConstants.openWithDropKey))
         view.configure(items: applications, settings: DockSettings())
         var deliveries: [([URL], URL)] = []
         view.openDroppedFiles = { deliveries.append(($0, $1.url)) }
@@ -102,12 +105,13 @@ final class FileDropSafetyTests: XCTestCase {
         let layout = view.metrics.baseLayout(applications)
         drag.draggingLocation = NSPoint(x: (view.bounds.width - layout.total) / 2 + layout.centers[1],
                                         y: view.metrics.base / 2)
-        XCTAssertTrue(drag.draggingPasteboard.writeObjects([file as NSURL, folder as NSURL]))
+        XCTAssertTrue(drag.draggingPasteboard.writeObjects([image as NSURL, file as NSURL, folder as NSURL]))
         XCTAssertEqual(view.draggingEntered(drag), .copy)
         XCTAssertTrue(view.performDragOperation(drag))
         XCTAssertEqual(deliveries.count, 1)
-        XCTAssertEqual(deliveries.first?.0.map(\.path), [file.path, folder.path])
+        XCTAssertEqual(deliveries.first?.0.map(\.path), [image.path, file.path, folder.path])
         XCTAssertEqual(deliveries.first?.1, applications[1].url)
+        XCTAssertEqual(try String(contentsOf: image, encoding: .utf8), svg)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "原件")
 
         XCTAssertEqual(view.draggingEntered(drag), .copy)

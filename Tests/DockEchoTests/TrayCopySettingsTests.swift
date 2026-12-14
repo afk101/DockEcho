@@ -67,7 +67,8 @@ extension LaunchGroupUI {
         toggle.performClick(nil)
         ui.settle()
         XCTAssertTrue(f.defaults.trayCopyEnabled)
-        XCTAssertFalse(f.defaults.fileTrayEnabled || f.defaults.openFilesOnDrop)
+        XCTAssertFalse(f.defaults.fileTrayEnabled)
+        XCTAssertTrue(f.defaults.openFilesOnDrop)
         try ui.click("添加目录…")
         ui.waitForCopy { f.defaults.trayCopyFolders?.count == 2 }
         XCTAssertEqual(f.defaults.trayCopyFolders?.map(\.url.path), [a.path, b.path])

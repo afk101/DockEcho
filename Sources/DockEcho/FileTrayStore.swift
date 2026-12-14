@@ -8,7 +8,10 @@ extension UserDefaults {
     var fileTrayAvailable: Bool { fileTrayEnabled && !presentationProtected }
 
     var openFilesOnDrop: Bool {
-        object(forKey: FileTrayConstants.openWithDropKey) as? Bool ?? FileTrayConstants.openWithDropDefault
+        guard let saved = object(forKey: FileTrayConstants.openWithDropKey) else {
+            return FileTrayConstants.openWithDropDefault
+        }
+        return saved as? Bool ?? false
     }
 }
 
