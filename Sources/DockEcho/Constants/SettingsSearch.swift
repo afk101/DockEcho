@@ -136,6 +136,7 @@ enum SettingsSearchIndex {
         shelf("opacity", "背景不透明度", "透明度", after: DockShelfMaterial.searchKey)
         shelf("radius", "圆角")
         add("active-mark", .displays, style, ActiveAppMark.title, "前台应用标记 运行点 强调色短线 指示器")
+        add("running-mark", .displays, style, RunningAppMark.title, "原样 隐藏时空心 已隐藏应用 运行点 圆环 运行指示器")
         add("hover-name", .displays, style, HoverNameMode.title, "图标名称 鼠标 名称提示 应用名 原样 停留后 关闭")
         add("counts", .displays, style, "显示窗口数量", "角标 计数")
         add("reset-style", .displays, style, "恢复默认外观", "重置全局外观")

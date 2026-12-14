@@ -14,6 +14,10 @@ struct DockMetrics {
     var iconEdge: CGFloat { base * 0.27 }
     var dotEdge: CGFloat { base * 0.08 }
     var dotDiameter: CGFloat { max(3, base * 0.085) }
+    var ringDiameter: CGFloat { max(RunningAppMark.minimumRing, ceil(dotDiameter)) }
+    var ringStroke: CGFloat { ringDiameter * RunningAppMark.strokeFraction }
+    // 16 点图标与底板外沿之间只有 4.32 点，圆环向外靠，不挤压图标。
+    var ringEdge: CGFloat { min(floor(iconEdge - ringDiameter), (dotEdge + (dotDiameter - ringDiameter) / 2).rounded()) }
     var markLength: CGFloat { base * ActiveAppMark.lengthFraction }
     var overhang: CGFloat { base * (maxScale - 1) }
     var bounceRoom: CGFloat { base * 0.5 }
@@ -124,6 +128,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
     var trashIsFull = FinderTrash.isFull
     var frontmostApplication = { NSWorkspace.shared.frontmostApplication }
+    var runningApplications = NSRunningApplication.runningApplications(withBundleIdentifier:)
 
     private var badges: [String: IconBadge] = [:]
     private(set) var windowCounts: [String: Int] = [:]
@@ -137,6 +142,7 @@ final class IconsView: NSView, NSMenuDelegate {
     private var dotLayers: [CALayer?] = []      // "running" indicator per item
     private var dotColor: CGColor?
     private var activeMark = ActiveAppMark.dot
+    private var runningMark = RunningAppMark.original
     private var markedIndex: Int?
     private var markObserver: NSObjectProtocol?
     private let tipBox = CALayer()
@@ -204,10 +210,11 @@ final class IconsView: NSView, NSMenuDelegate {
         observeIconPreferences()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification,
+                     NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification,
                      NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            workspace.addObserver(self, selector: #selector(updateActiveApp), name: name, object: nil)
+            workspace.addObserver(self, selector: #selector(updateActiveApp(_:)), name: name, object: nil)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(updateActiveApp),
+        NotificationCenter.default.addObserver(self, selector: #selector(updateActiveApp(_:)),
                                                name: NSColor.systemColorsDidChangeNotification, object: nil)
 
         bounceObserver = NotificationCenter.default.addObserver(forName: .dockBounce, object: nil, queue: .main) { [weak self] note in
@@ -460,9 +467,9 @@ final class IconsView: NSView, NSMenuDelegate {
                                           scale: layer.contentsScale, mark: badge)
     }
 
-    private var preferredMark: ActiveAppMark {
-        guard metrics.settings.showIndicators, !defaults.presentationProtected else { return .dot }
-        return ActiveAppMark.load(defaults: defaults)
+    private var preferredMarks: (ActiveAppMark, RunningAppMark) {
+        guard metrics.settings.showIndicators, !defaults.presentationProtected else { return (.dot, .original) }
+        return (ActiveAppMark.load(defaults: defaults), RunningAppMark.load(defaults: defaults))
     }
 
     private func observeIconPreferences() {
@@ -472,7 +479,7 @@ final class IconsView: NSView, NSMenuDelegate {
                                            queue: .main) { [weak self] _ in
             guard let self else { return }
             if !self.badges.isEmpty && self.defaults.presentationProtected { self.updateBadges([:]) }
-            if self.preferredMark != self.activeMark { self.updateActiveApp() }
+            if self.preferredMarks != (self.activeMark, self.runningMark) { self.updateActiveApp() }
             self.refreshTipMode()
         }
         updateActiveApp()
@@ -488,28 +495,42 @@ final class IconsView: NSView, NSMenuDelegate {
         }
     }
 
-    /// 激活通知可能排队。重读实际键盘目标，只改旧、新运行点，不打断悬停和拖放。
-    @objc private func updateActiveApp() {
+    /// 通知可能排队。重读实际键盘目标和受影响应用的当前进程，只改已有运行点，不打断悬停和拖放。
+    @objc private func updateActiveApp(_ notification: Notification? = nil) {
         let old = markedIndex
-        activeMark = preferredMark
+        let previous = runningMark
+        (activeMark, runningMark) = preferredMarks
         markedIndex = frontmostIndex()
-        guard old != nil || markedIndex != nil else { return }
+        let refreshDots = previous != runningMark || runningMark == .hollowWhenHidden
+        guard refreshDots || old != nil || markedIndex != nil else { return }
+        let app = notification?.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        let changedID = previous == runningMark ? app?.bundleIdentifier : nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let old, dotLayers.indices.contains(old), old != markedIndex {
-            dotLayers[old]?.backgroundColor = dotColor
-            layoutDot(at: old)
-        }
-        if let index = markedIndex {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                dotLayers[index]?.backgroundColor = activeMark == .accentLine ? NSColor.controlAccentColor.cgColor : dotColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            for i in pageRange {
+                let item = items[i]
+                guard let dot = dotLayers[i], !dot.isHidden, item.kind == .app,
+                      i == old || i == markedIndex || (refreshDots && (changedID == nil || changedID == item.id))
+                else { continue }
+                let hollow = i != markedIndex && runningMark == .hollowWhenHidden
+                    && item.isHidden(in: runningApplications(item.id))
+                dot.borderWidth = hollow ? metrics.ringStroke : 0
+                applyIndicatorInk(to: dot, at: i)
+                layoutDot(at: i)
             }
-            layoutDot(at: index)
         }
         CATransaction.commit()
+        guard old != nil || markedIndex != nil else { return }
         setAccessibilityRole(.group)
         setAccessibilityLabel(markedIndex.map { "\(ActiveAppMark.title)：\(items[$0].name)" })
         setAccessibilityElement(markedIndex != nil)
+    }
+
+    private func applyIndicatorInk(to dot: CALayer, at index: Int) {
+        let accent = index == markedIndex && activeMark == .accentLine
+        dot.backgroundColor = dot.borderWidth > 0 ? nil : (accent ? NSColor.controlAccentColor.cgColor : dotColor)
+        dot.borderColor = dot.borderWidth > 0 ? dotColor : nil
     }
 
     private func rebuildLayers() {
@@ -555,6 +576,7 @@ final class IconsView: NSView, NSMenuDelegate {
                 updateCountLayer(at: tileLayers.count - 1)
 
                 let dot = CALayer()
+                dot.contentsScale = scale
                 dot.isHidden = !(item.isRunning && metrics.settings.showIndicators)
                 layer?.insertSublayer(dot, below: tipBox)
                 dotLayers.append(dot)
@@ -600,8 +622,8 @@ final class IconsView: NSView, NSMenuDelegate {
             for (index, dot) in dotLayers.enumerated() {
                 if items[index].kind == .separator {
                     tileLayers[index]?.backgroundColor = lineColor
-                } else if index != markedIndex || activeMark != .accentLine {
-                    dot?.backgroundColor = dotColor
+                } else if let dot {
+                    applyIndicatorInk(to: dot, at: index)
                 }
             }
         }
@@ -676,11 +698,18 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func layoutDot(at index: Int) {
         guard let dot = dotLayers[index], rects.indices.contains(index) else { return }
-        let diameter = metrics.dotDiameter
+        let hollow = dot.borderWidth > 0
+        let diameter = hollow ? metrics.ringDiameter : metrics.dotDiameter
         let length = index == markedIndex ? metrics.markLength : diameter
         dot.cornerRadius = diameter / 2
-        dot.frame = makeRect(mainCenter: mainCenter(of: rects[index]), mainSize: length,
-                             cross: metrics.dotEdge, crossSize: diameter)
+        var frame = makeRect(mainCenter: mainCenter(of: rects[index]), mainSize: length,
+                             cross: hollow ? metrics.ringEdge : metrics.dotEdge, crossSize: diameter)
+        if hollow {
+            let scale = dot.contentsScale
+            frame.origin.x = (frame.minX * scale).rounded() / scale
+            frame.origin.y = (frame.minY * scale).rounded() / scale
+        }
+        dot.frame = frame
     }
 
     private func separatorFrame(at center: CGFloat) -> NSRect {

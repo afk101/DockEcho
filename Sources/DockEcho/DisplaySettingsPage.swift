@@ -55,6 +55,11 @@ final class DisplaySettingsModel: ObservableObject {
             if activeAppMark != oldValue { activeAppMark.save(defaults: defaults) }
         }
     }
+    @Published var runningAppMark: RunningAppMark {
+        didSet {
+            if runningAppMark != oldValue { runningAppMark.save(defaults: defaults) }
+        }
+    }
     @Published var hoverName: HoverNameMode {
         didSet {
             if hoverName != oldValue { hoverName.save(defaults: defaults) }
@@ -66,6 +71,7 @@ final class DisplaySettingsModel: ObservableObject {
         self.target = target
         globalStyle = DockStyle.load(defaults: defaults)
         activeAppMark = ActiveAppMark.load(defaults: defaults)
+        runningAppMark = RunningAppMark.load(defaults: defaults)
         hoverName = HoverNameMode.load(defaults: defaults)
         refresh(displays)
     }
@@ -284,12 +290,13 @@ final class DisplaySettingsModel: ObservableObject {
     }
 
     var usesDefaultAppearance: Bool {
-        globalStyle == DockStyle() && activeAppMark == .dot && hoverName == .original
+        globalStyle == DockStyle() && activeAppMark == .dot && runningAppMark == .original && hoverName == .original
     }
 
     func resetAppearance() {
         if !editsDisplayShelf { shelfEditID = UUID() }
         activeAppMark = .dot
+        runningAppMark = .original
         hoverName = .original
         editGlobal.wrappedValue = DockStyle()
     }
@@ -779,6 +786,7 @@ struct DisplaySettingsPage: View {
                 Divider()
                 DockAppearancePreview(style: preview, showIndicators: controller.settings.showIndicators,
                                       activeMark: model.activeAppMark, badge: model.profile.notificationBadge,
+                                      runningMark: model.runningAppMark,
                                       iconSpacing: local ? model.profile.iconSpacing : .standard,
                                       magnification: local ? magnification : nil,
                                       scope: local ? (custom ? ShelfEditor.custom : ShelfEditor.follow) : ShelfEditor.global)
@@ -834,17 +842,37 @@ struct DisplaySettingsPage: View {
             Divider()
             activeAppRow
             Divider()
+            runningMarkRow
+            Divider()
             hoverNameRow
             Divider()
             SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，与通知角标无关。",
                            isOn: model.editAppearance.showsWindowCounts)
             Divider()
-            SettingsRow("重置全局外观", detail: "重置全局底板、前台标记、悬停名称和窗口数量。保留各屏自定值。") {
+            SettingsRow("重置全局外观", detail: "重置全局底板、前台和运行标记、悬停名称及窗口数量。保留各屏自定值。") {
                 // 搜索聚焦后按空格重置时，不在原焦点按钮上同步禁用它，以免焦点回写触发布局循环。
                 SettingsButton(title: "恢复默认外观", action: model.resetAppearance)
                     .fixedSize().disabled(model.usesDefaultAppearance)
                     .id(model.usesDefaultAppearance)
             }
+        }
+    }
+
+    private var runningMarkRow: some View {
+        let detail = controller.settings.showIndicators
+            ? "只区分已隐藏的应用。最小化窗口不算隐藏。"
+            : "系统已关闭运行指示。重新开启后才会显示标记。"
+        return SettingsRow(RunningAppMark.title, detail: detail) {
+            VStack(spacing: SettingsWindowLayout.iconGap) {
+                Picker(RunningAppMark.title, selection: $model.runningAppMark) {
+                    ForEach(RunningAppMark.allCases, id: \.self) { Text($0.label) }
+                }
+                .labelsHidden().pickerStyle(.segmented)
+                .accessibilityHint(detail)
+                RunningMarkSample(showIndicators: controller.settings.showIndicators,
+                                  runningMark: model.runningAppMark, activeMark: model.activeAppMark)
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth)
         }
     }
 

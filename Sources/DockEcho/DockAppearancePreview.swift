@@ -156,12 +156,73 @@ struct DockPlacementPreview: View {
     }
 }
 
+/// 两处示例共用同一组虚构状态，不查询正在运行的进程。
+private struct SampleMark: View {
+    let item: DockItem
+    let metrics: DockMetrics
+    let ink: Color
+    let running: RunningAppMark
+    let active: ActiveAppMark
+
+    var body: some View {
+        if item.id == DockPreviewSample.hidden.id && running == .hollowWhenHidden {
+            Circle().strokeBorder(ink, lineWidth: metrics.ringStroke)
+                .frame(width: metrics.ringDiameter, height: metrics.ringDiameter)
+                .padding(.bottom, metrics.ringEdge)
+        } else if item.isRunning {
+            let front = item.id == DockPreviewSample.front.id
+            let width = front && active != .dot ? metrics.markLength : metrics.dotDiameter
+            Capsule().fill(front && active == .accentLine ? Color.accentColor : ink)
+                .frame(width: width, height: metrics.dotDiameter)
+                .padding(.bottom, metrics.dotEdge)
+        }
+    }
+}
+
+struct RunningMarkSample: View {
+    let showIndicators: Bool
+    let runningMark: RunningAppMark
+    let activeMark: ActiveAppMark
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sample(DockPreviewSample.photos, "未运行")
+            sample(DockPreviewSample.messages, "运行")
+            sample(DockPreviewSample.hidden, "已隐藏")
+            sample(DockPreviewSample.front, "前台")
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(showIndicators
+            ? "示例：未运行无标记，运行实心，已隐藏\(runningMark == .original ? "实心" : "空心")，前台\(activeMark.label)"
+            : "示例：运行指示已关闭")
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
+    }
+
+    private func sample(_ item: DockItem, _ label: String) -> some View {
+        let metrics = DockMetrics(settings: DockSettings(tileSize: SettingsWindowLayout.iconSize))
+        return VStack(spacing: SettingsWindowLayout.labelGap) {
+            ZStack(alignment: .bottom) {
+                Image(nsImage: IconCache.image(for: item)).resizable()
+                    .frame(width: metrics.base, height: metrics.base)
+                    .padding(.bottom, metrics.iconEdge)
+                if showIndicators {
+                    SampleMark(item: item, metrics: metrics, ink: .primary, running: runningMark, active: activeMark)
+                }
+            }
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 /// 不嵌入会监听悬停、拖放和应用切换的 IconsView。只画固定样例，不实例化副本。
 struct DockAppearancePreview: View {
     let style: DockStyle
     let showIndicators: Bool
     let activeMark: ActiveAppMark
     let badge: NotificationBadgeMode
+    var runningMark = RunningAppMark.original
     var iconSpacing = DockIconSpacing.standard
     var magnification: String?
     var scope = ShelfEditor.global
@@ -239,10 +300,7 @@ struct DockAppearancePreview: View {
             .padding(.bottom, metrics.iconEdge)
             if item.isRunning && showIndicators {
                 let ink = Color(nsColor: style.indicatorInk).opacity(DisplayPreferenceConstants.indicatorOpacity)
-                let width = front && activeMark != .dot ? metrics.markLength : metrics.dotDiameter
-                Capsule().fill(front && activeMark == .accentLine ? Color.accentColor : ink)
-                    .frame(width: width, height: metrics.dotDiameter)
-                    .padding(.bottom, metrics.dotEdge)
+                SampleMark(item: item, metrics: metrics, ink: ink, running: runningMark, active: activeMark)
             }
         }
     }

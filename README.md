@@ -177,7 +177,7 @@ change just one, select it at the top and choose **本屏样式 → 本屏自定
 time, you start with your global choices, not temporary accessibility overrides.
 Switching back to **跟随全局** applies global changes immediately and keeps your
 custom style for next time. **主题 → 跟随系统** follows macOS light or dark mode
-independently. The active-app mark and window counts remain global.
+independently. Window counts and both app marks remain global.
 
 **外观预览** shows the selected scope even when no copy is visible. Its sample uses
 local icons, not a desktop capture. The sample backdrop isn't saved. Press **⌘F**
@@ -190,7 +190,7 @@ Search for **外观预设** to try the default shelf (**原样**), warm solid pa
 (**暖纸**) or dark translucent mist (**夜雾**). Only the sample changes until you
 click **应用**. Use **取消** to discard a preview or **撤销** to undo the latest
 application in the same scope. For one display, choose **本屏样式 → 本屏自定**
-first. Even **原样** leaves window counts and the active-app mark alone. Manual
+first. Even **原样** leaves window counts and both app marks alone. Manual
 shelf edits, changing scope or display, and leaving the page clear the undo.
 
 Select a display and search for **对齐** to align its copy left, center or right
@@ -255,6 +255,14 @@ running apps on this display only. Under **所有副本的外观 → 前台应�
 running dot (default) or choose a short line or accent line for the frontmost
 app when its running icon is present.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
+
+To distinguish apps hidden with ⌘H, choose **所有副本的外观 → 运行标记 → 隐藏时空心**.
+An existing dot becomes a ring only when macOS reports that every instance of
+that installation is hidden. Minimizing a window, closing the last one or moving
+it to another display does not count. The frontmost line still takes priority.
+Presentation protection and uncertain state keep the original mark. Turning off
+running indicators in macOS hides both shapes. The setting stays on this Mac;
+**恢复默认外观** returns it to **原样**. It never hides or restores apps.
 
 To hide only the recent apps section and its divider on a presentation display,
 select that display in **显示器与外观** and choose **最近应用 → 隐藏**. Pinned and

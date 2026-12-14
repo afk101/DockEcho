@@ -74,6 +74,28 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testRunningMarkKeyboardSelectionIsLocalAndResettableOnItsOwn() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let portable = PortableSetting.snapshot(f.defaults)
+        let row = try screen.find("隐藏时空心", at: "running-mark", page: .displays, in: f)
+        let picker = try XCTUnwrap(row.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        XCTAssertEqual(picker.selectedSegment, 0)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        XCTAssertEqual(picker.selectedSegment, 1)
+        XCTAssertEqual(RunningAppMark.load(defaults: f.defaults), .hollowWhenHidden)
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
+        let reset = try screen.find("恢复默认外观", at: "reset-style", page: .displays, in: f)
+        XCTAssertTrue(reset.enabled)
+        try screen.key(" ", 49)
+        XCTAssertNil(f.defaults.object(forKey: RunningAppMark.key))
+        XCTAssertEqual(picker.selectedSegment, 0)
+    }
+
     func testAutohideDelaySearchFindsThePrerequisiteThenEditsOnlyTheSelectedCopy() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

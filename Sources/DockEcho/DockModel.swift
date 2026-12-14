@@ -25,6 +25,23 @@ struct DockItem: Equatable {
         return identifier == id && url?.standardizedFileURL.path == pin.url.path && pin.isInstalledApp
     }
 
+    /// 同标识可能有多个安装。只忽略明确属于另一安装的进程，不以窗口数量推测隐藏。
+    func isHidden(in applications: [NSRunningApplication]) -> Bool {
+        guard kind == .app, isRunning else { return false }
+        var executable: URL?
+        for app in applications {
+            guard let bundle = app.bundleURL, bundle.isFileURL, bundle.host?.isEmpty != false else { return false }
+            guard bundle.standardizedFileURL.path == url.standardizedFileURL.path else { continue }
+            guard MouseWindow.matches(app, self), app.processIdentifier > 0, !app.isActive, app.isHidden,
+                  let binary = app.executableURL?.standardizedFileURL,
+                  executable == nil || executable == binary else { return false }
+            executable = binary
+        }
+        // 仅在要画空心时核实当前安装（含固定项保存的可执行文件身份）。
+        guard let executable, exactCopyItem != nil else { return false }
+        return executable == Bundle(url: url)?.executableURL?.standardizedFileURL
+    }
+
     var opensPanel: Bool { kind == .launchGroups || kind == .windowPins || kind == .fileTray }
     var isTile: Bool { kind == .app || kind == .folder || opensPanel || kind == .trash }
 }

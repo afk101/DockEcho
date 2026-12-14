@@ -25,3 +25,24 @@ enum ActiveAppMark: String, CaseIterable {
         else { defaults.set(rawValue, forKey: Self.key) }
     }
 }
+
+/// 仅影响本机副本，不随底板预设或迁移文件改变。
+enum RunningAppMark: String, CaseIterable {
+    case original, hollowWhenHidden
+
+    static let key = "runningAppMark"
+    static let title = "运行标记"
+    static let minimumRing: CGFloat = 4 // 1× 时仍留 2 像素的空心
+    static let strokeFraction: CGFloat = 0.25
+
+    var label: String { self == .original ? "原样" : "隐藏时空心" }
+
+    static func load(defaults: UserDefaults) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .original
+    }
+
+    func save(defaults: UserDefaults) {
+        if self == .original { defaults.removeObject(forKey: Self.key) }
+        else { defaults.set(rawValue, forKey: Self.key) }
+    }
+}

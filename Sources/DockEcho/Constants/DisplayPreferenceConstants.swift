@@ -321,9 +321,9 @@ enum DockPreviewSample {
     static let front = app(TrashMenuConstants.finderURL, running: true)
     static let photos = app(URL(fileURLWithPath: "/System/Applications/Photos.app"))
     static let messages = app(URL(fileURLWithPath: "/System/Applications/Messages.app"), running: true)
+    static let hidden = app(URL(fileURLWithPath: "/System/Applications/Notes.app"), running: true)
     static let items = [
-        front, photos, messages,
-        app(URL(fileURLWithPath: "/System/Applications/Notes.app"), running: true),
+        front, photos, messages, hidden,
         app(URL(fileURLWithPath: "/System/Applications/Music.app"))
     ]
     static let notifications = "3"
