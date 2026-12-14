@@ -197,4 +197,10 @@ enum SettingsSearchStyle {
     static let highlightTime: TimeInterval = 1.8
     static let highlightStroke: CGFloat = 2
     static let highlightFill: CGFloat = 0.10
+    static let field = "搜索设置"
+    static let help = "按 ⌘F 搜索，空格组合关键词。用上下方向键选择，回车定位，Esc 取消。"
+    static let results = "设置搜索结果"
+    static let scope = "设置搜索范围"
+    static let resultHeight: CGFloat = 48
+    static let inset: CGFloat = 4
 }

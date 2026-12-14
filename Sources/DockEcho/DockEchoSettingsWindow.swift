@@ -17,11 +17,15 @@ struct DockEchoSettings {
 /// DockEcho's preferences, separate from the real Dock's System Settings pane.
 @MainActor
 final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSWindowDelegate {
-    private let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsWindowLayout.size),
+    private let window = SettingsSearchWindow(contentRect: NSRect(origin: .zero, size: SettingsWindowLayout.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: true)
     private let detail = NSView()
     private let categories = NSTableView()
+    private let search = SettingsSidebarSearch()
+    private weak var highlight: NSView?
+    private var recordingObservation: AnyCancellable?
+    private var transferObservation: AnyCancellable?
     private let chooseSettingsFile: SettingsTransfer.Choose?
     private var transfer: SettingsTransfer?
     private var presentationObservation: AnyCancellable?
@@ -45,6 +49,13 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         // Replacing the hosted page changes which controls Tab can reach.
         window.autorecalculatesKeyViewLoop = true
         window.delegate = self
+        window.search = search
+        search.choose = { [weak self] in self?.reveal($0) }
+        search.begin = { [weak self] in self?.highlight?.removeFromSuperview() }
+        search.protected = settings.privacy.presentationProtected
+        recordingObservation = settings.system.shortcuts.$recording.sink { [weak self] action in
+            self?.search.recording = action != nil
+        }
         configurePicker()
         configureCustomInput()
         let content = NSView()
@@ -119,11 +130,11 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 
         scroll.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(scroll)
+        search.install(in: pane, below: heading, scroll: scroll, categories: table)
         NSLayoutConstraint.activate([
             pane.widthAnchor.constraint(equalToConstant: SettingsWindowLayout.sidebarWidth),
             heading.leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: SettingsWindowLayout.rowInset),
             heading.topAnchor.constraint(equalTo: pane.topAnchor, constant: SettingsWindowLayout.sidebarTopInset),
-            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: SettingsWindowLayout.rowInset),
             scroll.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: pane.bottomAnchor)
@@ -142,6 +153,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func presentationChanged(_ protected: Bool) {
+        search.protected = protected
         if protected {
             // Detach even a scrolled or miniaturized page. No overlay above a live field editor.
             detail.isHidden = true
@@ -157,6 +169,43 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             // Do not reveal a path, display or launcher merely because protection ended.
             // Rebuild General with fresh transfer controls, never its previous preview.
             if current.containsPrivateNames || current == .general { select(.general) }
+        }
+    }
+
+    private func reveal(_ item: SettingsSearchItem) {
+        guard !settings.privacy.presentationProtected, settings.system.shortcuts.recording == nil,
+              transfer?.preview == nil, transfer?.busy != true, window.attachedSheet == nil else { return }
+        highlight?.removeFromSuperview()
+        guard item.category != nil else { search.focus(); return }
+        var target = item
+        while let page = target.category {
+            if SettingsCategory.allCases.firstIndex(of: page) != categories.selectedRow { select(page) }
+            window.contentView?.layoutSubtreeIfNeeded()
+            let location = SettingsSearchLocation(target, in: detail)
+            if location?.enabled != true, let key = target.parent, let parent = SettingsSearchIndex.item(key) {
+                target = parent
+                continue
+            }
+            guard let location else { search.explain("当前无法显示“\(item.title)”。"); return }
+            let message = explanation(for: item, at: target, enabled: location.enabled)
+            search.explain(message)
+            highlight = location.reveal()
+            NSAccessibility.post(element: window, notification: .announcementRequested,
+                                 userInfo: [.announcement: message.isEmpty ? item.label : message,
+                                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            return
+        }
+    }
+
+    private func explanation(for item: SettingsSearchItem, at target: SettingsSearchItem, enabled: Bool) -> String {
+        guard enabled else { return "“\(target.title)”当前不可用。" }
+        guard target.key != item.key else { return "" }
+        switch target.key {
+        case "overlap": return "要调整自动隐藏，请先关闭“窗口重叠时隐藏”。"
+        case "layout": return "要调整缩略图大小，请先切换到自动或缩略图布局。"
+        case "global-pins": return "请先选择或新建工具集。"
+        case "new-group": return "请在项目启动组中选择或新建组，再在下方添加资源。"
+        default: return "要使用“\(item.title)”，请先开启“\(target.title)”。"
         }
     }
 
@@ -197,12 +246,24 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func showDetail(_ category: SettingsCategory) {
+        highlight?.removeFromSuperview()
+        search.explain()
         settings.system.shortcuts.cancelRecording()
         // A rejected draft must still explain the retained value when the user comes back.
         if category == .projects && !settings.privacy.presentationProtected { refreshControls(error: showingError) }
+        transferObservation = nil
         transfer?.reset()
+        search.transferring = false
         transfer = category == .general && !settings.privacy.presentationProtected
             ? SettingsTransfer(settings: settings, window: window, choose: chooseSettingsFile) : nil
+        if let transfer {
+            transferObservation = transfer.$busy.combineLatest(transfer.$preview).sink { [weak self] busy, preview in
+                guard let self else { return }
+                self.search.transferring = busy || preview != nil
+                // Retire a focused import/export button before SwiftUI disables it.
+                if busy, self.window.firstResponder is NSButton { self.window.makeFirstResponder(self.categories) }
+            }
+        }
         let pageContent = page(for: category)
         let scroll = ScrollView {
             pageContent
@@ -372,6 +433,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     func windowWillClose(_ notification: Notification) {
+        search.clear()
+        highlight?.removeFromSuperview()
         transfer?.reset()
         settings.system.shortcuts.cancelRecording()
     }

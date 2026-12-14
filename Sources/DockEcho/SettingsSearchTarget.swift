@@ -14,7 +14,7 @@ extension EnvironmentValues {
 extension View {
     /// Use on composite controls without a SettingsRow or a static label.
     func settingsSearchTarget(_ key: String) -> some View {
-        background(SettingsSearchTarget(key: key))
+        background(SettingsSearchTarget(key: key).padding(.horizontal, -SettingsSearchStyle.inset))
     }
 }
 
@@ -71,6 +71,7 @@ struct SettingsSearchLocation {
         if enabled, let control, control.acceptsFirstResponder { row.window?.makeFirstResponder(control) }
         row.scrollToVisible(row.bounds.insetBy(dx: 0, dy: -SettingsWindowLayout.iconGap))
         let highlight = Highlight(frame: row.bounds)
+        highlight.identifier = .init(SettingsSearchStyle.prefix + "highlight")
         highlight.setAccessibilityElement(false)
         highlight.autoresizingMask = [.width, .height]
         row.addSubview(highlight)

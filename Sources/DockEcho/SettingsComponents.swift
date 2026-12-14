@@ -55,6 +55,7 @@ struct SettingsRow<Control: View>: View {
         .background {
             if let item = SettingsSearchIndex.item(on: page, titled: title) {
                 SettingsSearchTarget(key: item.key)
+                    .padding(.horizontal, -SettingsWindowLayout.iconGap)
             }
         }
     }

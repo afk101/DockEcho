@@ -1,0 +1,334 @@
+import AppKit
+import XCTest
+@testable import DockEcho
+
+@MainActor
+private final class SearchSettingsUI {
+    let settings: DockEchoSettings
+    let owner: DockEchoSettingsWindow
+    let ui: LaunchGroupUI
+    let content: NSView
+    let categories: NSTableView
+    let field: NSSearchField
+    let scope: NSSegmentedControl
+    var window: NSWindow { ui.window }
+
+    init(_ defaults: UserDefaults, choose: SettingsTransfer.Choose? = nil) throws {
+        _ = NSApplication.shared
+        settings = DockEchoSettings.isolated(defaults)
+        settings.system.shortcuts.start(pinSets: settings.controller.panels.pinSets)
+        let existing = Set(NSApp.windows)
+        owner = DockEchoSettingsWindow(settings: settings, chooseSettingsFile: choose)
+        let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.title == SettingsWindowText.title })
+        let ui = LaunchGroupUI(window: window)
+        self.ui = ui
+        content = try XCTUnwrap(window.contentView)
+        categories = try XCTUnwrap(ui.controls(NSTableView.self).first)
+        field = try XCTUnwrap(ui.controls(NSSearchField.self).first)
+        scope = try XCTUnwrap(ui.controls(NSSegmentedControl.self).first { $0.label(forSegment: 1) == "本页" })
+        window.setContentSize(SettingsWindowLayout.minimumSize)
+        ui.settle()
+    }
+
+    func close() {
+        window.close()
+        settings.system.shortcuts.stop()
+    }
+
+    func event(_ text: String, _ code: UInt16, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+            isARepeat: false, keyCode: code))
+    }
+
+    func key(_ text: String, _ code: UInt16) throws {
+        window.sendEvent(try event(text, code, flags: code >= 125 ? [.numericPad, .function] : []))
+        ui.settle()
+    }
+
+    @discardableResult
+    func type(_ text: String) throws -> NSTableView {
+        let find = try event("f", 3, flags: .command)
+        XCTAssertTrue(window.performKeyEquivalent(with: find))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        ui.settle()
+        XCTAssertEqual(field.stringValue, text)
+        return try XCTUnwrap(ui.controls(NSTableView.self).first { $0.accessibilityLabel() == "设置搜索结果" })
+    }
+
+    func target(_ key: String) throws -> SettingsSearchLocation {
+        let item = try XCTUnwrap(SettingsSearchIndex.item(key))
+        let location = try XCTUnwrap(SettingsSearchLocation(item, in: content), key)
+        let selected = categories.rect(ofRow: categories.selectedRow)
+        XCTAssertTrue(categories.visibleRect.contains(selected.insetBy(dx: 2, dy: 1)), "Clipped category: " + key)
+        let highlight = try XCTUnwrap(location.row.subviews.first {
+            $0.identifier?.rawValue == SettingsSearchStyle.prefix + "highlight"
+        }, key)
+        let scroll = try XCTUnwrap(highlight.enclosingScrollView)
+        let rect = highlight.convert(highlight.bounds, to: scroll.contentView)
+        XCTAssertTrue(scroll.contentView.bounds.contains(rect.insetBy(dx: 1, dy: 1)), key)
+        return location
+    }
+}
+
+@MainActor
+final class SettingsSidebarSearchTests: XCTestCase {
+    func testReturnGoesToTheCorrectDelayAndPersistsOnlyExplicitMenuActions() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        f.defaults.set(true, forKey: FolderPreviewDefaults.enabled)
+        for reopen in [false, true] {
+            let screen = try SearchSettingsUI(try XCTUnwrap(UserDefaults(suiteName: f.suite)))
+            defer { screen.close() }
+            XCTAssertEqual(screen.scope.selectedSegment, 0)
+            XCTAssertEqual(screen.field.accessibilityLabel(), "搜索设置")
+            XCTAssertNil(screen.field.recentsAutosaveName)
+            XCTAssertEqual(screen.field.maximumRecents, 0)
+            for (index, key, value) in [(0, "preview-delay", 0.5), (1, "folder-delay", 0.8)] {
+                let before = f.defaults.persistentDomain(forName: f.suite)
+                let table = try screen.type("显示延迟")
+                XCTAssertEqual(table.numberOfRows, 2)
+                let cell = try XCTUnwrap(table.view(atColumn: 0, row: index, makeIfNecessary: true))
+                XCTAssertEqual(cell.accessibilityLabel(), index == 0 ? "显示延迟，窗口预览" : "显示延迟，文件与暂存 › 文件夹")
+                try screen.key("\u{f701}", 125)
+                XCTAssertEqual(table.selectedRow, 1)
+                if index == 0 { try screen.key("\u{f700}", 126) }
+                XCTAssertEqual(table.selectedRow, index)
+                try screen.key("\r", 36)
+                let location = try screen.target(key)
+                let picker = try XCTUnwrap(location.control as? NSPopUpButton)
+                let title = "\(value.formatted()) 秒"
+                XCTAssertTrue(picker.isEnabled)
+                XCTAssertEqual(screen.field.stringValue, "")
+                XCTAssertTrue(screen.field.recentSearches.isEmpty)
+                XCTAssertEqual(before as NSDictionary?, f.defaults.persistentDomain(forName: f.suite) as NSDictionary?)
+                let menu = try XCTUnwrap(picker.menu)
+                menu.update()
+                if !reopen {
+                    let choice = try XCTUnwrap(menu.item(withTitle: title))
+                    menu.performActionForItem(at: menu.index(of: choice))
+                    screen.ui.settle()
+                }
+                XCTAssertEqual(picker.titleOfSelectedItem, title)
+            }
+            XCTAssertEqual(screen.settings.previews.delay, 0.5)
+            XCTAssertEqual(screen.settings.folders.delay, 0.8)
+        }
+    }
+
+    func testScopeEmptyEscDisabledParentAndNewFeatureSearch() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let table = try screen.type("显示延迟")
+        screen.scope.selectedSegment = 1
+        XCTAssertTrue(screen.scope.sendAction(screen.scope.action, to: screen.scope.target))
+        screen.ui.settle()
+        XCTAssertEqual(table.numberOfRows, 0)
+        XCTAssertTrue(screen.ui.controls(NSTextField.self).contains { !$0.isHidden && $0.stringValue == "没有匹配的设置" })
+        try screen.key("\r", 36)
+        XCTAssertEqual(screen.categories.selectedRow, 0)
+        try screen.key("\u{1b}", 53)
+        XCTAssertEqual(screen.field.stringValue, "")
+        XCTAssertTrue(screen.window.firstResponder === screen.categories)
+        screen.scope.selectedSegment = 0
+        try screen.type("文件夹  延迟")
+        try screen.key("\r", 36)
+        let enabled = try XCTUnwrap(screen.target("folders").control as? NSSwitch)
+        XCTAssertEqual(enabled.state, .off)
+        XCTAssertTrue(screen.ui.controls(NSTextField.self).contains { $0.stringValue.contains("请先开启“悬停时浏览文件夹”") })
+        XCTAssertNil(f.defaults.object(forKey: FolderPreviewDefaults.enabled))
+        try screen.type("窗口搜索 位置示意")
+        try screen.key("\r", 36)
+        _ = try screen.target("window-search")
+        XCTAssertFalse(f.defaults.windowSearchEnabled)
+        try screen.type("前台应用标记")
+        try screen.key("\r", 36)
+        _ = try screen.target("active-mark")
+        XCTAssertTrue(f.defaults.persistentDomain(forName: f.suite)?.isEmpty ?? true)
+    }
+
+    func testClickInPageAndStaticHighlightExpiresWithAnimationsDisabled() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        screen.window.animationBehavior = .none
+        NSAnimationContext.beginGrouping()
+        defer { NSAnimationContext.endGrouping() }
+        NSAnimationContext.current.duration = 0
+        NSAnimationContext.current.allowsImplicitAnimation = false
+        try screen.type("预览 显示延迟")
+        try screen.key("\r", 36)
+        let first = try screen.target("preview-delay")
+        let table = try screen.type("显示延迟")
+        XCTAssertFalse(first.row.subviews.contains { $0.identifier?.rawValue == SettingsSearchStyle.prefix + "highlight" })
+        screen.scope.selectedSegment = 1
+        XCTAssertTrue(screen.scope.sendAction(screen.scope.action, to: screen.scope.target))
+        screen.ui.settle()
+        XCTAssertEqual(table.numberOfRows, 1)
+        XCTAssertTrue(table.sendAction(table.action, to: table.target))
+        screen.ui.settle()
+        let location = try screen.target("preview-delay")
+        let highlight = try XCTUnwrap(location.row.subviews.first {
+            $0.identifier?.rawValue == SettingsSearchStyle.prefix + "highlight"
+        })
+        XCTAssertTrue(highlight.layer?.animationKeys()?.isEmpty ?? true)
+        let end = Date().addingTimeInterval(SettingsSearchStyle.highlightTime + 1)
+        while highlight.superview != nil && Date() < end { screen.ui.settle() }
+        XCTAssertNil(highlight.superview)
+        XCTAssertTrue(f.defaults.persistentDomain(forName: f.suite)?.isEmpty ?? true)
+    }
+}
+
+extension SettingsSidebarSearchTests {
+    func testMarkedChineseReturnAndImmediateProtectionClear() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let table = try screen.type("窗口")
+        XCTAssertGreaterThan(table.numberOfRows, 1)
+        let editor = try XCTUnwrap(screen.field.currentEditor() as? NSTextView)
+        editor.setMarkedText("预览", selectedRange: NSRange(location: 2, length: 0),
+                             replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(editor.hasMarkedText())
+        let delegate = try XCTUnwrap(screen.field.delegate)
+        for selector in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.moveDown(_:)),
+                         #selector(NSResponder.cancelOperation(_:))] {
+            XCTAssertEqual(delegate.control?(screen.field, textView: editor, doCommandBy: selector), false)
+        }
+        XCTAssertTrue(screen.window.firstResponder === editor)
+        XCTAssertEqual(screen.categories.selectedRow, 0)
+        XCTAssertEqual(table.selectedRow, 0)
+        screen.settings.privacy.presentationProtected = true
+        // No run loop turn: neither marked text nor a selectable result may survive.
+        XCTAssertTrue(screen.field.stringValue.isEmpty)
+        XCTAssertTrue(editor.string.isEmpty)
+        XCTAssertFalse(editor.hasMarkedText())
+        XCTAssertFalse(screen.field.isEnabled)
+        XCTAssertFalse(screen.scope.isEnabled)
+        XCTAssertTrue(screen.field.recentSearches.isEmpty)
+        XCTAssertEqual(table.numberOfRows, 0)
+        XCTAssertNil(table.window)
+        XCTAssertEqual(screen.categories.selectedRow, SettingsCategory.allCases.firstIndex(of: .privacy))
+        _ = try screen.window.performKeyEquivalent(with: screen.event("f", 3, flags: .command))
+        XCTAssertNil(screen.field.currentEditor())
+        screen.settings.privacy.presentationProtected = false
+        screen.ui.settle()
+        XCTAssertTrue(screen.field.isEnabled)
+        XCTAssertTrue(screen.field.stringValue.isEmpty)
+        XCTAssertTrue(screen.field.recentSearches.isEmpty)
+        XCTAssertFalse(screen.window.undoManager?.canUndo == true)
+        let sensitive = "/Users/Example/设计稿  私人文件夹"
+        XCTAssertEqual(try screen.type(sensitive).numberOfRows, 0)
+        screen.settings.privacy.presentationProtected = true
+        XCTAssertEqual(screen.field.stringValue, "")
+        XCTAssertFalse(screen.ui.controls(NSTextField.self).contains { $0.stringValue.contains(sensitive) })
+        XCTAssertFalse(String(describing: f.defaults.persistentDomain(forName: f.suite)).contains(sensitive))
+    }
+
+    func testRecordingAndImportPreviewRetainTheirKeys() throws {
+        let f = ShortcutFixture()
+        let source = ShortcutFixture()
+        defer { f.cleanUp(); source.cleanUp() }
+        source.defaults.set("list", forKey: PreviewDefaults.mode)
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent(".build/\(source.suite).json")
+        try SettingsArchive(defaults: source.defaults).writeNew(file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        var accept: ((URL?) -> Void)?
+        let screen = try SearchSettingsUI(f.defaults) { _, _, finish in accept = finish }
+        defer { screen.close() }
+        try screen.type("导入预览")
+        try screen.key("\r", 36)
+        _ = try screen.target("import")
+        try screen.ui.click("导入预览…")
+        XCTAssertFalse(screen.field.isEnabled)
+        try XCTUnwrap(accept)(file)
+        let end = Date().addingTimeInterval(3)
+        while !screen.ui.controls(NSButton.self).contains(where: { $0.title == "应用 0 项" }) && Date() < end {
+            screen.ui.settle()
+        }
+        _ = try screen.window.performKeyEquivalent(with: screen.event("f", 3, flags: .command))
+        XCTAssertNil(screen.field.currentEditor())
+        XCTAssertFalse(screen.field.isEnabled)
+        XCTAssertTrue(screen.ui.controls(NSButton.self).contains { $0.title == "应用 0 项" })
+        try screen.ui.click("取消")
+        XCTAssertTrue(screen.field.isEnabled)
+        XCTAssertNil(f.defaults.object(forKey: PreviewDefaults.mode))
+
+        try screen.type("显示或隐藏副本")
+        try screen.key("\r", 36)
+        let record = try XCTUnwrap(screen.target("copies-shortcut").control as? ShortcutRecordButton)
+        record.performClick(nil)
+        XCTAssertEqual(screen.settings.system.shortcuts.recording, .toggleCopies)
+        XCTAssertFalse(screen.field.isEnabled)
+        _ = try screen.window.performKeyEquivalent(with: screen.event("f", 3, flags: .command))
+        XCTAssertNil(screen.field.currentEditor())
+        // ⌘F belongs to recording here. One modifier is invalid, never a registration.
+        XCTAssertNil(f.defaults.object(forKey: ShortcutAction.toggleCopies.rawValue))
+        if screen.settings.system.shortcuts.recording != nil { try screen.key("\u{1b}", 53) }
+        XCTAssertTrue(screen.field.isEnabled)
+        try screen.type("设置搜索")
+        try screen.key("\r", 36)
+        XCTAssertNotNil(screen.field.currentEditor())
+        XCTAssertTrue(screen.field.stringValue.isEmpty)
+    }
+}
+
+extension SettingsSidebarSearchTests {
+    func testLongResultsAndStableLayoutAcrossSizesAndAppearances() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        for size in [SettingsWindowLayout.size, SettingsWindowLayout.minimumSize] {
+            screen.window.setContentSize(size)
+            for dark in [false, true] {
+                screen.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                screen.ui.settle()
+                let suffix = "\(Int(size.width))x\(Int(size.height))-" + (dark ? "dark" : "light")
+                let field = screen.field.convert(screen.field.bounds, to: screen.content)
+                let table = try screen.type("副本")
+                let cell = try XCTUnwrap(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTableCellView)
+                XCTAssertEqual(cell.textField?.stringValue, GeneralPreference.includePrimaryScreen.title)
+                XCTAssertEqual(cell.toolTip, cell.accessibilityLabel())
+                XCTAssertEqual(cell.textField?.lineBreakMode, .byTruncatingTail)
+                XCTAssertGreaterThan(cell.bounds.width, 120)
+                XCTAssertLessThanOrEqual(cell.convert(cell.bounds, to: screen.content).maxX, SettingsWindowLayout.sidebarWidth)
+                XCTAssertGreaterThan(table.numberOfRows, 8)
+                try capture(screen.content, "long-" + suffix)
+                try screen.type("显示延迟")
+                try screen.key("\u{f701}", 125)
+                try capture(screen.content, "delays-" + suffix)
+                try screen.key("\r", 36)
+                _ = try screen.target("folders")
+                XCTAssertEqual(screen.content.bounds.size, size)
+                XCTAssertEqual(screen.field.convert(screen.field.bounds, to: screen.content), field)
+                try capture(screen.content, "dependency-" + suffix)
+                let selected = try XCTUnwrap(screen.categories.view(atColumn: 0, row: screen.categories.selectedRow,
+                                                                    makeIfNecessary: true) as? NSTableCellView)
+                XCTAssertGreaterThanOrEqual(selected.bounds.width, try XCTUnwrap(selected.textField).intrinsicContentSize.width
+                    + SettingsWindowLayout.iconSize + SettingsWindowLayout.iconGap)
+                try screen.type("预览 显示延迟")
+                try screen.key("\r", 36)
+                _ = try screen.target("preview-delay")
+                try capture(screen.content, "target-" + suffix)
+            }
+        }
+    }
+
+    private func capture(_ view: NSView, _ name: String) throws {
+        guard ProcessInfo.processInfo.environment["DOCKECHO_RENDER_SETTINGS_SEARCH"] == "1" else { return }
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent(".build/c1/evidence")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try png.write(to: folder.appendingPathComponent(name + ".png"))
+    }
+}
