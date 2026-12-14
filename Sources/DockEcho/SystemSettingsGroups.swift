@@ -87,9 +87,11 @@ struct IdleSleepSettingsGroup: View {
 @MainActor
 struct ShortcutSettingsGroup: View {
     private typealias Move = FocusedWindowMoveDefaults
+    private typealias Tools = ToolShortcutSettings
     @ObservedObject var shortcuts: DockEchoShortcuts
     @AppStorage(Move.target) private var target = FocusedWindowTarget.next
     @AppStorage(Move.shrink) private var shrink = Move.shrinkByDefault
+    @AppStorage(ToolPreferences.shortcutDestinationKey) private var toolDestination = ToolDestination.top
 
     var body: some View {
         SettingsGroup("全局快捷键") {
@@ -115,6 +117,8 @@ struct ShortcutSettingsGroup: View {
             Divider()
             focusedWindowSettings
             Divider()
+            toolSettings
+            Divider()
             Text(ShortcutConstants.recordingHint + "录制时按 Esc 取消。")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -138,18 +142,46 @@ struct ShortcutSettingsGroup: View {
         }
     }
 
+    private func recordedRow(_ command: ShortcutAction, key: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row(command)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(SettingsSearchStyle.prefix + key)
+        .background {
+            SettingsSearchTarget(key: key)
+                .padding(.horizontal, -SettingsSearchStyle.inset)
+                .disabled(!shortcuts.canRecord(command))
+        }
+    }
+
+    private var toolSettings: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            recordedRow(.openTools, key: Tools.shortcutKey)
+            VStack(alignment: .leading, spacing: 0) {
+                Divider()
+                SettingsRow(Tools.destinationTitle, detail: Tools.destinationHelp) {
+                    Picker(Tools.destinationLabel, selection: $toolDestination) {
+                        ForEach(ToolDestination.allCases, id: \.self) { choice in
+                            Text(choice.title).tag(choice)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityHint(Tools.destinationHelp)
+                }
+                .settingsSearchTarget(Tools.destinationKey)
+            }
+            .padding(.leading, SettingsWindowLayout.rowInset)
+            .disabled(!shortcuts.canRecord(.openTools) || shortcuts.recording != nil)
+        }
+        .environment(\.settingsSearchPage, nil)
+    }
+
     private var focusedWindowSettings: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                row(.moveFocusedWindow)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier(SettingsSearchStyle.prefix + Move.shortcutKey)
-            .background {
-                SettingsSearchTarget(key: Move.shortcutKey)
-                    .padding(.horizontal, -SettingsSearchStyle.inset)
-                    .disabled(!shortcuts.canRecord(.moveFocusedWindow))
-            }
+            recordedRow(.moveFocusedWindow, key: Move.shortcutKey)
             VStack(alignment: .leading, spacing: 0) {
                 Divider()
                 SettingsRow(Move.targetTitle, detail: target == .next ? Move.nextHelp : Move.pointerHelp) {
@@ -219,9 +251,11 @@ struct ShortcutSettingsGroup: View {
             return "需在“窗口预览”启用固定窗口。演示保护期间暂停，保留快捷键。"
         }
         if command == .moveFocusedWindow && !shortcuts.canRecord(command) { return Move.pausedHelp }
+        if command == .openTools && !shortcuts.canRecord(command) { return Tools.pausedHelp }
         if shortcuts.recording == command { return "请按组合键，或按 Esc 取消。" }
         if let feedback = shortcuts.feedback[command] { return feedback }
         if command == .moveFocusedWindow { return Move.help }
+        if command == .openTools { return Tools.help }
         return command == .openWindowPins ? "在指针所在屏打开列表，按回车在原屏唤起窗口。" : nil
     }
 }

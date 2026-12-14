@@ -40,6 +40,18 @@ enum ToolDestination: String, CaseIterable {
     }
 }
 
+enum ToolShortcutSettings {
+    static let shortcutKey = "tools-shortcut"
+    static let destinationKey = "tools-shortcut-destination"
+    static let shortcutAliases = "录制 小工具快捷键 指针所在屏 鼠标屏 open tools widgets hotkey"
+    static let destinationAliases = "小工具定位 顶部 声音输出 音频设备 应用启动器 tools audio output launcher"
+    static let destinationTitle = "打开时定位"
+    static let destinationLabel = "小工具快捷键打开时定位"
+    static let help = "在按键时指针所在的屏幕打开小工具。"
+    static let pausedHelp = "请先在“小工具”中启用。演示保护期间暂停，保留原设置。"
+    static let destinationHelp = "只影响此快捷键。所选组件未开启时，回到顶部并提示。"
+}
+
 enum ToolLayout {
     static let title = "小工具"
     static let menuTitle = "小工具…"
