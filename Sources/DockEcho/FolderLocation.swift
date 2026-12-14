@@ -17,6 +17,17 @@ struct FolderEntry: Equatable {
         birthNanos = info.st_birthtimespec.tv_nsec
     }
 
+    fileprivate var stillAtPath: Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) == 0 &&
+            info.st_mode & S_IFMT == (url.hasDirectoryPath ? S_IFDIR : S_IFREG) &&
+            (url.hasDirectoryPath || info.st_nlink == 1) && FolderEntry(url, info) == self
+    }
+
+    func matches(_ item: FileTrayItem) -> Bool {
+        url == item.url && item.matches(device: volume, number: number)
+    }
+
     /// A mount's device number can change after a restart. Store its persistent UUID instead.
     fileprivate func shelfID() throws -> ShelfFolder.ID {
         let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
@@ -44,10 +55,37 @@ struct FolderLevel {
     /// in this mode validate the entire path and the listed object before handing it off.
     func available(_ url: URL) -> Bool {
         guard let entry = entries[url] else { return false }
+        return (try? FolderLocalIO.withoutDownloads { try open(entry) }) != nil
+    }
+
+    private func open(_ entry: FolderEntry) throws -> FileHandle {
+        let (_, parent) = try location.openDirectory()
+        return try FolderLocation.openItem(entry.url, in: parent, expected: entry).0
+    }
+
+    // Adding a file does not require permission to descend into subfolders.
+    func trayEntry(_ url: URL) -> FolderEntry? {
+        location.ancestors != nil && !url.hasDirectoryPath ? entries[url] : nil
+    }
+
+    func verifiedTrayItem(_ url: URL) -> FileTrayItem? {
+        guard let entry = trayEntry(url) else { return nil }
+        return try? FolderLocalIO.withoutDownloads {
+            let handle = try open(entry)
+            var info = stat()
+            guard fstat(handle.fileDescriptor, &info) == 0, info.st_nlink == 1,
+                  let item = FileTrayItem(entry.url), item.matches(info) else { return nil }
+            return item
+        }
+    }
+
+    /// Close the gap between the worker and main queue. Check metadata only; never adopt a replacement.
+    func stillLists(_ item: FileTrayItem, at url: URL) -> Bool {
+        guard let ancestors = location.ancestors, let entry = trayEntry(url), entry.matches(item) else { return false }
         return (try? FolderLocalIO.withoutDownloads {
-            let (_, parent) = try location.openDirectory()
-            let (_, actual) = try FolderLocation.openItem(entry.url, in: parent, expected: entry)
-            return actual == entry
+            FolderLocalIO.isLocal(url) && ancestors.allSatisfy(\.stillAtPath) &&
+                location.steps.allSatisfy { $0.stillAtPath && access($0.url.path, R_OK | X_OK) == 0 } &&
+                entry.stillAtPath && access(url.path, R_OK) == 0
         }) == true
     }
 }
@@ -59,11 +97,13 @@ struct FolderLocation: Equatable {
     private let root: URL
     private let shelf: ShelfFolder?
     fileprivate var steps: [FolderEntry] = []
+    fileprivate var ancestors: [FolderEntry]?
     var url: URL { steps.last?.url ?? root }
 
-    init(root: URL, shelf: ShelfFolder? = nil) {
+    init(root: URL, shelf: ShelfFolder? = nil, forTray: Bool = false) {
         self.root = root
         self.shelf = shelf
+        ancestors = forTray ? [] : nil
     }
 
     static func shelfID(at url: URL) throws -> ShelfFolder.ID {
@@ -107,13 +147,29 @@ struct FolderLocation: Equatable {
             guard shelf.url == url, try identity.shelfID() == shelf.id else { throw Issue.unavailable }
         }
         var bound = self
-        if steps.isEmpty { bound.steps.append(identity) }
+        if steps.isEmpty {
+            bound.steps.append(identity)
+            // A folder may be moved intact into a replacement parent above the hover root.
+            if ancestors != nil { bound.ancestors = try Self.parents(of: url) }
+        }
         var directory = first
         for step in steps.dropFirst() {
             try Task.checkCancellation()
             directory = try Self.openItem(step.url, in: directory, expected: step).0
         }
         return (bound, directory)
+    }
+
+    private static func parents(of root: URL) throws -> [FolderEntry] {
+        var parent = root.deletingLastPathComponent()
+        var entries = [FolderEntry]()
+        while parent.path != "/" {
+            var info = stat()
+            guard lstat(parent.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { throw Issue.unavailable }
+            entries.append(FolderEntry(parent, info))
+            parent.deleteLastPathComponent()
+        }
+        return entries.reversed()
     }
 
     fileprivate static func openItem(_ url: URL, in parent: FileHandle?, expected: FolderEntry?) throws

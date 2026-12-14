@@ -1057,6 +1057,34 @@ extension SettingsSidebarSearchTests {
         XCTAssertEqual(keys.choices[.openTools]?.key, f.second)
     }
 
+    func testFolderTraySearchRequiresBothFeaturesAndKeepsSettingOutOfV1() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let title = FolderTrayAction.setting.title
+        let folder = try screen.find(title, at: "folders", page: .files, in: f)
+        try XCTUnwrap(folder.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        let tray = try screen.find("快览 加号", at: "tray", page: .files, in: f)
+        try XCTUnwrap(tray.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        let before = try JSONEncoder().encode(SettingsArchive(defaults: f.defaults))
+        let option = try screen.find(title, at: FolderTrayAction.setting.key, page: .files, in: f)
+        let button = try XCTUnwrap(option.control as? NSSwitch)
+        XCTAssertEqual(button.state, .off)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        try screen.key(" ", 49)
+        XCTAssertTrue(f.defaults.folderTrayAvailable)
+        XCTAssertTrue(FolderPreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite))).showTrayButton)
+        XCTAssertEqual(try JSONEncoder().encode(SettingsArchive(defaults: f.defaults)), before)
+        f.defaults.set(false, forKey: FileTrayConstants.enabledKey)
+        screen.ui.settle()
+        XCTAssertFalse(button.isEnabled)
+        XCTAssertEqual(button.state, .on)
+        _ = try screen.find(title, at: "tray", page: .files, in: f)
+    }
+
     func testFolderFilterPinSwapAndBadgeFindControlsWithoutChangingPreferences() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

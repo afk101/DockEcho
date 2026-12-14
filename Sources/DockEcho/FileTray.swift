@@ -3,7 +3,8 @@ import Carbon.HIToolbox
 
 /// Dock copies and the independent command present the same nonactivating panel.
 class FileTray: NSPanel {
-    static let shared = FileTray(store: FileTrayStore(), defaults: .standard)
+    static let sharedStore = FileTrayStore()
+    static let shared = FileTray(store: sharedStore, defaults: .standard)
     let tray: FileTrayView
     private let reader: TrayPreviewReader
     private var preview: TrayPreviewView? { contentView as? TrayPreviewView }

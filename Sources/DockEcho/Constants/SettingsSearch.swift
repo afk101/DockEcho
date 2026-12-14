@@ -160,6 +160,7 @@ enum SettingsSearchIndex {
         add("hidden-files", .files, "文件列表", "显示隐藏文件", "文件夹", after: "folders")
         rows.append(FolderFilterSettings.toggle)
         rows.append(FolderFilterSettings.scope)
+        rows.append(FolderTrayAction.setting)
         add("folder-preview", .files, "文件列表", "按空格预览文件", "文件夹 快速查看 图片 PDF", after: "folders")
         add("subfolders", .files, "文件列表", "在列表中浏览子文件夹", "逐层浏览 目录", after: "folders")
 

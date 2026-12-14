@@ -44,7 +44,13 @@ extension FolderPreviewTests {
         let content = try XCTUnwrap(window.contentView)
         let item = try XCTUnwrap(SettingsSearchIndex.item("folders"))
         let master = try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch)
-        let navigation = try XCTUnwrap(ui.controls(NSSwitch.self).last)
+        func navigationSwitch() throws -> NSSwitch {
+            let target = try XCTUnwrap(SettingsSearchIndex.item("subfolders"))
+            // Search only returns enabled controls. Check this row's actual switch even before enabling previews.
+            let row = try XCTUnwrap(SettingsSearchLocation(target, in: content)?.row)
+            return try XCTUnwrap(ui.controls(NSSwitch.self).first { row.bounds.contains($0.convert($0.bounds, to: row)) })
+        }
+        let navigation = try navigationSwitch()
         if phase != "read" {
             XCTAssertFalse(settings.folders.browseSubfolders || navigation.isEnabled)
             master.performClick(nil)
@@ -64,14 +70,14 @@ extension FolderPreviewTests {
             window.appearance = NSAppearance(named: compact ? .darkAqua : .aqua)
             window.setContentSize(compact ? SettingsWindowLayout.minimumSize : SettingsWindowLayout.size)
             ui.settle()
-            let button = try XCTUnwrap(ui.controls(NSSwitch.self).last)
+            let button = try navigationSwitch()
             button.scrollToVisible(button.bounds.insetBy(dx: 0, dy: -SettingsWindowLayout.margin))
             ui.settle()
             let view = try XCTUnwrap(window.contentView)
             XCTAssertTrue(view.bounds.contains(button.convert(button.bounds, to: view)))
             try captureFolder(view, name: compact ? "settings-dark" : "settings-light")
         }
-        try XCTUnwrap(ui.controls(NSSwitch.self).last).performClick(nil)
+        try navigationSwitch().performClick(nil)
         ui.settle()
         XCTAssertFalse(FolderPreviewPreferences(defaults: defaults).browseSubfolders)
         XCTAssertTrue(settings.folders.enabled)

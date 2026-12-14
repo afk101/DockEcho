@@ -6,6 +6,7 @@ final class FolderPreviewController {
     typealias Load = (URL, FolderSort, Bool, Bool, @escaping (Result<FolderListing?, Error>) -> Void) -> Task<Void, Never>
     typealias ReadLevel = (FolderLocation, FolderSort, Bool, Bool) throws -> FolderListing?
     typealias Render = (FolderLocalFile, Int) -> FolderFilePage?
+    typealias CheckTrayItem = (FolderLevel, URL) -> FileTrayItem?
     private typealias C = FolderPanelMetrics
     let preferences: FolderPreviewPreferences
     private let panel = FolderPreviewPanel()
@@ -27,6 +28,8 @@ final class FolderPreviewController {
     private var folder: URL?
     private var files: [URL: FolderLocalFile]?
     private let render: Render
+    private let trayStore: FileTrayStore?
+    private let checkTrayItem: CheckTrayItem
     private let fileQueue = OperationQueue()
     private var fileRevision = 0
     private var reviewAt: TimeInterval?
@@ -35,15 +38,21 @@ final class FolderPreviewController {
     private let privacy: PreviewPrivacy
     private var invalidation: AnyCancellable?
     private var shelfChange: AnyCancellable?
+    private var trayChange: AnyCancellable?
     private var shelf: ShelfFolder? { target?.pinnedItem?.shelf }
+    private var canAddToTray: Bool {
+        trayStore != nil && preferences.enabled && preferences.showTrayButton && preferences.defaults.folderTrayAvailable
+    }
     private var requiresVerifiedLevel: Bool {
-        preferences.filterCurrentLevel || preferences.browseSubfolders || shelf != nil
+        preferences.filterCurrentLevel || preferences.browseSubfolders || shelf != nil || canAddToTray
     }
     private var generation = 0
     private var tracker: Timer?
     private var outsideSince: TimeInterval?
 
-    init(defaults: UserDefaults = .standard, privacy: PreviewPrivacy, load: @escaping Load = FolderListingLoader().load,
+    init(defaults: UserDefaults = .standard, privacy: PreviewPrivacy, trayStore: FileTrayStore? = nil,
+         checkTrayItem: @escaping CheckTrayItem = { $0.verifiedTrayItem($1) },
+         load: @escaping Load = FolderListingLoader().load,
          readLevel: @escaping ReadLevel = { try $0.read(sortedBy: $1, showHidden: $2, previewFiles: $3) },
          render: @escaping Render = FolderFilePage.render,
          present: @escaping @MainActor (FolderPreviewPanel) -> Void = { $0.orderFrontRegardless() },
@@ -59,6 +68,8 @@ final class FolderPreviewController {
         self.load = load
         self.readLevel = readLevel
         self.render = render
+        self.trayStore = trayStore
+        self.checkTrayItem = checkTrayItem
         fileQueue.maxConcurrentOperationCount = 1
         fileQueue.qualityOfService = .userInitiated
         self.present = present
@@ -66,12 +77,17 @@ final class FolderPreviewController {
         invalidation = privacy.invalidated.sink { [weak self] in self?.hideNow() }
         shelfChange = NotificationCenter.default.publisher(for: ShelfFolderDefaults.changed, object: defaults)
             .sink { [weak self] _ in self?.hideNow() }
+        // A quick off/on must retire both the previous buttons and any checks already in flight.
+        trayChange = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .map { _ in defaults.folderTrayAvailable }.prepend(defaults.folderTrayAvailable)
+            .removeDuplicates().dropFirst().sink { [weak self] _ in self?.hideNow() }
         preferences.onChange = { [weak self] in self?.hideNow() }
         panel.content.fileView.onPage = { [weak self] in self?.previewSelection(page: $0) }
         panel.content.fileView.onClose = { [weak self] in self?.closeFile() }
         panel.content.table.onSelectionChange = { [weak self] in self?.previewSelection(page: 1) }
         panel.content.table.onNavigate = { [weak self] in self?.navigate($0) }
         panel.content.table.onDismiss = { [weak self] in self?.hideNow() }
+        panel.content.table.onAddToTray = { [weak self] in self?.addToTray($0) }
         panel.content.table.onCommand = { [weak self] command, url in
             guard let self, self.tracker != nil else { return }
             guard self.shelf?.isCurrent != false else { self.hideNow(); return }
@@ -143,7 +159,7 @@ final class FolderPreviewController {
         if requiresVerifiedLevel {
             // A custom root must never enter the legacy path-only listing cache.
             guard shelf?.selected(in: preferences.defaults) != false else { hideNow(); return }
-            request(FolderLocation(root: url, shelf: shelf), restoring: nil)
+            request(FolderLocation(root: url, shelf: shelf, forTray: canAddToTray), restoring: nil)
             return
         }
         reading = load(url, preferences.sort, preferences.showHidden, preferences.previewFiles) { [weak self] result in
@@ -238,6 +254,7 @@ final class FolderPreviewController {
         // 单层筛选也用核验过的条目处理打开、定位、拖动，但不额外允许进入目录。
         var level = listing?.level
         level?.allowsNavigation = preferences.browseSubfolders
+        panel.content.table.trayStore = canAddToTray && level != nil ? trayStore : nil
         panel.content.show(folder: url, items: listing?.items, sort: preferences.sort,
                            previewFiles: preferences.previewFiles, level: level,
                            parents: parents.map { $0.location.url }, loading: loading,
@@ -246,6 +263,34 @@ final class FolderPreviewController {
         if !loading && requiresVerifiedLevel {
             inspectAt = ProcessInfo.processInfo.systemUptime + FolderFileLayout.refreshInterval
         }
+    }
+
+    private func addToTray(_ url: URL) {
+        let table = panel.content.table
+        guard let level = table.level, level.trayEntry(url) != nil, acceptsTrayAction else { return }
+        let revision = table.listRevision, file = fileRevision
+        // Queue separate clicks in order, without reusing the open/reveal action that closes the panel.
+        fileQueue.addOperation { [weak self, checkTrayItem] in
+            let item = checkTrayItem(level, url)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.fileRevision == file, self.panel.content.table.listRevision == revision,
+                      self.acceptsTrayAction, let store = self.trayStore else { return }
+                guard let item, level.stillLists(item, at: url) else {
+                    self.panel.content.showTrayStatus("加入失败", file: url)
+                    return
+                }
+                let alreadyAdded = store.items.contains(item)
+                store.addVerified([item])
+                guard self.panel.content.table.listRevision == revision, self.acceptsTrayAction else { return }
+                self.panel.content.showTrayStatus(alreadyAdded ? "已暂存" : "已加入暂存", file: url)
+            }
+        }
+    }
+
+    private var acceptsTrayAction: Bool {
+        guard tracker != nil, let target, canAddToTray, !panel.content.isPreviewing,
+              !panel.content.table.isDraggingFile, shelf?.selected(in: preferences.defaults) != false else { return false }
+        return allows(target, frame: panel.frame)
     }
 
     private func show(_ url: URL, listing: FolderListing?) {

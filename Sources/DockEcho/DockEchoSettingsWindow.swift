@@ -198,6 +198,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             if page == .displays, let model = displayModel {
                 target = displaySearchTarget(target, model: model)
             }
+            if target.key == FolderTrayAction.setting.key, settings.folders.enabled, !defaults.fileTrayEnabled,
+               let tray = SettingsSearchIndex.item("tray") {
+                target = tray
+            }
             window.contentView?.layoutSubtreeIfNeeded()
             let location = SettingsSearchLocation(target, in: detail)
             if location?.enabled != true, let key = target.parent, let parent = SettingsSearchIndex.item(key) {

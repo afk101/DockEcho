@@ -10,12 +10,13 @@ extension FolderPreviewTests {
                                    }, perform: @escaping (FolderCommand, URL) -> Bool = { _, _ in
                                        XCTFail("unexpected application handoff"); return false
                                    }, previews: Bool = false, compact: Bool = false, outside: @escaping () -> Bool = { false },
-                                   filter: FolderFilterScope? = nil, browse: Bool = true)
+                                   filter: FolderFilterScope? = nil, browse: Bool = true, tray: FileTray? = nil,
+                                   checkTrayItem: @escaping FolderPreviewController.CheckTrayItem = { $0.verifiedTrayItem($1) })
         throws -> (FolderPreviewController, FolderPreviewPanel, PreviewPrivacy, HoverTarget) {
         _ = NSApplication.shared
         let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try XCTUnwrap(tray?.tray.defaults ?? UserDefaults(suiteName: suite))
+        if tray == nil { addTeardownBlock { defaults.removePersistentDomain(forName: suite) } }
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let frame = screen.visibleFrame
         let anchor = NSRect(x: compact ? frame.maxX - 312 : frame.midX, y: compact ? frame.midY : frame.minY,
@@ -23,12 +24,17 @@ extension FolderPreviewTests {
         let target = HoverTarget(bundleID: root.path, anchor: anchor, screen: screen, orientation: compact ? .left : .bottom)
         let privacy = PreviewPrivacy(defaults: defaults)
         var panel: FolderPreviewPanel?
-        let controller = FolderPreviewController(defaults: defaults, privacy: privacy, readLevel: read,
+        let controller = FolderPreviewController(defaults: defaults, privacy: privacy, trayStore: tray?.tray.store,
+            checkTrayItem: checkTrayItem, readLevel: read,
             present: { panel = $0 }, perform: perform,
             mouseLocation: {
                 outside() ? NSPoint(x: frame.minX, y: frame.maxY) : NSPoint(x: anchor.midX, y: anchor.midY)
             })
         controller.preferences.enabled = true
+        if tray != nil {
+            defaults.set(true, forKey: FileTrayConstants.enabledKey)
+            controller.preferences.showTrayButton = true
+        }
         controller.preferences.browseSubfolders = browse
         if let filter {
             controller.preferences.filterScope = filter

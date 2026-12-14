@@ -9,10 +9,13 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     private typealias C = FolderPanelMetrics
     private(set) var items: [URL] = []
     private(set) var level: FolderLevel?
+    private(set) var listRevision = 0
     private var browsing = false
     var onNavigate: ((FolderStep) -> Void)?
     var onDismiss: (() -> Void)?
     var onCommand: ((FolderCommand, URL) -> Void)?
+    weak var trayStore: FileTrayStore?
+    var onAddToTray: ((URL) -> Void)?
     var onUnavailable: (() -> Void)?
     var onPreviewKey: ((NSEvent) -> Bool)?
     var onSelectionChange: (() -> Void)?
@@ -48,6 +51,7 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func replace(with files: [URL], level: FolderLevel? = nil, browsing: Bool = false) {
+        listRevision += 1
         generation += 1
         pressed = nil
         checkingDrag = false
@@ -82,7 +86,17 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
         cell.enter.action = #selector(enter(_:))
         cell.reveal.target = self
         cell.reveal.action = #selector(reveal(_:))
+        if let trayStore, let entry = level?.trayEntry(url) {
+            let button = FolderTrayButton(entry: entry, store: trayStore)
+            button.target = self
+            button.action = #selector(addToTray(_:))
+            cell.trayButton = button
+        }
         return cell
+    }
+
+    func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        (rowView.view(atColumn: 0) as? FolderItemCell)?.trayButton = nil
     }
 
     // The button handles its own press. A file label, icon and its padding are one drag target.
@@ -134,6 +148,25 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
 
     @objc private func reveal(_ sender: NSButton) {
         perform(.reveal, row: row(for: sender))
+    }
+
+    @objc private func addToTray(_ sender: NSButton) {
+        guard sender.isDescendant(of: self), !sender.isHiddenOrHasHiddenAncestor else { return }
+        let index = row(for: sender)
+        guard items.indices.contains(index),
+              let cell = view(atColumn: 0, row: index, makeIfNecessary: false) as? FolderItemCell,
+              cell.trayButton === sender else { return }
+        addToTray(at: index)
+    }
+
+    func addSelectionToTray() {
+        guard ownsKeyboard else { return }
+        addToTray(at: selectedRow)
+    }
+
+    private func addToTray(at index: Int) {
+        guard trayStore != nil, !isDraggingFile, pressed == nil, items.indices.contains(index) else { return }
+        onAddToTray?(items[index])
     }
 
     private func perform(_ command: FolderCommand, row: Int) {
@@ -225,7 +258,7 @@ final class FolderDragSource: NSObject, NSDraggingSource {
     }
 }
 
-final class FolderButton: NSButton {
+class FolderButton: NSButton {
     init(symbol: String, label: String) {
         super.init(frame: .zero)
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
@@ -239,12 +272,60 @@ final class FolderButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+private final class FolderTrayButton: FolderButton {
+    private let entry: FolderEntry
+    private weak var store: FileTrayStore?
+
+    init(entry: FolderEntry, store: FileTrayStore) {
+        self.entry = entry
+        self.store = store
+        super.init(symbol: FolderTrayAction.symbol, label: "将“\(entry.url.lastPathComponent)”加入暂存")
+        refusesFirstResponder = true
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                                               name: FileTrayConstants.itemsChanged, object: store)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @objc private func refresh() {
+        let staged = store?.items.contains(where: entry.matches) == true
+        let symbol = staged ? FolderTrayAction.addedSymbol : FolderTrayAction.symbol
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        toolTip = staged ? "已暂存" : "加入暂存（\(FolderTrayAction.shortcut)）"
+        setAccessibilityHelp(toolTip)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, !isHiddenOrHasHiddenAncestor, let panel = window as? FolderPreviewPanel,
+              !panel.content.isPreviewing, let action, let target else { return false }
+        return sendAction(action, to: target)
+    }
+
+    func retire() {
+        NotificationCenter.default.removeObserver(self)
+        isEnabled = false
+        action = nil
+        target = nil
+        setAccessibilityLabel(nil)
+        setAccessibilityHelp(nil)
+        removeFromSuperview()
+    }
+}
+
 private final class FolderItemCell: NSTableCellView {
     private typealias C = FolderPanelMetrics
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
     let enter = FolderButton(symbol: "chevron.right", label: "进入子文件夹")
     let reveal = FolderButton(symbol: "magnifyingglass", label: "在访达中显示")
+    // A recycled cell must never retarget a button retained by a pending mouse or AX press.
+    var trayButton: FolderTrayButton? {
+        didSet {
+            oldValue?.retire()
+            if let trayButton { addSubview(trayButton) }
+        }
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -261,6 +342,7 @@ private final class FolderItemCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(_ url: URL, canEnter: Bool) {
+        trayButton = nil
         enter.isHidden = !canEnter
         enter.toolTip = canEnter ? "进入“\(url.lastPathComponent)”（→）" : nil
         enter.setAccessibilityLabel(enter.toolTip)
@@ -289,7 +371,9 @@ private final class FolderItemCell: NSTableCellView {
                               width: C.button, height: C.button)
         enter.frame = reveal.frame
         if !enter.isHidden { reveal.frame.origin.x -= C.button }
+        trayButton?.frame = reveal.frame.offsetBy(dx: -C.button, dy: 0)
+        let trailing = trayButton?.frame.minX ?? reveal.frame.minX
         name.frame = NSRect(x: left, y: (bounds.height - C.title) / 2,
-                            width: max(0, reveal.frame.minX - left - C.padding), height: C.title)
+                            width: max(0, trailing - left - C.padding), height: C.title)
     }
 }

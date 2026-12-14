@@ -9,6 +9,7 @@ enum FolderPreviewDefaults {
     static let filterCurrentLevel = "folderPreviewFilterCurrentLevel"
     static let filterScope = "folderPreviewFilterScope"
     static let browseSubfolders = "folderPreviewBrowseSubfolders"
+    static let showTrayButton = "folderPreviewShowTrayButton"
 
     static let enabledByDefault = false
     static let hiddenByDefault = false
@@ -16,6 +17,7 @@ enum FolderPreviewDefaults {
     static let filterByDefault = false
     static let defaultFilterScope = FolderFilterScope.fullName
     static let browseSubfoldersByDefault = false
+    static let trayButtonByDefault = false
     static let delaySeconds: TimeInterval = 0.3
     static let delays: [TimeInterval] = [0, 0.15, delaySeconds, 0.5, 0.8, 1]
     static let defaultSort = FolderSort.added
@@ -95,4 +97,12 @@ enum FolderFilterSettings {
         title: "筛选本层", aliases: "文件夹快览 过滤 当前目录 文件名 查找 搜索 ⌘F", parent: "folders")
     static let scope = SettingsSearchItem(key: "folder-filter-scope", category: .files, section: "文件列表",
         title: "筛选范围", aliases: "文件夹 本层 名称 扩展名 后缀", parent: toggle.key)
+}
+
+enum FolderTrayAction {
+    static let setting = SettingsSearchItem(key: "folder-tray", category: .files, section: "文件列表",
+        title: "显示加入暂存按钮", aliases: "文件夹快览 加号 文件暂存 添加 收集 ⌃T Control T", parent: "folders")
+    static let shortcut = "⌃T"
+    static let symbol = "plus.circle"
+    static let addedSymbol = "checkmark.circle.fill"
 }

@@ -167,8 +167,9 @@ final class FolderPreviewView: NSVisualEffectView, NSSearchFieldDelegate {
         let space = previewFiles ? "空格预览，" : ""
         let arrows = browsing ? "↑ ↓ 选择，→ 进入，← 返回，" : "方向键选择，"
         let find = filter == nil ? "" : "⌘F 筛选本层，"
+        let tray = table.trayStore == nil ? "" : "\(FolderTrayAction.shortcut) 加入暂存，"
         let escape = filter == nil ? "Esc 关闭" : "Esc 清空或关闭"
-        keyboard.toolTip = "用键盘浏览：\(find)\(arrows)\(space)回车打开，⌘ 回车在访达中显示，\(escape)"
+        keyboard.toolTip = "用键盘浏览：\(find)\(arrows)\(space)\(tray)回车打开，⌘ 回车在访达中显示，\(escape)"
         table.setAccessibilityHelp(keyboard.toolTip)
         title.stringValue = folder.lastPathComponent
         title.toolTip = folder.path
@@ -210,6 +211,14 @@ final class FolderPreviewView: NSVisualEffectView, NSSearchFieldDelegate {
         caption.toolTip = caption.stringValue
     }
 
+    func showTrayStatus(_ status: String, file: URL) {
+        caption.stringValue = "\(status) · \(file.lastPathComponent)"
+        caption.toolTip = "\(status) · \(file.path)"
+        NSAccessibility.post(element: caption, notification: .announcementRequested,
+                             userInfo: [.announcement: caption.stringValue,
+                                        .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
     func clear() {
         resetFilter()
         setPreviewing(false)
@@ -221,6 +230,7 @@ final class FolderPreviewView: NSVisualEffectView, NSSearchFieldDelegate {
         caption.stringValue = ""
         caption.toolTip = nil
         message.stringValue = ""
+        table.trayStore = nil
         table.replace(with: [])
     }
 
@@ -230,6 +240,10 @@ final class FolderPreviewView: NSVisualEffectView, NSSearchFieldDelegate {
         if handleFindKey(event) { return true }
         let key = Int(event.keyCode)
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if !isPreviewing, key == kVK_ANSI_T, modifiers == .control, table.trayStore != nil {
+            if !event.isARepeat { table.addSelectionToTray() }
+            return true
+        }
         if isPreviewing, key == kVK_ANSI_Equal, modifiers == [.shift] {
             fileView.zoom(inward: true)
             return true

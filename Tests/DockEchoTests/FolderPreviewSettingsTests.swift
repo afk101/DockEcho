@@ -22,7 +22,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         let controls = descendants(try XCTUnwrap(window.contentView))
         let switches = controls.compactMap { $0 as? NSSwitch }
         let menus = controls.compactMap { $0 as? NSPopUpButton }
-        XCTAssertEqual(switches.count, 5)
+        XCTAssertEqual(switches.count, 6)
         XCTAssertTrue(switches.dropFirst().allSatisfy { !$0.isEnabled })
         XCTAssertEqual(menus.count, 3)
         XCTAssertTrue(menus.allSatisfy { !$0.isEnabled })
@@ -35,7 +35,8 @@ final class FolderPreviewSettingsTests: XCTestCase {
         XCTAssertEqual(scope.indexOfSelectedItem, 0)
         try XCTUnwrap(menus.first?.menu).performActionForItem(at: 3)
         try XCTUnwrap(menus.dropFirst().first?.menu).performActionForItem(at: 1)
-        for toggle in switches.dropFirst() { toggle.performClick(nil) }
+        XCTAssertFalse(try XCTUnwrap(switches.last).isEnabled, "The tray is still off")
+        for toggle in switches.dropFirst().dropLast() { toggle.performClick(nil) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
         XCTAssertTrue(scope.isEnabled)
         try XCTUnwrap(scope.menu).performActionForItem(at: 1)
@@ -51,7 +52,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         let reopened = page(prefs)
         let saved = descendants(try XCTUnwrap(reopened.contentView))
         let toggles = saved.compactMap { $0 as? NSSwitch }
-        XCTAssertEqual(toggles.map(\.state), [.on, .on, .on, .on, .on])
+        XCTAssertEqual(toggles.map(\.state), [.on, .on, .on, .on, .on, .off])
         XCTAssertEqual(saved.compactMap { ($0 as? NSPopUpButton)?.indexOfSelectedItem }, [3, 1, 1])
         try XCTUnwrap(toggles.first).performClick(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
@@ -71,6 +72,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let initial = FolderPreviewPreferences(defaults: defaults)
         XCTAssertFalse(initial.enabled)
+        XCTAssertFalse(initial.showTrayButton)
         XCTAssertFalse(initial.browseSubfolders)
         XCTAssertFalse(initial.filterCurrentLevel)
         XCTAssertEqual(initial.filterScope, .fullName)
@@ -111,8 +113,10 @@ final class FolderPreviewSettingsTests: XCTestCase {
         defaults.set(-1, forKey: FolderPreviewDefaults.delay)
         defaults.set("invalid", forKey: FolderPreviewDefaults.sort)
         defaults.set("invalid", forKey: FolderPreviewDefaults.filterScope)
+        defaults.set("invalid", forKey: FolderPreviewDefaults.showTrayButton)
         let repaired = FolderPreviewPreferences(defaults: defaults)
         XCTAssertFalse(repaired.enabled)
+        XCTAssertFalse(repaired.showTrayButton)
         XCTAssertFalse(repaired.previewFiles)
         XCTAssertFalse(repaired.browseSubfolders)
         XCTAssertEqual(repaired.delay, 0.3)

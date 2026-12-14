@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var previews = PreviewController()
-    private lazy var folderPreviews = FolderPreviewController(privacy: previews.privacy)
+    private lazy var folderPreviews = FolderPreviewController(privacy: previews.privacy, trayStore: FileTray.sharedStore)
     private var assistant: PermissionsAssistant?
     private lazy var settings = DockEchoSettings(
         controller: DockController(realDock: realDock, privacy: previews.privacy),

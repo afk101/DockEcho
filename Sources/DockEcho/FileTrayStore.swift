@@ -35,7 +35,11 @@ struct FileTrayItem: Equatable, Codable {
 
     // Compare the actual open object, not a second path lookup after opening it.
     func matches(_ info: stat) -> Bool {
-        volume == UInt64(UInt32(bitPattern: info.st_dev)) && file == info.st_ino
+        matches(device: info.st_dev, number: info.st_ino)
+    }
+
+    func matches(device: dev_t, number: ino_t) -> Bool {
+        volume == UInt64(UInt32(bitPattern: device)) && file == number
     }
 }
 
@@ -50,6 +54,12 @@ final class FileTrayStore: NSObject {
     func add(_ urls: [URL]) -> Bool {
         let incoming = urls.compactMap(FileTrayItem.init)
         guard !incoming.isEmpty, incoming.count == urls.count else { return false }
+        addVerified(incoming)
+        return true
+    }
+
+    /// A preview already matched the listed file to an open descriptor. Never resolve its URL again here.
+    func addVerified(_ incoming: [FileTrayItem]) {
         var result = items
         var positions = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.url.path, $0) })
         for item in incoming {
@@ -61,7 +71,6 @@ final class FileTrayStore: NSObject {
             }
         }
         if result != items { items = result }
-        return true
     }
 
     func dragURLs(at rows: IndexSet) -> [URL]? {

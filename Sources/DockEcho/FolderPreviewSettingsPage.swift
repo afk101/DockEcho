@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension UserDefaults {
+    var folderTrayAvailable: Bool {
+        object(forKey: FolderPreviewDefaults.enabled) as? Bool == true &&
+            object(forKey: FolderPreviewDefaults.showTrayButton) as? Bool == true && fileTrayAvailable
+    }
+}
+
 /// The page edits the same model used to schedule (and dismiss) a hover.
 final class FolderPreviewPreferences: ObservableObject {
     private typealias Key = FolderPreviewDefaults
@@ -14,6 +21,7 @@ final class FolderPreviewPreferences: ObservableObject {
     @Published var filterScope: FolderFilterScope { didSet { save(filterScope.rawValue, for: Key.filterScope) } }
     @Published var browseSubfolders: Bool { didSet { save(browseSubfolders, for: Key.browseSubfolders) } }
     @Published var previewFiles: Bool { didSet { save(previewFiles, for: Key.previewFiles) } }
+    @Published var showTrayButton: Bool { didSet { save(showTrayButton, for: Key.showTrayButton) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -23,6 +31,7 @@ final class FolderPreviewPreferences: ObservableObject {
         filterScope = defaults.string(forKey: Key.filterScope).flatMap(FolderFilterScope.init) ?? Key.defaultFilterScope
         browseSubfolders = defaults.object(forKey: Key.browseSubfolders) as? Bool ?? Key.browseSubfoldersByDefault
         previewFiles = defaults.object(forKey: Key.previewFiles) as? Bool ?? Key.previewFilesByDefault
+        showTrayButton = defaults.object(forKey: Key.showTrayButton) as? Bool ?? Key.trayButtonByDefault
         let seconds = defaults.object(forKey: Key.delay) as? TimeInterval
         delay = Key.delays.first { $0 == seconds } ?? Key.delaySeconds
         sort = defaults.string(forKey: Key.sort).flatMap(FolderSort.init) ?? Key.defaultSort
@@ -36,6 +45,13 @@ final class FolderPreviewPreferences: ObservableObject {
 
 struct FolderPreviewSettingsPage: View {
     @ObservedObject var preferences: FolderPreviewPreferences
+    @AppStorage private var trayEnabled: Bool
+
+    init(preferences: FolderPreviewPreferences) {
+        self.preferences = preferences
+        _trayEnabled = AppStorage(wrappedValue: FileTrayConstants.enabledDefault,
+                                  FileTrayConstants.enabledKey, store: preferences.defaults)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
@@ -69,6 +85,12 @@ struct FolderPreviewSettingsPage: View {
                 Divider()
                 SettingsToggle("在列表中浏览子文件夹", detail: "点文件夹右侧的 › 进入，点左上角的 ‹ 返回。用键盘浏览时，按 → 进入、← 返回。仅限起始文件夹内的本机内容。",
                                isOn: $preferences.browseSubfolders)
+                Divider()
+                SettingsToggle(FolderTrayAction.setting.title,
+                               detail: trayEnabled ? "点文件旁的 ＋，或选中文件后按 \(FolderTrayAction.shortcut)。只暂存原件的引用，不会打开暂存窗口。"
+                                   : "请先开启上方的“在副本中显示文件暂存”。",
+                               isOn: $preferences.showTrayButton)
+                    .disabled(!trayEnabled)
             }
             .disabled(!preferences.enabled)
         }

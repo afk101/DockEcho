@@ -487,6 +487,13 @@ Spaces separate required terms. Press ↓ to select a match and ⌘Return to rev
 the original in Finder. Only this level is searched. Returning from a subfolder
 restores the previous filter. Esc clears it, then closes the list.
 
+To collect files without leaving a folder preview, turn on **悬停时浏览文件夹** and
+**在副本中显示文件暂存** under **文件与暂存**, then enable **文件列表 → 显示加入暂存按钮**
+(off by default). Click **＋** beside a local file, or use the keyboard button, ↑/↓
+and **Control-T**. A checkmark means the shared tray holds a reference to that file.
+The tray stays closed. Adding the same file again does not duplicate it. If the file
+or its folder was replaced, hover afresh and choose the new original explicitly.
+
 To compare local images or read a PDF, enable **文件与暂存 → 悬停时浏览文件夹** and **按空格预览文件**
 (both off by default). Click the list’s keyboard button, select a file with ↑/↓ and press Space.
 Use ↑/↓ to switch files, ←/→ to turn pages and Space or Esc to return to the same list.
