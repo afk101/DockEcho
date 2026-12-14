@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let presentMoveNotice: (MoveUndoPanel) -> Void
     private var moveNotice: MoveUndoPanel?
     private var undoItem: NSMenuItem?
+    private let idleSleep: IdleSleepSession
+    private var idleSleepItem: NSMenuItem?
     private let permissionState: () -> (accessibility: Bool, recording: Bool)
     private let notifications: NotificationCenter
     private var commandsStarted = false
@@ -61,8 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
          windowSearch: WindowSearchController? = nil, menuSearch: MenuSearchController? = nil,
          windowPins: WindowPinController? = nil,
          offscreen: OffscreenController? = nil, moveUndo: MoveUndo? = nil,
+         idleSleep: IdleSleepSession? = nil,
          presentMoveNotice: @escaping @MainActor (MoveUndoPanel) -> Void = { $0.orderFrontRegardless() },
          permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
+        self.idleSleep = idleSleep ?? IdleSleepSession()
         self.presentMoveNotice = presentMoveNotice
         self.notifications = notifications
         self.permissionState = permissionState
@@ -169,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.addItem(trayItem)
         configure(toolsItem, #selector(openTools))
         mainMenu.addItem(toolsItem)
+        idleSleep.didExpire = { [weak self] in self?.refreshIdleSleep() }
         mainMenu.addItem(.separator())
         add(mainMenu, "Dock Settings…", #selector(openDockSettings), key: ",")
         add(mainMenu, "Refresh Dock", #selector(refresh), key: "r")
@@ -213,6 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard commandsStarted else { return }
+        idleSleep.didExpire = nil
+        idleSleep.stop()
         settings.system.shortcuts.stop()
         presentationObservation = nil
         NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
@@ -238,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accessibilityItem.menu?.removeAllItems()
         controller.panels.pinSetMenu.retireStatusItem()
         mainMenu.removeAllItems()
+        idleSleepItem = nil
         commandsStarted = false
     }
 
@@ -295,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         groupsItem.isHidden = !defaults.launchGroupsAvailable
         toolsItem.isHidden = !controller.panels.tools.isEnabled
         diagnosticsItem?.isHidden = protected
+        refreshIdleSleep()
     }
 
     /// Refreshes checkmarks every time the menu opens.
@@ -309,6 +318,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accessibilityItem.title = "\(Permissions.accessibilityName)…"
         accessibilityItem.state = access.accessibility ? .on : .off
         screenRecordingItem.state = access.recording ? .on : .off
+    }
+
+    private func refreshIdleSleep() {
+        let defaults = controller.defaults
+        let enabled = defaults.idleSleepMenuEnabled
+        guard enabled || idleSleepItem != nil || idleSleep.state != .idle else { return }
+        if !enabled {
+            idleSleep.stop()
+        } else if case .active(let end) = idleSleep.state, end <= Date() {
+            // A menu can open after wake before the main run loop fires the timer.
+            idleSleep.stop()
+        }
+        let title: String
+        var checked = false
+        switch idleSleep.state {
+        case .idle:
+            title = "\(IdleSleepDefaults.title) \(defaults.idleSleepMinutes) 分钟"
+        case .active(let end):
+            let clock = DateFormatter.localizedString(from: end, dateStyle: .none, timeStyle: .short)
+            let day = Calendar.current.isDateInTomorrow(end) ? "明天 " : ""
+            title = "保持唤醒至 \(day)\(clock) · 立即结束"
+            checked = true
+        case .startFailed:
+            title = "未能保持唤醒 · 重试 \(defaults.idleSleepMinutes) 分钟"
+        case .stopFailed:
+            title = "未能确认唤醒已结束 · 重试结束"
+        }
+
+        // Never reinterpret a pending End click as Start when the session expires.
+        if let old = idleSleepItem {
+            if enabled && old.title == title { return }
+            if mainMenu.highlightedItem === old { mainMenu.cancelTrackingWithoutAnimation() }
+            mainMenu.removeItem(old)
+            idleSleepItem = nil
+        }
+        guard enabled, toolsItem.menu === mainMenu else { return }
+        let item = NSMenuItem(title: title, action: #selector(changeIdleSleep(_:)), keyEquivalent: "")
+        item.target = self
+        item.state = checked ? .on : .off
+        item.setAccessibilityLabel(title)
+        mainMenu.insertItem(item, at: mainMenu.index(of: toolsItem) + 1)
+        idleSleepItem = item
+    }
+
+    @objc private func changeIdleSleep(_ sender: NSMenuItem) {
+        guard commandsStarted, sender === idleSleepItem, controller.defaults.idleSleepMenuEnabled else { return }
+        switch idleSleep.state {
+        case .idle, .startFailed: idleSleep.start(minutes: controller.defaults.idleSleepMinutes)
+        case .active, .stopFailed: idleSleep.stop()
+        }
+        refreshIdleSleep()
     }
 
     // Each menu item and button belongs to one ticket, even if a second move completes

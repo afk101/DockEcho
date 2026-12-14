@@ -7,6 +7,7 @@ enum IdleSleepDefaults {
     static let minutes = [15, 30, 60, 120]
     static let defaultMinutes = 30
     static let secondsPerMinute: TimeInterval = 60
+    static let title = "临时保持唤醒"
     static let assertionName = "DockEcho: Temporary Keep Awake"
 
     static func validated(_ value: Int) -> Int {
