@@ -309,13 +309,22 @@ struct DockAppearancePreview: View {
 private struct SampleShelf: NSViewRepresentable {
     let style: DockStyle
 
-    func makeNSView(context: Context) -> DockShelfView {
-        let shelf = DockShelfView()
+    func makeCoordinator() -> DockShelfView { DockShelfView() }
+
+    func makeNSView(context: Context) -> NSView {
+        // 底板与投影共享这一层，不把阴影加到 SwiftUI 的图标或示例背景上。
+        let host = NSView()
+        host.wantsLayer = true
+        host.layer?.masksToBounds = false
+        let shelf = context.coordinator
         shelf.blendingMode = .withinWindow
-        return shelf
+        shelf.autoresizingMask = [.width, .height]
+        host.addSubview(shelf)
+        return host
     }
 
-    func updateNSView(_ shelf: DockShelfView, context: Context) {
+    func updateNSView(_ host: NSView, context: Context) {
+        let shelf = context.coordinator
         shelf.appearance = style.appearance.theme.override
         shelf.configure(style: style, metrics: DockPreviewSample.metrics)
     }

@@ -258,6 +258,42 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(sets.repairGeneration, generation)
     }
 
+    func testShelfShadowHasOneGlobalDestinationAndUpdatesTheExistingPreview() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let portable = PortableSetting.snapshot(f.defaults)
+        let matches = SettingsSearchIndex.results(for: "底板投影")
+        XCTAssertEqual(matches.map(\.section), ["所有副本的外观"])
+        let key = try XCTUnwrap(matches.first?.key)
+        let row = try screen.find("底板投影", at: key, page: .displays, in: f)
+        let picker = try XCTUnwrap(row.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        XCTAssertEqual((0..<picker.segmentCount).map { picker.label(forSegment: $0) }, ["无", "轻柔"])
+        XCTAssertEqual(picker.selectedSegment, 0)
+        let shelf = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        let frame = shelf.frame
+        func hasShadow() -> Bool {
+            shelf.superview?.layer?.sublayers?.contains { $0.shadowPath != nil } == true
+        }
+        XCTAssertFalse(hasShadow())
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        XCTAssertEqual(picker.selectedSegment, 1)
+        XCTAssertEqual(DockShelfShadow.load(defaults: f.defaults), .soft)
+        XCTAssertTrue(hasShadow())
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
+        XCTAssertTrue(screen.ui.controls(DockShelfView.self).first === shelf)
+        XCTAssertEqual(shelf.frame, frame)
+        let reset = try screen.find("恢复默认外观", at: "reset-style", page: .displays, in: f)
+        XCTAssertTrue(reset.enabled)
+        try screen.key(" ", 49)
+        XCTAssertNil(f.defaults.object(forKey: DockShelfShadow.key))
+        XCTAssertFalse(hasShadow())
+        XCTAssertEqual(picker.selectedSegment, 0)
+    }
+
     func testRunningMarkKeyboardSelectionIsLocalAndResettableOnItsOwn() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

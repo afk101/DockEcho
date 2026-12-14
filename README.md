@@ -245,6 +245,13 @@ Search for **底板边线** to keep the original edge (**原样**, the default),
 Increase Contrast uses the one-point border on visible shelves only. Turn it off
 to restore your choice. This setting stays on this Mac.
 
+Press **⌘F** and search for **底板投影**. Choose **轻柔** for a soft shadow
+around each copy’s shelf, or **无** (default) to turn it off. The shadow fades
+with the shelf and disappears at 0% opacity. Reduce Transparency uses a solid
+shelf. Increase Contrast temporarily replaces the shadow with a clear border.
+The choice stays on this Mac, applies even to custom shelves and is unaffected
+by presets. **恢复默认外观** turns it off.
+
 **底板着色** defaults to **无** (no tint). Follow **系统强调色** or pick **自选颜色**
 and click the color well. **着色强度** adjusts either material from 0% to 25%
 (initially 12%). Switching tint off keeps the last strength and custom color on

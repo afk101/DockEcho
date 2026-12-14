@@ -207,6 +207,10 @@ final class DisplaySettingsModel: ObservableObject {
         get { globalStyle.shelfBorder }
         set { editGlobal.shelfBorder.wrappedValue = newValue }
     }
+    var shelfShadow: DockShelfShadow {
+        get { globalStyle.shelfShadow }
+        set { editGlobal.shelfShadow.wrappedValue = newValue }
+    }
 
     var canCustomize: Bool { selected != nil && target?.canReconnect == true }
 
@@ -291,6 +295,7 @@ final class DisplaySettingsModel: ObservableObject {
 
     var usesDefaultAppearance: Bool {
         globalStyle == DockStyle() && activeAppMark == .dot && runningAppMark == .original && hoverName == .original
+            && defaults.object(forKey: DockShelfShadow.key) == nil
     }
 
     func resetAppearance() {
@@ -298,6 +303,8 @@ final class DisplaySettingsModel: ObservableObject {
         activeAppMark = .dot
         runningAppMark = .original
         hoverName = .original
+        // 读不出的投影值不会触发样式差异，只有明确重置时才清除。
+        if shelfShadow == .none { defaults.removeObject(forKey: DockShelfShadow.key) }
         editGlobal.wrappedValue = DockStyle()
     }
 }
@@ -763,15 +770,23 @@ struct DisplaySettingsPage: View {
         .id(id)
     }
 
+    private func shelfStyle(_ editor: Binding<DockStyle>) -> DockStyle {
+        var style = editor.wrappedValue
+        style.reduceTransparency = reduceTransparency
+        style.increaseContrast = controller.increaseContrast
+        return style
+    }
+
+    private func previewStyle(_ style: DockStyle) -> DockStyle {
+        model.candidate?.shelf.applying(to: style) ?? style
+    }
+
     private func shelfGroup(_ editor: Binding<DockStyle>) -> some View {
         let local = model.editsDisplayShelf
         let custom = model.customShelf.wrappedValue
         let mode = model.profile.hoverMagnification
         let magnification = mode == .custom ? mode.label + " " + factorText : mode.label
-        var style = editor.wrappedValue
-        style.reduceTransparency = reduceTransparency
-        style.increaseContrast = controller.increaseContrast
-        let preview = model.candidate?.shelf.applying(to: style) ?? style
+        let style = shelfStyle(editor)
         return SettingsGroup {
             displayPicker
             Divider()
@@ -784,7 +799,7 @@ struct DisplaySettingsPage: View {
             VStack(spacing: 0) {
                 presetRow
                 Divider()
-                DockAppearancePreview(style: preview, showIndicators: controller.settings.showIndicators,
+                DockAppearancePreview(style: previewStyle(style), showIndicators: controller.settings.showIndicators,
                                       activeMark: model.activeAppMark, badge: model.profile.notificationBadge,
                                       runningMark: model.runningAppMark,
                                       iconSpacing: local ? model.profile.iconSpacing : .standard,
@@ -840,6 +855,8 @@ struct DisplaySettingsPage: View {
         SettingsGroup("所有副本的外观") {
             SettingsToggle("暂时隐藏所有副本", detail: "关闭此项或重启 DockEcho 即可恢复。", isOn: $controller.copiesHidden)
             Divider()
+            shelfShadowRow
+            Divider()
             activeAppRow
             Divider()
             runningMarkRow
@@ -849,12 +866,32 @@ struct DisplaySettingsPage: View {
             SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，与通知角标无关。",
                            isOn: model.editAppearance.showsWindowCounts)
             Divider()
-            SettingsRow("重置全局外观", detail: "重置全局底板、前台和运行标记、悬停名称及窗口数量。保留各屏自定值。") {
+            SettingsRow("重置全局外观", detail: "重置全局底板、投影、前台和运行标记、悬停名称及窗口数量。保留各屏自定值。") {
                 // 搜索聚焦后按空格重置时，不在原焦点按钮上同步禁用它，以免焦点回写触发布局循环。
                 SettingsButton(title: "恢复默认外观", action: model.resetAppearance)
                     .fixedSize().disabled(model.usesDefaultAppearance)
                     .id(model.usesDefaultAppearance)
             }
+        }
+    }
+
+    private var shelfShadowRow: some View {
+        let style = previewStyle(shelfStyle(model.editShelf))
+        let detail: String
+        if model.shelfShadow == .soft && style.increaseContrast {
+            detail = "“提高对比度”已暂停投影，关闭后恢复。"
+        } else if model.shelfShadow == .soft && style.shelfOpacity == 0 {
+            detail = "预览底板为 0%，不显示投影。"
+        } else {
+            detail = "沿底板外缘投影，不影响图标。"
+        }
+        return SettingsRow(DockShelfShadow.title, detail: detail) {
+            Picker(DockShelfShadow.title, selection: $model.shelfShadow) {
+                ForEach(DockShelfShadow.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.displayPickerWidth)
+            .accessibilityHint(detail)
         }
     }
 

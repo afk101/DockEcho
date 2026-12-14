@@ -531,13 +531,10 @@ final class DockController: ObservableObject {
             objectWillChange.send()
         }
         let oldStyle = style
-        style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
-                          shelfMaterial: DockShelfMaterial.load(defaults: defaults),
-                          shelfTint: DockShelfTint.load(defaults: defaults),
-                          shelfBorder: DockShelfBorder.load(defaults: defaults),
-                          reduceMotion: motion,
-                          reduceTransparency: reduced,
-                          increaseContrast: contrast)
+        style = DockStyle.load(defaults: defaults)
+        style.reduceMotion = motion
+        style.reduceTransparency = reduced
+        style.increaseContrast = contrast
         let previous = profiles
         profiles.removeAll(keepingCapacity: true)
         var disabled = [CGDirectDisplayID: String]()
@@ -609,12 +606,13 @@ final class DockController: ObservableObject {
         return true
     }
 
-    /// 材质、着色和边线只重绘已有底板，不重建图标、不启动底图或窗口采样。
+    /// 材质、着色、边线和投影只重绘已有底板，不重建图标、不启动底图或窗口采样。
     @objc private func refreshShelfStyle() {
         let oldStyle = style
         style.shelfMaterial = DockShelfMaterial.load(defaults: defaults)
         style.shelfTint = DockShelfTint.load(defaults: defaults)
         style.shelfBorder = DockShelfBorder.load(defaults: defaults)
+        style.shelfShadow = DockShelfShadow.load(defaults: defaults)
         updateShelves(from: profiles, oldStyle: oldStyle)
     }
 
@@ -627,7 +625,8 @@ final class DockController: ObservableObject {
     }
 
     func observeDisplayPreferences() {
-        for name in [DockShelfMaterial.didChange, ShelfTintDefaults.didChange, DockShelfBorder.didChange] {
+        for name in [DockShelfMaterial.didChange, ShelfTintDefaults.didChange, DockShelfBorder.didChange,
+                     DockShelfShadow.didChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(refreshShelfStyle), name: name, object: defaults)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences(_:)),

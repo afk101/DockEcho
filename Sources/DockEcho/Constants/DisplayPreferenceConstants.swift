@@ -278,6 +278,30 @@ enum DockShelfBorder: String, CaseIterable, Codable {
     }
 }
 
+/// 所有副本共用，独立于逐屏底板、六项预设与迁移文件。
+enum DockShelfShadow: String, CaseIterable {
+    case none, soft
+
+    static let key = "dockShelfShadow"
+    static let didChange = Notification.Name("DockEchoShelfShadowDidChange")
+    static let searchKey = "shelf-shadow"
+    static let title = "底板投影"
+    static let opacity: Float = 0.2
+    static let blur: CGFloat = 3
+
+    var label: String { self == .soft ? "轻柔" : "无" }
+
+    static func load(defaults: UserDefaults) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .none
+    }
+
+    func save(defaults: UserDefaults, notify: Bool = true) {
+        if self == .none { defaults.removeObject(forKey: Self.key) }
+        else { defaults.set(rawValue, forKey: Self.key) }
+        if notify { NotificationCenter.default.post(name: Self.didChange, object: defaults) }
+    }
+}
+
 enum ShelfPreset: String, CaseIterable {
     case original = "原样", paper = "暖纸", mist = "夜雾"
 

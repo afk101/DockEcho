@@ -269,13 +269,15 @@ struct DockStyle: Equatable {
     var shelfMaterial = DockShelfMaterial.translucent
     var shelfTint = DockShelfTint()
     var shelfBorder = DockShelfBorder.original
+    var shelfShadow = DockShelfShadow.none
     var reduceMotion = false
     var reduceTransparency = false
     var increaseContrast = false
 
     static func load(defaults: UserDefaults) -> Self {
         Self(appearance: DockAppearance.load(defaults: defaults), shelfMaterial: DockShelfMaterial.load(defaults: defaults),
-             shelfTint: DockShelfTint.load(defaults: defaults), shelfBorder: DockShelfBorder.load(defaults: defaults))
+             shelfTint: DockShelfTint.load(defaults: defaults), shelfBorder: DockShelfBorder.load(defaults: defaults),
+             shelfShadow: DockShelfShadow.load(defaults: defaults))
     }
 
     /// 沿用各自的存储格式。最后一次通知才让副本读取整套样式，不显示过渡组合。
@@ -283,7 +285,12 @@ struct DockStyle: Equatable {
         let appearanceChanged = appearance != old.appearance
         let tintChanged = shelfTint != old.shelfTint
         let borderChanged = shelfBorder != old.shelfBorder
-        if shelfMaterial != old.shelfMaterial {
+        let materialChanged = shelfMaterial != old.shelfMaterial
+        if shelfShadow != old.shelfShadow {
+            let onlyShadow = !appearanceChanged && !materialChanged && !tintChanged && !borderChanged
+            shelfShadow.save(defaults: defaults, notify: onlyShadow)
+        }
+        if materialChanged {
             shelfMaterial.save(defaults: defaults, notify: !appearanceChanged && !tintChanged && !borderChanged)
         }
         if tintChanged { shelfTint.save(defaults: defaults, notify: !appearanceChanged && !borderChanged) }
@@ -293,6 +300,11 @@ struct DockStyle: Equatable {
 
     var usesSolidShelf: Bool { reduceTransparency || shelfMaterial == .solid }
     var shelfOpacity: CGFloat { usesSolidShelf ? 1 : appearance.opacity }
+
+    var shelfShadowOpacity: Float {
+        guard shelfShadow == .soft, !increaseContrast else { return 0 }
+        return DockShelfShadow.opacity * Float(shelfOpacity)
+    }
 
     var effectiveShelfBorder: DockShelfBorder {
         guard shelfOpacity > 0 else { return .none }

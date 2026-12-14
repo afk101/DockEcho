@@ -15,6 +15,39 @@ final class ShelfPresetTests: XCTestCase {
         MainActor.assumeIsolated { defaults.removePersistentDomain(forName: suite) }
     }
 
+    func testShadowIsGlobalEvenWhenPreviewingAndUndoingDisplayPresets() throws {
+        let page = DisplaySettingsModel(defaults: defaults, displays: [a])
+        XCTAssertEqual(page.shelfShadow, .none)
+        let portable = PortableSetting.snapshot(defaults)
+        for bad: Any in ["future", 1, true, ["soft"], Data([1])] {
+            defaults.set(bad, forKey: DockShelfShadow.key)
+            let before = domain
+            XCTAssertEqual(DockStyle.load(defaults: defaults).shelfShadow, .none)
+            XCTAssertEqual(domain, before)
+        }
+        page.resetAppearance()
+        XCTAssertNil(defaults.object(forKey: DockShelfShadow.key))
+        for local in [false, true] {
+            page.editsDisplayShelf = local
+            if local { page.customShelf.wrappedValue = true }
+            let before = page.profile
+            page.presetChoice.wrappedValue = .paper
+            page.shelfShadow = .soft
+            XCTAssertEqual(page.candidate, .paper)
+            XCTAssertEqual(page.appliedPreset, .original)
+            XCTAssertEqual(page.profile, before)
+            XCTAssertEqual(PortableSetting.snapshot(defaults), portable)
+            page.applyPreset(.paper, for: page.shelfEditID, online: [a])
+            XCTAssertEqual(page.appliedPreset, .paper)
+            XCTAssertEqual(page.editShelf.wrappedValue.shelfShadow, .soft)
+            page.shelfShadow = .none
+            page.undoPreset(for: page.shelfEditID, online: [a])
+            XCTAssertEqual(page.appliedPreset, .original)
+            XCTAssertEqual(page.profile, before)
+            XCTAssertNil(defaults.object(forKey: DockShelfShadow.key))
+        }
+    }
+
     func testPreviewAndCancelNeverWriteAndEachCommitPublishesOnlyTheFinalStyle() {
         let page = DisplaySettingsModel(defaults: defaults, displays: [a, b])
         let original = DockStyle(appearance: DockAppearance(theme: .dark, opacity: 0, cornerRadius: 17),

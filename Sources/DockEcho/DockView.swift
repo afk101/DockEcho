@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import struct SwiftUI.RoundedRectangle
 
 /// All dimensions derived from the Dock settings.
 struct DockMetrics {
@@ -593,8 +594,11 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     func updateShelfStyle(_ next: DockStyle) {
-        let previous = style
+        var previous = style
+        // 仅切换底板投影时，连键盘浏览的焦点框也保留原样。
+        previous.shelfShadow = next.shelfShadow
         style = next
+        guard previous != next else { return }
         browser?.refresh()
         if previous.increaseContrast != next.increaseContrast { pageControls.configure(self) }
         if previous.reduceTransparency != next.reduceTransparency || previous.increaseContrast != next.increaseContrast {
@@ -1405,6 +1409,8 @@ final class IconsView: NSView, NSMenuDelegate {
 /// 副本和设置示例共用底板。示例只混合设置窗口内的背景，不透到桌面。
 final class DockShelfView: NSVisualEffectView {
     private let tint = NSView()
+    private let shadowLayer = CALayer()
+    private let outside = CAShapeLayer()
     private var style = DockStyle()
     private var radius: CGFloat = 0
     var accentColor = { NSColor.controlAccentColor }
@@ -1438,7 +1444,42 @@ final class DockShelfView: NSVisualEffectView {
 
     override func layout() {
         super.layout()
-        layer?.cornerRadius = min(radius, min(bounds.width, bounds.height) / 2)
+        guard let layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.cornerRadius = min(radius, min(bounds.width, bounds.height) / 2)
+        updateShadow(for: layer)
+        CATransaction.commit()
+    }
+
+    /// 底板自身要裁剪材质。投影放在它正下方，挖掉底板内部，避免压暗半透明材质。
+    private func updateShadow(for shelf: CALayer) {
+        // 首次显示前，AppKit 可能还没把底板图层挂到父视图。
+        guard style.shelfShadowOpacity > 0, !shelf.bounds.isEmpty, let host = superview?.layer else {
+            shadowLayer.removeFromSuperlayer()
+            return
+        }
+        if shadowLayer.superlayer !== host { host.insertSublayer(shadowLayer, at: 0) }
+        shadowLayer.anchorPoint = shelf.anchorPoint
+        shadowLayer.bounds = shelf.bounds
+        shadowLayer.position = shelf.position
+        shadowLayer.contentsScale = window?.backingScaleFactor ?? shelf.contentsScale
+        shadowLayer.shadowRadius = DockShelfShadow.blur
+        shadowLayer.shadowOpacity = style.shelfShadowOpacity
+        shadowLayer.shadowOffset = .zero
+        let shape = RoundedRectangle(cornerRadius: shelf.cornerRadius, style: .continuous)
+        let outline = shape.path(in: shadowLayer.bounds).cgPath
+        shadowLayer.shadowPath = outline
+
+        let margin = DockShelfShadow.blur * 3
+        let clip = CGMutablePath()
+        clip.addRect(shadowLayer.bounds.insetBy(dx: -margin, dy: -margin))
+        clip.addPath(outline)
+        outside.contentsScale = shadowLayer.contentsScale
+        outside.frame = shadowLayer.bounds
+        outside.fillRule = .evenOdd
+        outside.path = clip
+        shadowLayer.mask = outside
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1449,6 +1490,7 @@ final class DockShelfView: NSVisualEffectView {
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         updateColors()
+        needsLayout = true
     }
 
     @objc private func updateColors() {
@@ -1541,6 +1583,11 @@ final class DockRootView: NSView {
             if !icons.pages.usesMore { viewport = nav.remainder }
         }
         icons.frame = viewport
-        shelf.frame = m.shelf(in: bounds, items: icons.items)
+        let frame = m.shelf(in: bounds, items: icons.items)
+        if shelf.frame != frame {
+            shelf.frame = frame
+            // 调整放大倍数可能只移动原点，投影也要跟随。
+            shelf.needsLayout = true
+        }
     }
 }

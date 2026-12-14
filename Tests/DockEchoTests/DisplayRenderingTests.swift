@@ -9,6 +9,85 @@ private final class ShelfScalePanel: NSPanel {
 
 /// Capture only this test's unshown panels. No desktop pixels, running app list, AX or capture permissions.
 final class DisplayRenderingTests: XCTestCase {
+    @MainActor func testSoftShadowTracksOnlyTheDrawnShelfIncludingOriginOnlyChanges() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let window = DockWindow(defaults: f.defaults)
+        defer { window.close() }
+        let root = try XCTUnwrap(window.contentView as? DockRootView)
+        let shelf = try XCTUnwrap(root.subviews.compactMap { $0 as? DockShelfView }.first?.layer)
+        var style = DockStyle(appearance: DockAppearance(opacity: 0.5, cornerRadius: 36))
+        func shadows() -> [CALayer] {
+            root.layoutSubtreeIfNeeded()
+            return root.layer?.sublayers?.filter { $0.shadowPath != nil } ?? []
+        }
+        for edge in [DockOrientation.bottom, .left, .right] {
+            var settings = DockSettings(tileSize: 16, orientation: edge, edgeDistance: 16)
+            style.shelfShadow = .none
+            window.update(items: DockPreviewSample.items, settings: settings, on: screen, style: style, hideOnOverlap: true)
+            XCTAssertTrue(shadows().isEmpty)
+            let before = window.frame
+            let overlap = window.overlapShelf
+            let layers = root.icons.layer?.sublayers
+            style.shelfShadow = .soft
+            window.updateShelfStyle(style)
+            let shadow = try XCTUnwrap(shadows().first)
+            XCTAssertFalse(window.hasShadow)
+            XCTAssertEqual(window.frame, before)
+            XCTAssertEqual(window.overlapShelf, overlap)
+            XCTAssertEqual(root.icons.layer?.sublayers, layers)
+            XCTAssertEqual(shadow.frame, shelf.frame)
+            XCTAssertEqual(shadow.shadowOpacity, DockShelfShadow.opacity / 2)
+            XCTAssertEqual(shadow.shadowPath?.boundingBoxOfPath, shelf.bounds)
+            XCTAssertFalse(try XCTUnwrap(shadow.shadowPath).contains(CGPoint(x: 1, y: 1)))
+            XCTAssertEqual((shadow.mask as? CAShapeLayer)?.fillRule, .evenOdd)
+            XCTAssertNil(shadow.animationKeys())
+            // 只调放大倍数会移动底板在窗口内的原点，但不会重新配置底板。
+            settings.magnification = true
+            settings.customMagnification = 2
+            window.update(items: DockPreviewSample.items, settings: settings, on: screen, style: style,
+                          hideOnOverlap: true, resizingIcons: true)
+            XCTAssertTrue(shadows().first === shadow)
+            XCTAssertEqual(shadow.frame, shelf.frame)
+        }
+        style.appearance.opacity = 0
+        window.updateShelfStyle(style)
+        XCTAssertTrue(shadows().isEmpty)
+        style.reduceTransparency = true
+        style.reduceMotion = true
+        window.updateShelfStyle(style)
+        XCTAssertEqual(shadows().first?.shadowOpacity, DockShelfShadow.opacity)
+        style.increaseContrast = true
+        window.updateShelfStyle(style)
+        XCTAssertTrue(shadows().isEmpty)
+        XCTAssertEqual(shelf.borderWidth, 1)
+        style.increaseContrast = false
+        window.updateShelfStyle(style)
+        XCTAssertEqual(shadows().count, 1)
+    }
+
+    @MainActor func testSoftShadowAndCutoutFollowBackingScale() throws {
+        _ = NSApplication.shared
+        let rect = NSRect(x: 0, y: 0, width: 320, height: 80)
+        let panel = ShelfScalePanel(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = try XCTUnwrap(panel.contentView)
+        host.wantsLayer = true
+        let shelf = DockShelfView(frame: rect)
+        host.addSubview(shelf)
+        shelf.configure(style: DockStyle(shelfShadow: .soft), metrics: DockPreviewSample.metrics)
+        for scale: CGFloat in [1, 2, 1] {
+            panel.scale = scale
+            shelf.viewDidChangeBackingProperties()
+            host.layoutSubtreeIfNeeded()
+            let shadow = try XCTUnwrap(host.layer?.sublayers?.first { $0.shadowPath != nil })
+            XCTAssertEqual(shadow.contentsScale, scale)
+            XCTAssertEqual(shadow.mask?.contentsScale, scale)
+            XCTAssertEqual(shadow.shadowPath?.boundingBoxOfPath, rect)
+        }
+    }
+
     @MainActor func testBorderFollowsBackingScaleThemeAndEffectiveShelfVisibility() throws {
         _ = NSApplication.shared
         let rect = NSRect(x: 0, y: 0, width: 320, height: 80)

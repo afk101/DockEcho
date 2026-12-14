@@ -256,7 +256,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let sample = try XCTUnwrap(ui.controls(DockShelfView.self).first)
         let size = sample.bounds.size
         XCTAssertEqual(sample.layer?.cornerRadius, 12)
-        let defaultSegments = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0]
+        let defaultSegments = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0]
         XCTAssertEqual(controls(NSSegmentedControl.self, in: first).map(\.selectedSegment), defaultSegments)
         let mark: NSSegmentedControl = try target("running-mark", in: first)
         XCTAssertEqual((0..<mark.segmentCount).map { mark.label(forSegment: $0) }, ["原样", "隐藏时空心"])
@@ -279,7 +279,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         enabled.state = .on
         XCTAssertTrue(enabled.sendAction(enabled.action, to: enabled.target))
         for (key, selection) in [("appearance-preview", 1), ("theme", 2), ("shelf-border", 2),
-                                 ("running-mark", 1), ("hover-name", 2), ("running", 1),
+                                 (DockShelfShadow.searchKey, 1), ("running-mark", 1), ("hover-name", 2), ("running", 1),
                                  (RecentAppMode.searchKey, 1), ("position", 1),
                                  ("autohide", 2), ("icon-spacing", 0)] {
             let control: NSSegmentedControl = try target(key, in: first)
@@ -317,7 +317,7 @@ final class DisplaySettingsPageTests: XCTestCase {
 
         let again = try open()
         XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment),
-                       [0, 0, 2, 0, 2, 0, 1, 2, 1, 1, 1, 2, 2, 0, 0, 0, 0])
+                       [0, 0, 2, 0, 2, 0, 1, 1, 2, 1, 1, 1, 2, 2, 0, 0, 0, 0])
         XCTAssertEqual(controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .off, .off])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
         XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, alignment: .end, edgeDistance: 16,
@@ -332,6 +332,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         try reopened.click("恢复此屏默认设置")
         XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: defaults), DisplayPreferences())
         XCTAssertEqual(RunningAppMark.load(defaults: defaults), .hollowWhenHidden)
+        XCTAssertEqual(DockShelfShadow.load(defaults: defaults), .soft)
         XCTAssertEqual(HoverNameMode.load(defaults: defaults), .off)
         XCTAssertEqual(DockShelfBorder.load(defaults: defaults), .thin)
         XCTAssertEqual(DockAppearance.load(defaults: defaults), model.appearance)
@@ -345,6 +346,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let restored = try open()
         XCTAssertEqual(controls(NSSegmentedControl.self, in: restored).map(\.selectedSegment), defaultSegments)
         XCTAssertNil(defaults.object(forKey: RunningAppMark.key))
+        XCTAssertNil(defaults.object(forKey: DockShelfShadow.key))
         XCTAssertNil(defaults.object(forKey: HoverNameMode.key))
         XCTAssertEqual(controls(NSSwitch.self, in: restored).map(\.state), [.off, .off, .on, .off, .off])
         XCTAssertEqual(controls(NSSlider.self, in: restored).map(\.isEnabled), [false, true, false, true, false, false])

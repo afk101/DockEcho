@@ -127,10 +127,20 @@ final class DisplayLifecycleTests: XCTestCase {
         XCTAssertTrue(icons.wantsMouse(atWindowPoint: hit))
         model.shelfBorder = .none
         XCTAssertEqual(shelf.layer?.borderWidth, 0)
+        func hasShadow() -> Bool {
+            root.layoutSubtreeIfNeeded()
+            return root.layer?.sublayers?.contains { $0.shadowPath != nil } == true
+        }
+        let region = dock.requested
+        model.shelfShadow = .soft
+        XCTAssertTrue(hasShadow())
+        XCTAssertEqual(dock.requested, region)
         let workspace = NSWorkspace.shared.notificationCenter
         increased = true
         workspace.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         XCTAssertTrue(host.increaseContrast)
+        XCTAssertFalse(hasShadow())
+        XCTAssertEqual(DockShelfShadow.load(defaults: defaults), .soft)
         XCTAssertEqual(shelf.layer?.borderWidth, 1)
         XCTAssertEqual(DockShelfBorder.load(defaults: defaults), .none)
         model.shelfBorder = .thin
@@ -138,6 +148,7 @@ final class DisplayLifecycleTests: XCTestCase {
         increased = false
         workspace.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         XCTAssertFalse(host.increaseContrast)
+        XCTAssertTrue(hasShadow())
         XCTAssertEqual(shelf.layer?.borderWidth, 1 / window.backingScaleFactor)
         XCTAssertEqual(DockShelfBorder.load(defaults: defaults), .thin)
         XCTAssertEqual(root.shelfFrame, bounds)
