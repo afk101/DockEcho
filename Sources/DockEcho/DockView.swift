@@ -106,6 +106,8 @@ final class IconsView: NSView, NSMenuDelegate {
     private var anchor: Int?
     private weak var trackingMenu: NSMenu?
     private weak var pendingPin: CopyPinMenu?
+    private weak var pendingSwap: CopyPinSwapMenu?
+    private var copyRetired = false
     private weak var tileMenu: NSMenu?
     private var dropIndex: Int?
     var holdsShelfOpen: Bool { trackingMenu != nil || dropIndex != nil }
@@ -179,7 +181,7 @@ final class IconsView: NSView, NSMenuDelegate {
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
                    style: DockStyle = DockStyle()) {
         pendingPin?.retire()
-        retireTileMenu()
+        resetTileMenu()
         mouseShortcuts.cancel()
         if let dock = window as? DockWindow { panels.dragWindows?.removed(dock) }
         highlightDrop(nil)
@@ -770,7 +772,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func launchGroupMenu(reminder: Bool = false) -> NSMenu {
-        retireTileMenu()
+        resetTileMenu()
         let menu = NSMenu()
         menu.delegate = self
         if reminder {
@@ -907,6 +909,13 @@ final class IconsView: NSView, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) { trackingMenu = menu }
 
     func retireTileMenu() {
+        // 控制器移除此副本后，即使旧视图还被持有，也不再签发交换请求。
+        copyRetired = true
+        resetTileMenu()
+    }
+
+    private func resetTileMenu() {
+        pendingSwap?.retire()
         tileMenu?.discardPrivateItems()
         tileMenu = nil
     }
@@ -924,7 +933,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         pendingPin?.retire()
-        retireTileMenu()
+        resetTileMenu()
         mouseShortcuts.interrupt()
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
@@ -978,6 +987,9 @@ final class IconsView: NSView, NSMenuDelegate {
         }
         if item.kind == .app, let action = CopyPinMenu(in: menu, at: i, icons: self) {
             pendingPin = action
+        }
+        if !copyRetired, item.pin != nil, let action = CopyPinSwapMenu(in: menu, at: i, icons: self) {
+            pendingSwap = action
         }
         if item.kind == .app, item.id == TrashMenuConstants.finderID {
             panels.pinSetMenu.add(to: menu)
