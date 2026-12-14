@@ -96,9 +96,12 @@ struct ShortcutSettingsGroup: View {
             Divider()
             row(.openWindowSearch)
             Divider()
-            row(.openWindowPins)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier(ShortcutConstants.windowPinShortcutID)
+            // A recorded shortcut has two sibling views, but only one search target.
+            VStack(alignment: .leading, spacing: 0) {
+                row(.openWindowPins)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(ShortcutConstants.windowPinShortcutID)
             Divider()
             Text(ShortcutConstants.recordingHint + "录制时按 Esc 取消。")
                 .font(.callout).foregroundStyle(.secondary)
