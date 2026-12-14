@@ -9,7 +9,8 @@ extension FolderPreviewTests {
                                        try $0.read(sortedBy: $1, showHidden: $2, previewFiles: $3)
                                    }, perform: @escaping (FolderCommand, URL) -> Bool = { _, _ in
                                        XCTFail("unexpected application handoff"); return false
-                                   }, previews: Bool = false, compact: Bool = false, outside: @escaping () -> Bool = { false })
+                                   }, previews: Bool = false, compact: Bool = false, outside: @escaping () -> Bool = { false },
+                                   filter: FolderFilterScope? = nil, browse: Bool = true)
         throws -> (FolderPreviewController, FolderPreviewPanel, PreviewPrivacy, HoverTarget) {
         _ = NSApplication.shared
         let suite = UUID().uuidString
@@ -28,7 +29,11 @@ extension FolderPreviewTests {
                 outside() ? NSPoint(x: frame.minX, y: frame.maxY) : NSPoint(x: anchor.midX, y: anchor.midY)
             })
         controller.preferences.enabled = true
-        controller.preferences.browseSubfolders = true
+        controller.preferences.browseSubfolders = browse
+        if let filter {
+            controller.preferences.filterScope = filter
+            controller.preferences.filterCurrentLevel = true
+        }
         controller.preferences.previewFiles = previews
         controller.preferences.sort = .name
         controller.preferences.delay = 0
@@ -171,7 +176,12 @@ extension FolderPreviewTests {
             }
             gate.signal()
             wait(for: [released], timeout: 2)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+            if reason == "wrongLevel" || reason == "replacement" {
+                // 门闩放行后才读错层或复核身份，收起要等后台校验返回主线程。
+                untilFileState("核验失败后收起：\(reason)") { !table.ownsKeyboard }
+            } else {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+            }
             XCTAssertEqual(table.items, expected, reason)
             XCTAssertFalse(table.items.contains(stale), reason)
             if expected.isEmpty {
