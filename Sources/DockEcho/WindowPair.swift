@@ -65,7 +65,9 @@ struct WindowPair {
 
     init?(selected: PairWindow, current: PairWindow, side: PairSide, area: WindowPairArea,
           access: WindowPairAccess) {
-        guard !CFEqual(selected.target.element, current.target.element),
+        let destinations = [area.half(side), area.half(side.opposite)]
+        guard !destinations.contains(where: \.isEmpty),
+              !CFEqual(selected.target.element, current.target.element),
               selected.target.windowID != current.target.windowID,
               let first = access.read(selected), let second = access.read(current), access.hasFocus(current),
               !first.isEmpty, !second.isEmpty,
@@ -74,7 +76,7 @@ struct WindowPair {
         self.selected = selected
         self.current = current
         original = [first, second]
-        goal = [area.half(side), area.half(side == .left ? .right : .left)]
+        goal = destinations
     }
 
     /// On WindowMover.queue. Never activate an app, restore a minimized window

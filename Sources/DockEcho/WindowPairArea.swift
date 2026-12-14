@@ -1,7 +1,16 @@
 import AppKit
 
 enum PairSide: String, CaseIterable {
-    case left, right
+    case left, right, top, bottom
+
+    var opposite: Self {
+        switch self {
+        case .left: return .right
+        case .right: return .left
+        case .top: return .bottom
+        case .bottom: return .top
+        }
+    }
 }
 
 /// Work in Quartz points throughout. Subtract the shelf from the display, not a
@@ -41,7 +50,14 @@ struct WindowPairArea: Equatable {
     }
 
     func half(_ side: PairSide) -> CGRect {
-        (side == .left ? WindowLayout.left : .right).frame(in: usable)
+        switch side {
+        case .left: return WindowLayout.left.frame(in: usable)
+        case .right: return WindowLayout.right.frame(in: usable)
+        case .top, .bottom:
+            // Quartz starts at the top. Give any odd point to the bottom window.
+            let halves = usable.divided(atDistance: floor(usable.height / 2), from: .minYEdge)
+            return side == .top ? halves.slice : halves.remainder
+        }
     }
 
     /// AX cannot set a frame atomically. Each step changes exactly one attribute.

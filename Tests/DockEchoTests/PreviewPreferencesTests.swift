@@ -3,6 +3,26 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewPreferencesTests: XCTestCase {
+    func testPairUsesExistingKeysAndFallsBackToRightWithoutOptingIn() throws {
+        let name = "DockEcho.PairSide." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = PreviewPreferences(defaults: defaults)
+        XCTAssertFalse(prefs.pairEnabled)
+        XCTAssertEqual(prefs.pairSide, .right)
+        for value in ["left", "right", "top", "bottom"] {
+            defaults.set(value, forKey: "windowPreviewSelectedSide")
+            let reopened = PreviewPreferences(defaults: defaults)
+            XCTAssertEqual(reopened.pairSide.rawValue, value)
+            XCTAssertFalse(reopened.pairEnabled)
+            let item = PortableSetting.side(reopened.pairSide)
+            XCTAssertEqual(try JSONDecoder().decode(PortableSetting.self, from: JSONEncoder().encode(item)), item)
+        }
+        defaults.set("future", forKey: "windowPreviewSelectedSide")
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).pairSide, .right)
+        XCTAssertNil(defaults.object(forKey: "windowPreviewPairEnabled"))
+    }
+
     func testMinimizeIsOptInAndRemembersTheDisplayChoiceWhenDisabled() throws {
         let name = "DockEcho.PreviewMinimize." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
