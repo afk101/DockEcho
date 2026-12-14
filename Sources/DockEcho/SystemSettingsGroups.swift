@@ -121,6 +121,9 @@ struct ShortcutSettingsGroup: View {
                     .disabled(!shortcuts.canRecord(.openWindowPins))
             }
             Divider()
+            recordedRow(.cycleSameScreen, key: ShortcutConstants.cycleKey)
+                .environment(\.settingsSearchPage, nil)
+            Divider()
             focusedWindowSettings
             Divider()
             toolSettings
@@ -252,6 +255,9 @@ struct ShortcutSettingsGroup: View {
         if let feedback = shortcuts.feedback[command] { return feedback }
         if command == .browseCopy {
             return shortcuts.canRecord(command) ? ShortcutConstants.browseHelp : ShortcutConstants.browsePaused
+        }
+        if command == .cycleSameScreen {
+            return shortcuts.canRecord(command) ? ShortcutConstants.cycleHelp : Move.pausedHelp
         }
         if command == .enablePresentationProtection { return ShortcutConstants.presentationShortcutHelp }
         if command == .openFileTray && !shortcuts.trayEnabled {

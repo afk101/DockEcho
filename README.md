@@ -50,7 +50,8 @@ On the other Mac, choose **导入预览…** and check only the changes you want
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
 device identities, permissions or login items travel with the file. Version 1 still
 includes only the show/hide copies, tray and window-search shortcuts. The pinned-window,
-focused-window, tools, presentation protection and copy browsing shortcuts stay local.
+focused-window move, same-screen window cycle, tools, presentation protection and copy
+browsing shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 Under **系统与快捷键 → 全局快捷键**, switch off a recorded shortcut to keep its
@@ -309,6 +310,20 @@ qualify. Recovery needs Accessibility, not Screen Recording. It respects preview
 privacy and does not list windows when a display exclusion or mirror protection
 makes the unknown source unsafe. It never restores a layout or replaces move undo.
 See [native views, actual AX frames and limits](.scratch/dockecho-suite/offscreen/README.md).
+
+## Cycle through one app’s windows on the same display
+
+Record **系统与快捷键 → 全局快捷键 → 本屏同应用下一窗** (unassigned by default).
+Focus a window and press the shortcut to bring the next ordinary window of that
+app to the front. The **focused window**, not the pointer, determines the display.
+For example, with two windows on the left and one on the right, repeated presses
+on the left alternate between those two, even with the pointer on the right.
+
+Windows must be on the current desktop and entirely on that display. Covered
+windows count; minimized, full-screen and spanning windows do not. With fewer
+than two eligible windows, nothing happens. This requires Accessibility, respects
+preview privacy and skips mirrored displays. It never moves or restores windows,
+changes ⌘Tab or changes the mouse actions.
 
 ## Move the focused window by keyboard
 

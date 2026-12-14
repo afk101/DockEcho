@@ -932,6 +932,30 @@ private extension SearchSettingsUI {
 }
 
 extension SettingsSidebarSearchTests {
+    func testSameScreenCycleSearchFocusAndRecord() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let key = "same-screen-cycle-shortcut"
+        let result = try screen.find("本屏同应用下一窗", at: key, page: .system, in: f)
+        let button = try XCTUnwrap(result.control as? ShortcutRecordButton)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertEqual(button.accessibilityLabel(), "本屏同应用下一窗：录制…")
+        XCTAssertTrue(button.accessibilityHelp()?.contains("焦点窗") == true)
+        let keys = screen.settings.system.shortcuts
+        XCTAssertNil(keys.choices[button.command])
+        try screen.key(" ", 49)
+        XCTAssertEqual(keys.recording, button.command)
+        let chord = try screen.event("t", f.second.code, flags: [.control, .shift])
+        XCTAssertTrue(screen.window.performKeyEquivalent(with: chord))
+        screen.ui.settle()
+        let saved = try screen.find("同屏 切换窗口", at: key, page: .system, in: f)
+        XCTAssertEqual((saved.control as? NSSwitch)?.state, .on)
+        XCTAssertEqual(keys.choices[button.command], ShortcutPreference(key: f.second, enabled: true))
+        XCTAssertEqual(SettingsSearchIndex.results(for: "same app next window").first?.key, key)
+    }
+
     func testBrowseCopySearchRecordsALocalShortcutWithNoPinSet() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

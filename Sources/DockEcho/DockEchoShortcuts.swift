@@ -14,7 +14,7 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private(set) var trayEnabled = false
     @Published private(set) var searchEnabled = false
     @Published private var windowPinsAvailable = false
-    @Published private var focusedMoveAvailable = false
+    @Published private var focusedWindowAvailable = false
     @Published private var toolsAvailable = false
     @Published private var browseAvailable = false
     @Published private(set) var pinsAvailable = false
@@ -98,11 +98,13 @@ final class DockEchoShortcuts: ObservableObject {
             if !browse && recording == .browseCopy { cancelRecording() }
             restore(.browseCopy)
         }
-        let move = !PreviewPrivacyRules(defaults).blocksPreviews
-        if focusedMoveAvailable != move {
-            focusedMoveAvailable = move
-            if !move && recording == .moveFocusedWindow { cancelRecording() }
-            restore(.moveFocusedWindow)
+        let allowed = !PreviewPrivacyRules(defaults).blocksPreviews
+        if focusedWindowAvailable != allowed {
+            focusedWindowAvailable = allowed
+            for action in [ShortcutAction.moveFocusedWindow, .cycleSameScreen] {
+                if !allowed && recording == action { cancelRecording() }
+                restore(action)
+            }
         }
         let search = defaults.windowSearchEnabled && !protected
         if searchEnabled != search {
@@ -205,7 +207,7 @@ final class DockEchoShortcuts: ObservableObject {
         case .openFileTray: return trayEnabled
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
-        case .moveFocusedWindow: return focusedMoveAvailable
+        case .moveFocusedWindow, .cycleSameScreen: return focusedWindowAvailable
         case .openTools: return toolsAvailable
         case .browseCopy: return browseAvailable
         }
@@ -349,6 +351,8 @@ final class DockEchoShortcuts: ObservableObject {
         case .openWindowSearch: request = .dockEchoOpenWindowSearchRequested
         case .openWindowPins: request = .dockEchoOpenWindowPinsRequested
         case .openTools: request = .dockEchoOpenToolsRequested
+        case .cycleSameScreen:
+            return notifications.post(name: .dockEchoCycleSameScreenRequested, object: registration)
         case .browseCopy:
             guard let id = pointerDisplay(), id != 0 else { return }
             return notifications.post(name: .dockEchoBrowseCopyRequested, object: registration,

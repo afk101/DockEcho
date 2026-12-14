@@ -187,6 +187,7 @@ enum SettingsSearchIndex {
         add("tray-shortcut", .system, keys, ShortcutAction.openFileTray.title, "录制", after: "tray")
         add("search-shortcut", .system, keys, ShortcutAction.openWindowSearch.title, "录制", after: "window-search")
         add("window-pin-shortcut", .system, keys, "固定窗口", "固定窗口快捷键 窗口别名 录制 图钉 pinned windows", after: "pins")
+        add(ShortcutConstants.cycleKey, .system, keys, ShortcutAction.cycleSameScreen.title, ShortcutConstants.cycleAliases)
         let move = FocusedWindowMoveDefaults.self
         add(move.shortcutKey, .system, keys, ShortcutAction.moveFocusedWindow.title, move.shortcutAliases)
         add(move.targetKey, .system, keys, move.targetTitle, move.targetAliases)

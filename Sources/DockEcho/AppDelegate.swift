@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var offscreen = OffscreenController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var focusedMove = FocusedWindowMoveController(defaults: controller.defaults, privacy: settings.privacy)
+    private(set) lazy var sameScreenCycle = SameScreenCycleController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
     private let presentMoveNotice: (MoveUndoPanel) -> Void
     private var moveNotice: MoveUndoPanel?
@@ -140,6 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoOpenToolsRequested, object: nil)
         notifications.addObserver(self, selector: #selector(moveFocusedWindow(_:)),
                                   name: .dockEchoMoveFocusedWindowRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(cycleSameScreen(_:)),
+                                  name: .dockEchoCycleSameScreenRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
                                   name: .dockEchoActivatePinRequested, object: nil)
         notifications.addObserver(self, selector: #selector(browseCopy(_:)),
@@ -261,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenWindowPinsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenToolsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoMoveFocusedWindowRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoCycleSameScreenRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoBrowseCopyRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
@@ -525,6 +529,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pointer = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID
         focusedMove.move(pointer: pointer) { [weak self] in
             self?.settings.system.shortcuts.isCurrent(registration, for: .moveFocusedWindow) == true
+        }
+    }
+
+    @objc private func cycleSameScreen(_ note: Notification) {
+        guard commandsStarted, trackingMenu == nil, NSApp.modalWindow == nil,
+              let registration = note.object as? UUID else { return }
+        sameScreenCycle.cycle { [weak self] in
+            self?.settings.system.shortcuts.isCurrent(registration, for: .cycleSameScreen) == true
         }
     }
 

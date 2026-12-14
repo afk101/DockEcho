@@ -34,7 +34,12 @@ final class ShortcutRecordButton: NSButton {
         }
         setAccessibilityLabel("\(command.title)：\(title)")
         let feedback = shortcuts.recording == command ? nil : shortcuts.feedback[command]
-        let scope = command == .browseCopy ? ShortcutConstants.browseHelp : ""
+        let scope: String
+        switch command {
+        case .browseCopy: scope = ShortcutConstants.browseHelp
+        case .cycleSameScreen: scope = ShortcutConstants.cycleHelp
+        default: scope = ""
+        }
         setAccessibilityHelp(feedback ?? (scope + ShortcutConstants.recordingHint))
     }
 
