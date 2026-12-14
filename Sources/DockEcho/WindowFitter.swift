@@ -9,6 +9,19 @@ struct DockReservation: Equatable {
     let inset: CGFloat           // depth of the copy's shelf from the screen edge
 }
 
+/// All calls here can block on another process. The main thread only validates the request.
+struct WindowFitAccess {
+    var windows: (pid_t) -> [AXUIElement] = AX.windows
+    var frame: (AXUIElement) -> CGRect? = { window in
+        guard AX.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole,
+              AX.bool(window, kAXMinimizedAttribute) != true,
+              AX.bool(window, "AXFullScreen") != true else { return nil }
+        return AX.frame(window)
+    }
+    var position: (AXUIElement, CGPoint) -> Bool = AX.set(_:position:)
+    var size: (AXUIElement, CGSize) -> Bool = AX.set(_:size:)
+}
+
 /// macOS only keeps zoomed, filled and tiled windows clear of the real Dock: on the other
 /// displays they end up under DockEcho's copy. This shortens the windows of the active app that
 /// are snapped to the Dock's edge of a display with a copy so they stop at the shelf, like the
@@ -32,7 +45,18 @@ final class WindowFitter {
 
     private var timer: Timer?
     private let queue = DispatchQueue(label: "DockEcho.WindowFitter", qos: .userInitiated)
-    private var busy = false
+    private let defaults: UserDefaults
+    private var activation: UInt = 0
+    private(set) var busy = false
+    var access = WindowFitAccess()
+    var ready = { Permissions.accessibility && NSEvent.pressedMouseButtons == 0 }
+    var frontmost: () -> WindowSearchApp? = {
+        NSWorkspace.shared.frontmostApplication.flatMap(WindowSearchApp.eligible)
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     func start() {
         let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in self?.tick() }
@@ -43,35 +67,49 @@ final class WindowFitter {
             name: NSWorkspace.didActivateApplicationNotification, object: nil)
     }
 
-    @objc private func appActivated() { tick() }
+    @objc private func appActivated() {
+        activation &+= 1 // Even a switch away and back retires a pending read.
+        tick()
+    }
 
-    private func tick() {
-        guard Self.isEnabled, !busy, Permissions.accessibility,
-              NSEvent.pressedMouseButtons == 0,          // never fight a drag or a live resize
-              let app = NSWorkspace.shared.frontmostApplication,
-              app.bundleIdentifier != Bundle.main.bundleIdentifier,
-              let list = reservations?(), !list.isEmpty else { return }
-        let pid = app.processIdentifier
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+    private func eligibleApp() -> WindowSearchApp? {
+        // Never fight a drag or a live resize. Recheck identity after the permission probe.
+        guard GeneralPreference.keepWindowsClearOfDock.value(in: defaults), ready(),
+              let app = frontmost(), app.bundleID != Bundle.main.bundleIdentifier,
+              FitExceptions(defaults)?.contains(app.bundleID) == false else { return nil }
+        return app
+    }
+
+    func tick() {
+        guard !busy, let app = eligibleApp(), let list = reservations?(), !list.isEmpty,
+              let height = NSScreen.screens.first?.frame.height else { return }
+        let started = activation
         busy = true
         // Accessibility calls can block on a busy app: keep them off the main thread.
-        queue.async { [weak self] in
-            Self.fit(pid: pid, reservations: list, primaryHeight: primaryHeight) { [weak self] region in
-                DispatchQueue.main.sync { Self.isEnabled && self?.stillReserves(region) == true }
+        queue.async { [weak self, access] in
+            Self.fit(pid: app.pid, reservations: list, primaryHeight: height, access: access) { region in
+                DispatchQueue.main.sync {
+                    guard let self, self.activation == started, let live = self.eligibleApp(),
+                          live.pid == app.pid, live.bundleID == app.bundleID, live.process == app.process,
+                          NSScreen.screens.first?.frame.height == height else { return false }
+                    // Before the first frame we don't know which display owns the window.
+                    if let region { return self.stillReserves(region) }
+                    return self.reservations?() == list
+                }
             }
-            DispatchQueue.main.async { self?.busy = false }
+            DispatchQueue.main.async { [weak self] in self?.busy = false }
         }
     }
 
     private static func fit(pid: pid_t, reservations: [DockReservation], primaryHeight: CGFloat,
-                            current: (DockReservation) -> Bool) {
-        for w in AX.windows(of: pid) {
-            guard AX.string(w, kAXSubroleAttribute) == kAXStandardWindowSubrole,
-                  AX.bool(w, kAXMinimizedAttribute) != true,
-                  AX.bool(w, "AXFullScreen") != true,
-                  let q = AX.frame(w) else { continue }
+                            access: WindowFitAccess, current: (DockReservation?) -> Bool) {
+        guard current(nil) else { return }
+        for w in access.windows(pid) {
+            guard current(nil) else { return }
+            var owner: pid_t = 0
+            guard AXUIElementGetPid(w, &owner) == .success, owner == pid, let q = access.frame(w) else { continue }
             // Cocoa frame (y up from the bottom of the primary display).
-            let f = NSRect(x: q.minX, y: primaryHeight - q.maxY, width: q.width, height: q.height)
+            let f = ScreenGeometry.cocoa(fromQuartz: q, primaryHeight: primaryHeight)
             guard let r = reservation(for: f, in: reservations) else { continue }
             let s = r.screenFrame
             let tolerance: CGFloat = 2
@@ -83,18 +121,19 @@ final class WindowFitter {
                 guard abs(f.minY - r.visibleFrame.minY) <= tolerance, f.minY < limit - 1,
                       f.maxY - limit >= minLength, current(r) else { continue }
                 // The top edge stays put: in Quartz coordinates only the height changes.
-                AX.set(w, size: CGSize(width: f.width, height: f.maxY - limit))
+                _ = access.size(w, CGSize(width: f.width, height: f.maxY - limit))
             case .left:
                 let limit = s.minX + r.inset
                 guard abs(f.minX - r.visibleFrame.minX) <= tolerance, f.minX < limit - 1,
                       f.maxX - limit >= minLength, current(r) else { continue }
-                AX.set(w, position: CGPoint(x: limit, y: q.minY))
-                AX.set(w, size: CGSize(width: f.maxX - limit, height: f.height))
+                // Moving the window is itself a blocking AX call. Never reuse its authorization.
+                guard access.position(w, CGPoint(x: limit, y: q.minY)), current(r) else { continue }
+                _ = access.size(w, CGSize(width: f.maxX - limit, height: f.height))
             case .right:
                 let limit = s.maxX - r.inset
                 guard abs(f.maxX - r.visibleFrame.maxX) <= tolerance, f.maxX > limit + 1,
                       limit - f.minX >= minLength, current(r) else { continue }
-                AX.set(w, size: CGSize(width: limit - f.minX, height: f.height))
+                _ = access.size(w, CGSize(width: limit - f.minX, height: f.height))
             }
         }
     }
