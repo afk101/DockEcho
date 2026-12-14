@@ -3,8 +3,12 @@ import Foundation
 enum WindowSearchDefaults {
     static let enabled = "windowSearchEnabled"
     static let frontOnly = "windowSearchFrontOnly"
+    static let moveHere = "windowSearchMoveHere"
     static let enabledByDefault = false
     static let frontOnlyByDefault = false
+    static let moveHereByDefault = false
+    static let moveTitle = "⌥回车移至本屏"
+    static let moveHelp = "按 Option 和回车，将另一屏的普通窗口移到打开搜索的屏幕。撤销沿用“通用”中的跨屏移动设置。"
     static let menuTitle = "搜索窗口…"
     static let localFilterKey = "1"
     static let minimizedFilterKey = "2"
@@ -19,6 +23,10 @@ extension UserDefaults {
 
     var windowSearchFrontOnly: Bool {
         object(forKey: WindowSearchDefaults.frontOnly) as? Bool ?? WindowSearchDefaults.frontOnlyByDefault
+    }
+
+    var windowSearchMoveHere: Bool {
+        object(forKey: WindowSearchDefaults.moveHere) as? Bool ?? WindowSearchDefaults.moveHereByDefault
     }
 }
 

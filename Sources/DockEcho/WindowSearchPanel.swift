@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 /// The text editor owns keyboard focus. A nonactivating panel borrows it without
 /// activating DockEcho or having to guess which previous window to raise on Escape.
@@ -177,17 +178,29 @@ class SearchPanel: NSPanel {
 
 final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let destination: String
+    private let scopeName: String
     let localOnly = WindowSearchPanel.filterButton("仅本屏", key: WindowSearchDefaults.localFilterKey)
     let minimizedOnly = WindowSearchPanel.filterButton("仅最小化", key: WindowSearchDefaults.minimizedFilterKey)
     private(set) var all: [WindowSearchResult] = []
     private var filtered: [WindowSearchResult] = []
     private(set) var loading = true
     var onChoose: ((WindowSearchResult) -> Void)?
+    var onMove: ((WindowSearchResult) -> Void)?
 
-    init(frame: NSRect, frontOnly: Bool, destination: String) {
+    init(frame: NSRect, frontOnly: Bool, destination: String, moveHere: Bool = false) {
         self.destination = destination
-        super.init(frame: frame, scope: frontOnly ? "仅前台应用" : "全部应用", placeholder: "应用名或窗口标题",
-                   results: "当前桌面的窗口", hint: "↑↓ 选择    ↩ 打开    esc 取消", filters: [localOnly, minimizedOnly])
+        scopeName = frontOnly ? "仅前台应用" : "全部应用"
+        let compact = frame.width < WindowSearchLayout.compactWidth
+        let moveHint = frame.width < WindowSearchLayout.width ? "↩ 打开   ⌥↩ 移至本屏" : "↑↓ 选择   ↩ 打开   ⌥↩ 移至本屏   esc 取消"
+        let hint = moveHere ? moveHint : "↑↓ 选择    ↩ 打开    esc 取消"
+        super.init(frame: frame, scope: scopeName, placeholder: moveHere && compact ? "搜索窗口" : "应用名或窗口标题",
+                   results: "当前桌面的窗口", hint: hint, filters: [localOnly, minimizedOnly])
+        if moveHere {
+            query.setAccessibilityHelp(WindowSearchDefaults.moveHelp)
+            query.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "将选中窗口移至本屏") { [weak self] in
+                self?.moveSelected() ?? false
+            }])
+        }
         localOnly.target = self
         minimizedOnly.target = self
         query.setAccessibilityLabel("搜索窗口")
@@ -215,6 +228,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     override func clear() {
         onChoose = nil
+        onMove = nil
         all.removeAll()
         filtered.removeAll()
         super.clear()
@@ -222,6 +236,37 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         navigate(command, in: textView, onReturn: choose)
+    }
+
+    // Option-Return normally belongs to the editor. Keep that path when disabled
+    // and never consume a key the input method needs to commit marked text.
+    override func sendEvent(_ event: NSEvent) {
+        if onMove != nil, event.type == .keyDown,
+           Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter,
+           event.modifierFlags.intersection([.command, .option, .control, .shift, .function]) == .option,
+           let editor = query.currentEditor() as? NSTextView, firstResponder === editor, !editor.hasMarkedText() {
+            if !event.isARepeat { _ = moveSelected() }
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    private func moveSelected() -> Bool {
+        guard let onMove, let selected, (query.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return false }
+        revision &+= 1
+        onMove(selected)
+        return true
+    }
+
+    func explainMove(_ reason: String) {
+        scope.stringValue = reason
+        NSAccessibility.post(element: self, notification: .announcementRequested,
+                             userInfo: [.announcement: reason, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        revision &+= 1
+        scope.stringValue = scopeName
     }
 
     func append(_ results: [WindowSearchResult], finished: Bool) {
@@ -257,6 +302,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     private func refilter() {
         revision &+= 1
+        scope.stringValue = scopeName
         let previous = selected
         filtered = matches(all)
         table.reloadData()
@@ -282,7 +328,11 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { WindowResultHighlight() }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        filtered[row].cell()
+        // AppKit can ask for a stale row during a layout pass; don't expose a different result.
+        guard filtered.indices.contains(row) else { return nil }
+        let cell = filtered[row].cell()
+        cell.toolTip = cell.textField?.stringValue
+        return cell
     }
 }
 

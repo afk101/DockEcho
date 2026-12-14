@@ -21,6 +21,7 @@ struct SystemSettingsGroups: View {
 private struct WindowSearchSettingsGroup: View {
     @AppStorage(WindowSearchDefaults.enabled) private var enabled = WindowSearchDefaults.enabledByDefault
     @AppStorage(WindowSearchDefaults.frontOnly) private var frontOnly = WindowSearchDefaults.frontOnlyByDefault
+    @AppStorage(WindowSearchDefaults.moveHere) private var moveHere = WindowSearchDefaults.moveHereByDefault
 
     var body: some View {
         SettingsGroup("窗口搜索") {
@@ -36,6 +37,9 @@ private struct WindowSearchSettingsGroup: View {
                 .fixedSize()
                 .disabled(!enabled)
             }
+            Divider()
+            SettingsToggle(WindowSearchDefaults.moveTitle, detail: WindowSearchDefaults.moveHelp, isOn: $moveHere)
+                .disabled(!enabled)
         }
     }
 }

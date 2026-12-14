@@ -17,6 +17,10 @@ final class WindowSearchController {
     private var frontOnly = false
     private var checkingSources = false
     private(set) var panel: WindowSearchPanel?
+    var moveAccess = WindowPairAccess()
+    var windowID = AX.windowID
+    var displays = MoveDisplay.connected
+    var idle: () -> Bool = { NSEvent.pressedMouseButtons == 0 }
 
     init(defaults: UserDefaults, privacy: PreviewPrivacy, catalog: WindowSearchCatalog = WindowSearchCatalog(),
          applications: @escaping @MainActor (Bool) -> [WindowSearchApp] = { WindowSearchApp.current(frontOnly: $0) },
@@ -45,10 +49,18 @@ final class WindowSearchController {
         guard hasAccess() else { explainAccess(); return }
         frontOnly = defaults.windowSearchFrontOnly
         let apps = applications(frontOnly).filter(context.allows)
-        let panel = WindowSearchPanel(frame: frame, frontOnly: frontOnly, destination: context.destination)
+        let moveHere = defaults.windowSearchMoveHere
+        let panel = WindowSearchPanel(frame: frame, frontOnly: frontOnly, destination: context.destination, moveHere: moveHere)
         self.panel = panel
         panel.onDismiss = { [weak self] in self?.dismiss() }
         panel.onChoose = { [weak self] in self?.choose($0, context) }
+        if moveHere {
+            let screens = displays()
+            panel.onMove = { [weak self, weak panel] result in
+                guard let self, let panel, self.panel === panel else { return }
+                self.move(result, in: panel, context: context, screens: screens)
+            }
+        }
         observeChanges(context)
         present(panel)
         guard self.panel === panel, panel.makeFirstResponder(panel.query), valid(context, panel) else {
@@ -76,8 +88,9 @@ final class WindowSearchController {
     }
 
     func settingsChanged() {
-        guard panel != nil else { return }
-        if !defaults.windowSearchEnabled || frontOnly != defaults.windowSearchFrontOnly { dismiss() }
+        guard let panel else { return }
+        if !defaults.windowSearchEnabled || frontOnly != defaults.windowSearchFrontOnly ||
+            defaults.windowSearchMoveHere != (panel.onMove != nil) { dismiss() }
     }
 
     private func observeChanges(_ context: WindowSearchContext) {
@@ -111,6 +124,55 @@ final class WindowSearchController {
             owner.dismiss()
             guard present, context.allows(result.app) else { return }
             owner.focus(result.window)
+        }
+    }
+
+    private func move(_ result: WindowSearchResult, in panel: WindowSearchPanel,
+                      context: WindowSearchContext, screens: [MoveDisplay]) {
+        guard !result.window.isMinimized else { panel.explainMove("请先还原窗口"); return }
+        guard result.source != context.destination else { panel.explainMove("窗口已在本屏"); return }
+        guard let plan = SearchWindowMove(from: result.source, to: context.destination, displays: screens)
+        else { panel.explainMove("无法确认屏幕"); return }
+        let revision = panel.revision
+        let request = MoveUndo.current?.request(to: plan.destination.id)
+        let record: @MainActor (WindowTransfer, TimeInterval) -> Void = { move, finished in
+            request?.completed(move.target, before: move.before, after: move.after, at: finished)
+        }
+
+        WindowMover.queue.async { [weak self, weak panel, catalog, moveAccess, windowID] in
+            func allowed() -> Bool {
+                DispatchQueue.main.sync {
+                    guard let self, let panel, self.panel === panel, panel.revision == revision else { return false }
+                    return self.defaults.windowSearchMoveHere && self.valid(context, panel) &&
+                        self.privacy.rules == PreviewPrivacyRules(self.defaults) && context.allows(result.app) &&
+                        self.displays() == screens && self.idle()
+                }
+            }
+            let outcome: Result<WindowTransfer, SearchWindowMove.Failure>
+            // Resolve the ID for this AX member only, never during a search or by matching a title.
+            if allowed(), catalog.stillPresent(result, in: context) {
+                let window = result.window
+                let target = MoveTarget(element: window.element, pid: window.pid, windowID: windowID(window.element))
+                outcome = plan.apply(PairWindow(owner: result.app, target: target), using: moveAccess, allowed: allowed)
+            } else {
+                outcome = .failure(.unavailable)
+            }
+            let finished = ProcessInfo.processInfo.systemUptime
+            DispatchQueue.main.async { [weak self, weak panel] in
+                if case .success(let move) = outcome { record(move, finished) }
+                guard let self, let panel, self.panel === panel, panel.revision == revision else { return }
+                guard self.valid(context, panel), self.defaults.windowSearchMoveHere, self.displays() == screens
+                else { self.dismiss(); return }
+                switch outcome {
+                case .success:
+                    self.dismiss()
+                    self.focus(result.window)
+                case .failure(.outside): panel.explainMove("窗口未完整位于可用区")
+                case .failure(.cannotResize): panel.explainMove("本屏放不下此窗口")
+                case .failure(.unavailable): panel.explainMove("窗口已变或不可移动")
+                case .failure(.unconfirmed): panel.explainMove("未能确认，请检查窗口")
+                }
+            }
         }
     }
 
