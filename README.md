@@ -273,6 +273,11 @@ Choose a set to keep it on this display, or **跟随全局** (default) to follow
 choice. Switching from the menu bar or a copy’s Finder menu changes only the copies
 that follow global. **跟随系统** uses the system Dock for those copies.
 
+To separate work apps from chat apps, check **在此项前分隔** under the first chat app.
+The line follows the app when you move or swap it. It takes no number and never
+appears before the first available pin or at the start of a page. Uncheck the box
+to remove the line from all copies using this set.
+
 DockEcho remembers each display’s choice across restarts and reconnections. Deleting a
 set returns its displays to **跟随全局**. Turning off custom pin sets restores system pins
 on every copy without forgetting the choices. Neither action edits the system Dock,

@@ -1310,3 +1310,45 @@ extension SettingsSidebarSearchTests {
         XCTAssertEqual(try encoder.encode(SettingsArchive(defaults: reader)), before)
     }
 }
+
+extension SettingsSidebarSearchTests {
+    func testPinSeparatorFindsFirstUsableRowAndRetiresOnProtection() throws {
+        let f = ShortcutFixture(), apps = ToolApplications()
+        defer { f.cleanUp(); apps.clean() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let store = screen.settings.controller.panels.pinSets
+        let title = PinSetDefaults.separatorTitle
+        _ = try screen.find("分隔线", at: "pin-sets", page: .displays, in: f)
+        store.setEnabled(true)
+        screen.ui.settle()
+        _ = try screen.find(title, at: "global-pins", page: .displays, in: f)
+        store.create()
+        let id = try XCTUnwrap(store.active?.id)
+        store.add(try apps.make("第一项", identifier: "test.first"), to: id)
+        screen.ui.settle()
+        _ = try screen.find(title, at: "pin-apps", page: .displays, in: f)
+        let longName = String(repeating: "应用名称", count: 15)
+        store.add(try apps.make(longName, identifier: "test.second"), to: id)
+        screen.ui.settle()
+        let archive = PortableSetting.snapshot(f.defaults)
+        let row = try screen.find("固定应用 分段", at: PinSetDefaults.separatorKey, page: .displays, in: f)
+        let button = try XCTUnwrap(row.control as? NSButton)
+        XCTAssertEqual(button.title, title)
+        XCTAssertEqual(button.accessibilityLabel(), "\(longName)，\(title)")
+        XCTAssertEqual(button.cell?.accessibilityRole(), .checkBox)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertEqual(button.state, .off)
+        try screen.key(" ", 49)
+        XCTAssertEqual(button.state, .on)
+        XCTAssertEqual(PinSetStore(defaults: f.defaults).active?.separatorBefore, ["test.second"])
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), archive)
+        let retained = try XCTUnwrap((button.target as? SettingsButton.Coordinator)?.action)
+        screen.settings.privacy.presentationProtected = true
+        screen.ui.settle()
+        XCTAssertTrue(screen.ui.controls(NSButton.self).allSatisfy { $0.title != title })
+        screen.settings.privacy.presentationProtected = false
+        retained()
+        XCTAssertEqual(store.active?.separatorBefore, ["test.second"])
+    }
+}

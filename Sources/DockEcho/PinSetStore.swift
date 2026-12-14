@@ -12,6 +12,8 @@ struct PinSet: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var applications = [LaunchTarget]()
+    // 应用标识在组内唯一。分隔跟随该项移动，不能按显示位置或跨组匹配。
+    var separatorBefore = Set<String>()
 
     var missing: Set<String> {
         Set(applications.filter { !$0.isInstalledApp }.map(\.application.identifier))
@@ -37,6 +39,19 @@ struct PinSet: Codable, Equatable, Identifiable {
     }
 }
 
+extension PinSet {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        applications = try values.decode([LaunchTarget].self, forKey: .applications)
+        // 装饰缺失、格式错误或指向已移除的应用，都不影响原有列表和槽位。
+        if let ids = try? values.decode(Set<String>.self, forKey: .separatorBefore) {
+            separatorBefore = ids.intersection(applications.map(\.application.identifier))
+        }
+    }
+}
+
 @MainActor
 final class PinSetStore: ObservableObject {
     private struct Catalog: Codable, Equatable {
@@ -53,6 +68,7 @@ final class PinSetStore: ObservableObject {
 
     let defaults: UserDefaults
     /// Notify menus after readback. Only a change to the effective strip invalidates a hover.
+    /// true 需要重新核对安装和列表，false 只涉及名称或分隔线。
     let changed = PassthroughSubject<Bool, Never>()
     @Published private var catalog = Catalog()
     @Published private(set) var issue: PinSetIssue?
@@ -240,6 +256,14 @@ final class PinSetStore: ObservableObject {
         edit(id) { $0.removeAll { $0 == app } }
     }
 
+    func toggleSeparator(before app: LaunchTarget, in group: PinSet) {
+        guard canSwitch, selected == group, group.applications.contains(app), app.isInstalledApp,
+              let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        var next = catalog
+        next.groups[index].separatorBefore.formSymmetricDifference([app.application.identifier])
+        save(next)
+    }
+
     func move(_ app: LaunchTarget, in id: UUID, up: Bool) {
         edit(id) { apps in
             guard let index = apps.firstIndex(of: app) else { return }
@@ -252,6 +276,7 @@ final class PinSetStore: ObservableObject {
         guard canSwitch, catalog.selection == id, let i = groups.firstIndex(where: { $0.id == id }) else { return }
         var next = catalog
         change(&next.groups[i].applications)
+        next.groups[i].separatorBefore.formIntersection(next.groups[i].applications.map(\.application.identifier))
         save(next)
     }
 

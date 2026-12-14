@@ -22,10 +22,14 @@ struct DockPages {
         var used: CGFloat = 0
         for i in items.indices {
             let cell = metrics.width(of: items[i]) + gap
-            if used + cell - space > tolerance {
+            // 和所属应用一起试放；换页后不画页首分隔，也不扣留上一页的空间。
+            let extra = metrics.pinGap(before: items[i], at: i - start)
+            if used + extra + cell - space > tolerance {
                 pages.append(start..<i)
                 start = i
                 used = 0
+            } else {
+                used += extra
             }
             used += cell
         }

@@ -21,10 +21,16 @@ struct DockMetrics {
     var headroom: CGFloat { base * (maxScale > 1 ? 2 : 0.5) }
     var thickness: CGFloat { shelfThickness + overhang + bounceRoom + labelRoom }
     var cornerRadius: CGFloat { min(24, max(8, base * 0.35)) }
+    private var separatorWidth: CGFloat { max(8, base * 0.2) }
+
+    /// 分隔占用两个应用之间的留白，不扩大任一图标的命中区。页首不预留空间。
+    func pinGap(before item: DockItem, at index: Int) -> CGFloat {
+        index > 0 && item.startsPinSection ? separatorWidth + spacing : 0
+    }
 
     func width(of item: DockItem) -> CGFloat {
         switch item.kind {
-        case .separator: return max(8, base * 0.2)
+        case .separator: return separatorWidth
         case .spacer: return base * 0.5
         default: return base
         }
@@ -40,7 +46,8 @@ struct DockMetrics {
     func shelfLength(_ items: [DockItem], center: (CGFloat) -> Void = { _ in }) -> CGFloat {
         let gap = spacing
         var x = hPad
-        for item in items {
+        for (i, item) in items.enumerated() {
+            x += pinGap(before: item, at: i)
             let w = width(of: item)
             center(x + w / 2)
             x += w + gap
@@ -126,6 +133,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     // Layers
     private var tileLayers: [CALayer?] = []     // icon (or separator line) per item
+    private var pinLines: [Int: CALayer] = [:]
     private var dotLayers: [CALayer?] = []      // "running" indicator per item
     private var dotColor: CGColor?
     private var activeMark = ActiveAppMark.dot
@@ -236,6 +244,22 @@ final class IconsView: NSView, NSMenuDelegate {
         resetHover()
     }
 
+    /// 分页时图标已缩到下限。只要当前页和页数没变，页首及其他页的装饰只更新缓存。
+    func cacheHiddenSeparators(for group: PinSet, available: CGFloat) -> Bool {
+        guard pages.overflows else { return false }
+        var next = items
+        guard DockModel.syncPinSeparators(in: &next, for: group) else { return true }
+        let visible = pageRange.dropFirst()
+        guard items[visible] == next[visible] else { return false }
+        let updated = DockPages(next, metrics: metrics, available: available)
+        guard updated.ranges.count == pages.ranges.count,
+              updated.usesMore || updated.ranges[page] == pageRange else { return false }
+        items = next
+        pages = updated
+        pageTiles = Array(items[pageRange])
+        return true
+    }
+
     private func retireInteraction(willPage: Bool = false) {
         suspendTip()
         generation &+= 1
@@ -253,8 +277,12 @@ final class IconsView: NSView, NSMenuDelegate {
         let nextMetrics = DockMetrics(settings: settings)
         let nextPages = DockPages(newItems, metrics: nextMetrics, available: available)
         // A disappearing folder may move an app or the Trash under an existing drag.
-        if let dragSequence, items.compactMap(\.shelf) != newItems.compactMap(\.shelf) {
-            retiredDrag = dragSequence
+        if let dragSequence {
+            let oldLines = items.indices.filter { items[$0].startsPinSection }
+            let newLines = newItems.indices.filter { newItems[$0].startsPinSection }
+            if oldLines != newLines || items.compactMap(\.shelf) != newItems.compactMap(\.shelf) {
+                retiredDrag = dragSequence
+            }
         }
         retireInteraction(willPage: nextPages.overflows)
         self.centerTiles = centerTiles
@@ -487,6 +515,8 @@ final class IconsView: NSView, NSMenuDelegate {
     private func rebuildLayers() {
         tileLayers.forEach { $0?.removeFromSuperlayer() }
         dotLayers.forEach { $0?.removeFromSuperlayer() }
+        pinLines.values.forEach { $0.removeFromSuperlayer() }
+        pinLines.removeAll(keepingCapacity: true)
         tileLayers = []
         dotLayers = []
         countLayers.removeAll(keepingCapacity: true)
@@ -509,6 +539,11 @@ final class IconsView: NSView, NSMenuDelegate {
                 tileLayers.append(nil)
                 dotLayers.append(nil)
             case .app, .folder, .launchGroups, .windowPins, .fileTray, .trash:
+                if item.startsPinSection && i != pageRange.lowerBound {
+                    let line = CALayer()
+                    layer?.insertSublayer(line, below: tipBox)
+                    pinLines[i] = line
+                }
                 let icon = CALayer()
                 icon.contentsGravity = .resize
                 icon.minificationFilter = .trilinear
@@ -560,9 +595,11 @@ final class IconsView: NSView, NSMenuDelegate {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let ink = style.indicatorInk
             dotColor = ink.withAlphaComponent(DisplayPreferenceConstants.indicatorOpacity).cgColor
+            let lineColor = ink.withAlphaComponent(0.35).cgColor
+            pinLines.values.forEach { $0.backgroundColor = lineColor }
             for (index, dot) in dotLayers.enumerated() {
                 if items[index].kind == .separator {
-                    tileLayers[index]?.backgroundColor = ink.withAlphaComponent(0.35).cgColor
+                    tileLayers[index]?.backgroundColor = lineColor
                 } else if index != markedIndex || activeMark != .accentLine {
                     dot?.backgroundColor = dotColor
                 }
@@ -646,6 +683,11 @@ final class IconsView: NSView, NSMenuDelegate {
                              cross: metrics.dotEdge, crossSize: diameter)
     }
 
+    private func separatorFrame(at center: CGFloat) -> NSRect {
+        makeRect(mainCenter: center, mainSize: 1, cross: metrics.iconEdge + metrics.base * 0.1,
+                 crossSize: metrics.base * 0.8)
+    }
+
     /// Recomputes the geometry and moves the layers (no implicit animations).
     private func relayout() {
         guard !pageTiles.isEmpty, tileLayers.count == items.count else {
@@ -668,8 +710,7 @@ final class IconsView: NSView, NSMenuDelegate {
             let item = items[i], r = rects[i]
             switch item.kind {
             case .separator:
-                tileLayers[i]?.frame = makeRect(mainCenter: mainCenter(of: r), mainSize: 1,
-                                                cross: m.iconEdge + m.base * 0.1, crossSize: m.base * 0.8)
+                tileLayers[i]?.frame = separatorFrame(at: mainCenter(of: r))
             case .spacer:
                 break
             default:
@@ -677,6 +718,12 @@ final class IconsView: NSView, NSMenuDelegate {
                 if let count = countLayers[i] { count.frame = NSRect(origin: .zero, size: r.size) }
                 layoutDot(at: i)
             }
+        }
+        // 以实际放大后的两格边缘为准，图标弹跳不带动分隔线。
+        for (i, line) in pinLines {
+            let before = mainCenter(of: rects[i - 1]) + m.orientation.length(of: rects[i - 1]) / 2
+            let after = mainCenter(of: rects[i]) - m.orientation.length(of: rects[i]) / 2
+            line.frame = separatorFrame(at: (before + after) / 2)
         }
         let slot = hoverPoint.flatMap { hoverSlot(at: $0) }
         if trackingTip && hovering { targetTip(slot?.index) }
@@ -1164,7 +1211,8 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func moreItem(at index: Int) -> DockItem? {
-        let item = items[index]
+        var item = items[index]
+        item.startsPinSection = false // 菜单没有分隔装饰，行身份也不应随它变化。
         guard item.isTile, !defaults.presentationProtected || item.kind == .app || item.kind == .trash else { return nil }
         switch item.kind {
         case .folder: guard canUseFolder(item) else { return nil }

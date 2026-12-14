@@ -7,6 +7,9 @@ enum PinSetDefaults {
     static let displayTitle = "本屏工具集"
     static let followGlobal = "跟随全局"
     static let newGroup = "新工具集"
+    static let separatorTitle = "在此项前分隔"
+    static let separatorKey = "pin-separator"
+    static let separatorHint = "分隔线跟随应用，不占编号。每页首项前不画线。"
     static let nameLimit = 100
     static let maximumBytes = 1_048_576
 }

@@ -121,6 +121,7 @@ extension DockMetrics {
         let trailingScale = after > trailing ? trailing / after : 1
         var x = origin + hPad - before * leadingScale
         return items.indices.map { i in
+            x += pinGap(before: items[i], at: i)
             let size = width(of: items[i]) + growth[i].before * leadingScale + growth[i].after * trailingScale
             let center = x + size / 2
             x += size + spacing

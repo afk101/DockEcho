@@ -151,6 +151,8 @@ enum SettingsSearchIndex {
         add("pin-name", .displays, pins, "组名", "重命名工具集", after: "global-pins")
         add("delete-pins", .displays, pins, "删除组…", "移除工具集", after: "global-pins")
         add("pin-apps", .displays, pins, "固定应用", "添加应用 排序 上移 下移 移除", after: "global-pins")
+        add(PinSetDefaults.separatorKey, .displays, pins, PinSetDefaults.separatorTitle,
+            "固定应用 分隔线 分段 分组", after: "pin-apps")
 
         let drop = "文件拖放"
         add("open-drop", .files, drop, "拖到应用图标打开", "拖拽")

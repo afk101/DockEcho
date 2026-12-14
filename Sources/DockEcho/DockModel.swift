@@ -13,6 +13,8 @@ struct DockItem: Equatable {
     // 标记最近应用和该区自己的分隔线，与运行状态、其他分隔线的位置无关。
     var inRecentSection = false
     var pin: LaunchTarget?
+    // 固定工具集的装饰只属于右侧（竖排时下方）的应用，不增设系统分区或可操作项目。
+    var startsPinSection = false
     var shelf: ShelfFolder?
 
     var installationCurrent: Bool { pin?.isInstalledApp ?? true }
@@ -180,6 +182,7 @@ enum DockModel {
                                        isRunning: runningIDs.contains(id) && paths.contains(app.url.path),
                                        kind: .app, pin: app))
             }
+            syncPinSeparators(in: &result, for: fixed)
         } else if !settings.staticOnly {
             for entry in pins {
                 if let type = entry["tile-type"] as? String, type.contains("spacer") {
@@ -222,6 +225,20 @@ enum DockModel {
         syncWindowPins(in: &result, defaults: defaults)
         syncLaunchGroups(in: &result, defaults: defaults)
         return result
+    }
+
+    /// 只在通过安装校验的相邻固定应用之间分隔。访达不算本组第一项。
+    @discardableResult
+    static func syncPinSeparators(in items: inout [DockItem], for group: PinSet) -> Bool {
+        var changed = false
+        for i in items.indices where items[i].pin != nil {
+            let visible = i > 0 && items[i - 1].pin != nil && group.separatorBefore.contains(items[i].id)
+            if items[i].startsPinSection != visible {
+                items[i].startsPinSection = visible
+                changed = true
+            }
+        }
+        return changed
     }
 
     /// Project the complete ordered model. Never destructively filter the source or its recents.

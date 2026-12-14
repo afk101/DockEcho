@@ -97,23 +97,61 @@ struct PinSetSettings: View {
             }
         }
         Divider()
-        SettingsRow("固定应用", detail: "按列表顺序排在访达之后。") {
+        let available = group.applications.filter { !store.missing.contains($0.application.identifier) }
+        // 首项移回后仍保留原选择，也允许直接取消。搜索定位到第一个可操作的复选框。
+        let target = available.first { $0 != available.first || group.separatorBefore.contains($0.application.identifier) }
+        let request = PresentationRequest(defaults: store.defaults)
+        SettingsRow("固定应用", detail: "按列表顺序排在访达之后。" + PinSetDefaults.separatorHint) {
             SettingsButton(title: "添加应用…") { add(to: group.id) }.fixedSize()
+        }
+        .background {
+            if target == nil { SettingsSearchTarget(key: PinSetDefaults.separatorKey).disabled(true) }
         }
         if group.applications.isEmpty {
             note("空组不显示其他固定应用。运行项仍按每块屏幕的设置显示。")
         }
         ForEach(group.applications, id: \.application.identifier) { app in
             Divider()
-            row(app, in: group)
+            row(app, in: group, first: app == available.first, searchTarget: app == target, request: request)
         }
     }
 
-    private func row(_ app: LaunchTarget, in group: PinSet) -> some View {
+    private func row(_ app: LaunchTarget, in group: PinSet, first: Bool, searchTarget: Bool,
+                     request: PresentationRequest) -> some View {
         let path = app.url.path
         let name = app.url.deletingPathExtension().lastPathComponent
         let missing = store.missing.contains(app.application.identifier)
-        return HStack(spacing: SettingsWindowLayout.iconGap) {
+        let checked = group.separatorBefore.contains(app.application.identifier)
+        let label = "\(name)，\(PinSetDefaults.separatorTitle)"
+        return VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
+            application(name: name, path: path, missing: missing)
+            HStack {
+                SettingsButton(title: PinSetDefaults.separatorTitle, label: label, checked: checked) {
+                    guard request.isCurrent else { return }
+                    store.toggleSeparator(before: app, in: group)
+                }
+                .fixedSize()
+                .accessibilityLabel(label)
+                .environment(\.settingsSearchPage, nil)
+                .background {
+                    if searchTarget { SettingsSearchTarget(key: PinSetDefaults.separatorKey) }
+                }
+                .disabled(missing || (first && !checked))
+                Spacer(minLength: SettingsWindowLayout.labelGap)
+                HStack {
+                    SettingsButton(title: "上移", label: "上移 \(name)") { store.move(app, in: group.id, up: true) }
+                        .disabled(group.applications.first == app)
+                    SettingsButton(title: "下移", label: "下移 \(name)") { store.move(app, in: group.id, up: false) }
+                        .disabled(group.applications.last == app)
+                    SettingsButton(title: "移除", label: "移除 \(name)") { store.remove(app, from: group.id) }
+                }.fixedSize()
+            }
+        }
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
+    }
+
+    private func application(name: String, path: String, missing: Bool) -> some View {
+        HStack(spacing: SettingsWindowLayout.iconGap) {
             if missing {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
                     .frame(width: SettingsWindowLayout.iconSize)
@@ -133,15 +171,7 @@ struct PinSetSettings: View {
             }
             .help(path)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            HStack {
-                SettingsButton(title: "上移", label: "上移 \(name)") { store.move(app, in: group.id, up: true) }
-                    .disabled(group.applications.first == app)
-                SettingsButton(title: "下移", label: "下移 \(name)") { store.move(app, in: group.id, up: false) }
-                    .disabled(group.applications.last == app)
-                SettingsButton(title: "移除", label: "移除 \(name)") { store.remove(app, from: group.id) }
-            }.fixedSize()
         }
-        .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
 
     private func add(to id: UUID) {

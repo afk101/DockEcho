@@ -187,6 +187,12 @@ final class DockWindow: NSPanel {
         root.icons.browser?.refresh()
     }
 
+    func cacheHiddenSeparators(for group: PinSet) -> Bool {
+        guard root.icons.cacheHiddenSeparators(for: group, available: placement.available) else { return false }
+        items = root.icons.items
+        return true
+    }
+
     func resetHover() { root.icons.resetHover() }
 
     func updateShelfStyle(_ style: DockStyle) {
@@ -455,6 +461,7 @@ final class DockController: ObservableObject {
         self.present = present
         panels.pinSets.changed.sink { [weak self] stripChanged in
             if stripChanged { self?.replacePins() }
+            else { self?.refreshPinSeparators() }
         }.store(in: &privacyObservers)
         panels.dragWindows = DragWindowController(defaults: defaults, privacy: self.privacy)
         panels.dragWindows?.onBegin = { [weak self] in self?.dismissPreviews() }
@@ -893,6 +900,20 @@ final class DockController: ObservableObject {
     private func replacePins() {
         itemsByGroup.removeAll(keepingCapacity: true)
         layoutWindows(change: .pins)
+    }
+
+    /// 只编辑装饰时不重读系统项目。改名或首个有效应用的标记变化无需重排。
+    private func refreshPinSeparators() {
+        guard let group = panels.pinSets.active, var items = itemsByGroup[group.id],
+              DockModel.syncPinSeparators(in: &items, for: group) else { return }
+        itemsByGroup[group.id] = items
+        for screen in connectedScreens() {
+            let id = ScreenGeometry.displayID(screen)
+            guard let window = windows[id], let profile = profiles[id],
+                  panels.pinSets.effective(for: profile.preferences)?.id == group.id,
+                  !window.cacheHiddenSeparators(for: group) else { continue }
+            layout(window, on: screen, change: .pins)
+        }
     }
 
     private func refreshItems() {

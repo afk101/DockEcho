@@ -279,6 +279,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         case "overlap": return "要调整自动隐藏，请先关闭“窗口重叠时隐藏”。"
         case "layout": return "要调整缩略图大小，请先切换到自动或缩略图布局。"
         case "global-pins": return "请先选择或新建工具集。"
+        case "pin-apps": return "请先添加至少两个可用的固定应用。"
         case "shelf-add": return "请先添加文件夹，再为它选择显示范围。"
         case "new-group": return "请先在项目启动组中选择或新建组。"
         case "privacy-lists": return "名单尚未展开。请先点“查看应用和显示器限制”。"
