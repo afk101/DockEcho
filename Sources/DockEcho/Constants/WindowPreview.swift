@@ -69,6 +69,10 @@ enum PreviewDefaults {
     static let minimizeVisibility = "windowPreviewMinimizeVisibility"
     static let minimizeTitle = "最小化／还原按钮"
     static let originalFirst = "windowPreviewOriginalFirst"
+    static let undoTileTitle = "还原平铺前大小与位置"
+    static let undoTileHelp = "仅还原这扇窗口上一次在本屏的平铺或填满。"
+    static let tileSelectionLifetime: TimeInterval = 1
+    static let tileStateAttributes = ["AXTiled", "AXIsTiled", "AXWindowTiled", "AXWindowTilingState"]
     static let pairEnabled = "windowPreviewPairEnabled"
     static let pairSide = "windowPreviewSelectedSide"
     static let defaultPairSide = PairSide.right

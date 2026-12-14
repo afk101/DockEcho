@@ -9,6 +9,7 @@ final class PreviewTileView: NSView {
     weak var menuDelegate: NSMenuDelegate?
     var pinMenu: PreviewPinMenu?
     var preparePair: WindowPairController.Prepare?
+    var tileUndoTicket: ((WindowInfo) -> UInt?)?
 
     var onMinimizeReveal: (() -> Void)?
     private let isList: Bool
@@ -107,6 +108,7 @@ final class PreviewTileView: NSView {
         placeholder = nil
         pinMenu = nil
         preparePair = nil
+        tileUndoTicket = nil
         menuDelegate = nil
         toolTip = nil
         setAccessibilityLabel(nil)

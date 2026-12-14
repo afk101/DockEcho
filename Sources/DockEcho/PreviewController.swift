@@ -47,7 +47,8 @@ final class PreviewController {
     let privacy: PreviewPrivacy
     let preferences: PreviewPreferences
     weak var windowPins: WindowPinController?
-    lazy var windowPairs = WindowPairController(preferences: preferences, privacy: privacy)
+    let windowPairs: WindowPairController
+    let tileUndo: TileUndoController
 
     var isEnabled: Bool {
         get { preferences.enabled }
@@ -80,9 +81,16 @@ final class PreviewController {
         privacy = PreviewPrivacy(defaults: defaults)
         work = PreviewWork(privacy: privacy)
         preferences = PreviewPreferences(defaults: defaults)
+        windowPairs = WindowPairController(preferences: preferences, privacy: privacy)
+        tileUndo = TileUndoController(defaults: defaults, privacy: privacy)
         self.mouseLocation = mouseLocation
         work.clearPanel = { [weak self] in self?.clearPanel() }
+        windowPairs.onContextChange = { [weak self] in
+            self?.tileUndo.reset()
+            if self?.previewApp != nil { self?.hideNow() }
+        }
         preferences.onEnabledChange = { [weak self] enabled in
+            self?.tileUndo.reset()
             if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
         }
         // A keyboard change in Settings need not move the pointer out of the old panel.
@@ -276,13 +284,16 @@ final class PreviewController {
         target = newTarget
         previewApp = app
         self.placement = placement
+        let id = ScreenGeometry.displayID(newTarget.screen), key = ScreenGeometry.displayKey(newTarget.screen)
         let preparePair = app.flatMap { windowPairs.menu(for: WindowSearchApp.eligible($0),
-            on: ScreenGeometry.displayID(newTarget.screen), key: ScreenGeometry.displayKey(newTarget.screen),
-            dismiss: dismissal(for: newTarget)) }
+            on: id, key: key, dismiss: dismissal(for: newTarget)) }
         let size = panel.content.show(appName: name, groups: groups, placeholder: image,
                                       available: placement.region.size,
                                       mode: privacy.noScreenCapture ? .list : preferences.mode, size: preferences.size,
                                       pinMenu: app.flatMap { pinMenu(for: $0, target: newTarget) }, preparePair: preparePair,
+                                      tileUndoTicket: { [weak self] info in
+                                          self?.tileUndo.ticket(for: info, on: id, key: key)
+                                      },
                                       minimizeVisibility: !isChoosing && preferences.minimizeEnabled
                                         ? preferences.minimizeVisibility : nil, choosing: isChoosing)
         panel.setFrame(placement.frame(for: size), display: false)
@@ -533,7 +544,25 @@ final class PreviewController {
         case .close: close(info); return
         case .minimize: changeMinimization(info, restore: false); return
         case .restore: changeMinimization(info, restore: true); return
-        case .arrange(let layout): WindowActions.arrange(info, to: layout, on: screen)
+        case .arrange(let layout):
+            guard let app = previewApp, !app.isTerminated, app.processIdentifier == info.pid,
+                  validateVisible([info]) else { hideNow(); return }
+            hideNow()
+            tileUndo.arrange(info, owner: WindowSearchApp.eligible(app), on: ScreenGeometry.displayID(screen),
+                             key: ScreenGeometry.displayKey(screen), to: layout) {
+                // A preview can have an inferred number. The legacy command still
+                // targets its exact AX member, never a lookup by that number.
+                guard !app.isTerminated, AX.windows(of: info.pid).contains(where: { CFEqual($0, info.element) }) else { return }
+                let live = AX.windowID(info.element)
+                guard live == 0 || info.windowID == 0 || live == info.windowID else { return }
+                WindowActions.arrange(info, to: layout, on: screen)
+            }
+            return
+        case .undoTile(let ticket):
+            guard validateVisible([info]) else { return }
+            hideNow()
+            tileUndo.restore(ticket, for: info, on: ScreenGeometry.displayID(screen), key: ScreenGeometry.displayKey(screen))
+            return
         case .move(let id):
             guard let destination = ScreenGeometry.screen(withID: id) else { return }
             WindowActions.focus(info, onto: destination, request: MoveUndo.request(for: destination))
@@ -541,7 +570,7 @@ final class PreviewController {
             guard let app = NSRunningApplication(processIdentifier: info.pid) else { return }
             let windows = WindowList.windows(of: app)
             guard windows.contains(where: { $0.isSame(as: info) }) else { return }
-            WindowActions.minimizeAll(windows)
+            if WindowActions.minimizeAll(windows) > 0 { windows.forEach(tileUndo.minimized) }
         }
         hideNow()
     }
@@ -596,7 +625,11 @@ final class PreviewController {
         guard let check = minimizeCheck(),
               check.state(of: info, among: AX.windows(of: info.pid)) == restore else { hideNow(); return }
         hideNow()
-        guard restore else { WindowActions.minimize(info); return }
+        guard restore else {
+            if WindowActions.minimize(info) { tileUndo.minimized(info) }
+            return
+        }
+        tileUndo.minimized(info)
 
         // The menu may have seen a newer state than the tile. Passing the verified state
         // also tells focus not to raise an already-restored window if the AX write loses a race.

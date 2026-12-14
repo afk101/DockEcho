@@ -3,6 +3,7 @@ import AppKit
 enum PreviewCommand {
     case minimize, restore, close, minimizeAll
     case arrange(WindowLayout)
+    case undoTile(UInt)
     case move(CGDirectDisplayID)
 }
 
@@ -32,11 +33,13 @@ extension PreviewTileView {
         let movable = normal && AX.isSettable(element, kAXPositionAttribute)
         let resizable = movable && AX.isSettable(element, kAXSizeAttribute)
 
-        func add(_ title: String, _ command: PreviewCommand, enabled: Bool) {
+        @discardableResult
+        func add(_ title: String, _ command: PreviewCommand, enabled: Bool) -> NSMenuItem {
             let item = menu.addItem(withTitle: title, action: #selector(performCommand(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = command
             item.isEnabled = enabled
+            return item
         }
 
         if let pinMenu, let controller = pinMenu.controller, controller.enabled, pinMenu.owner.pid == info.pid {
@@ -60,6 +63,9 @@ extension PreviewTileView {
         add("填满本屏", .arrange(.maximize), enabled: resizable)
         add("在本屏左侧平铺", .arrange(.left), enabled: resizable)
         add("在本屏右侧平铺", .arrange(.right), enabled: resizable)
+        if let ticket = tileUndoTicket?(info), resizable, !minimized {
+            add(PreviewDefaults.undoTileTitle, .undoTile(ticket), enabled: true).toolTip = PreviewDefaults.undoTileHelp
+        }
         if let preparePair {
             let command = resizable && !minimized ? preparePair.command(info) : nil
             let item = menu.addItem(withTitle: preparePair.side.menuTitle, action: #selector(performPair(_:)),

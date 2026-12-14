@@ -53,6 +53,16 @@ final class MoveUndoPanel: DockPopoverPanel {
         }
     }
 
+    /// The menu consumed the tile ticket; this nonactivating report offers no second action.
+    convenience init(tileResult: WindowTile.Result) {
+        switch tileResult {
+        case .placed: self.init(text: ("checkmark.circle", "已还原平铺前大小与位置", "仅还原了这扇窗口"))
+        case .unavailable: self.init(text: ("macwindow", "平铺还原已失效", "窗口已变化或无法访问"))
+        case .rejected: self.init(text: ("exclamationmark.circle", "未能还原", "窗口仍在平铺位置"))
+        case .incomplete: self.init(text: ("exclamationmark.triangle", "未能确认完整还原", "请检查窗口的大小和位置"))
+        }
+    }
+
     /// A one-shot recovery report, never an undo offer.
     convenience init(recovery: OffscreenWindow.Result) {
         switch recovery {

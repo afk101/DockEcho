@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return self.controller.reservations()
         }
         offscreen.reservations = previews.windowPairs.reservations
+        previews.tileUndo.reservations = previews.windowPairs.reservations
         focusedMove.reservations = previews.windowPairs.reservations
         fitter.start()
         // Missing permissions are explained in a window rather than with bare system prompts.
@@ -271,6 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.panels.menuSearch = nil
         windowPins.reset()
         controller.panels.windowPins = nil
+        previews.hideNow()
+        previews.tileUndo.reset()
         moveUndo.reset()
         moveUndo.changed = nil
         if MoveUndo.current === moveUndo { MoveUndo.current = nil }

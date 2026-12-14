@@ -429,6 +429,13 @@ windows or little space. You can adjust the delay, sort order, size and layout.
   DockEcho un-minimizes it, moves it there if it is on another display (keeping its size
   and relative position), activates its app and raises it. Option-click keeps it on its original
   display. You can reverse this preference. Right-click for more window actions.
+- After **填满本屏**, **在本屏左侧平铺** or **在本屏右侧平铺**, open the same window’s
+  preview menu on that display again. Choose **还原平铺前大小与位置** with the arrow
+  keys and Return to restore its previous size and position without activating it.
+  DockEcho keeps only the last verified change in memory. You can undo it once.
+  Moving, resizing or replacing the window, changing the work area or switching
+  Spaces can remove the option. This is separate from
+  [cross-display undo](#undo-a-move-to-another-display).
 - Hover a thumbnail to show its close button. If the app asks to save first, the window is
   brought forward on that same display so the dialog can be seen.
 - In **窗口预览 → 显示方式**, enable **最小化／还原按钮** (off by default) for

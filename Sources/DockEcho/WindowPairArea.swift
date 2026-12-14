@@ -17,6 +17,7 @@ enum PairSide: String, CaseIterable {
 /// second time from the visible frame if macOS has already reserved that edge.
 struct WindowPairArea: Equatable {
     let display: MoveDisplay
+    let available: CGRect  // A measured original may touch the last usable point.
     let usable: CGRect
 
     init?(display: MoveDisplay, reservations: [DockReservation], primaryHeight: CGFloat) {
@@ -42,6 +43,7 @@ struct WindowPairArea: Equatable {
         // AppKit can acknowledge full visible height yet cap a titled window
         // one point short. Budget that point once, not again above a lower shelf.
         guard !area.isEmpty, area.size.height > 0 else { return nil }
+        available = area
         area.size.height = min(area.height, display.visible.height - PreviewDefaults.pairBottomClearance)
         guard area.size.height > 0, !WindowLayout.left.frame(in: area).isEmpty, !WindowLayout.right.frame(in: area).isEmpty
         else { return nil }
@@ -62,13 +64,14 @@ struct WindowPairArea: Equatable {
 
     /// AX cannot set a frame atomically. Each step changes exactly one attribute.
     /// When neither operation fits first, move to a corner that fits both sizes.
-    func steps(from old: CGRect, to new: CGRect) -> [CGRect] {
+    func steps(from old: CGRect, to new: CGRect, within bounds: CGRect? = nil) -> [CGRect] {
         if old == new { return [] }
         if old.origin == new.origin || old.size == new.size { return [new] }
+        let limit = bounds ?? display.frame
         let moved = CGRect(origin: new.origin, size: old.size)
-        if display.frame.contains(moved) { return [moved, new] }
+        if limit.contains(moved) { return [moved, new] }
         let sized = CGRect(origin: old.origin, size: new.size)
-        if display.frame.contains(sized) { return [sized, new] }
+        if limit.contains(sized) { return [sized, new] }
         let corner = CGPoint(x: min(old.minX, new.minX), y: min(old.minY, new.minY))
         return [CGRect(origin: corner, size: old.size), CGRect(origin: corner, size: new.size), new]
     }

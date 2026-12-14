@@ -29,17 +29,24 @@ final class WindowPairController {
     var reservations: () -> [DockReservation] = { [] }
     var idle: () -> Bool = { NSEvent.pressedMouseButtons == 0 }
     var present: (MoveUndoPanel) -> Void = { $0.orderFrontRegardless() }
+    var onContextChange: (() -> Void)?
 
     init(preferences: PreviewPreferences, privacy: PreviewPrivacy) {
         self.preferences = preferences
         self.privacy = privacy
-        privacy.invalidated.sink { [weak self] in self?.invalidate() }.store(in: &observations)
+        privacy.invalidated.sink { [weak self] in self?.contextChanged() }.store(in: &observations)
         preferences.$enabled.combineLatest(preferences.$pairEnabled, preferences.$pairSide)
             .dropFirst().sink { [weak self] _ in self?.invalidate() }.store(in: &observations)
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.willSleepNotification] {
             NSWorkspace.shared.notificationCenter.publisher(for: name)
-                .sink { [weak self] _ in self?.invalidate() }.store(in: &observations)
+                .sink { [weak self] _ in self?.contextChanged() }.store(in: &observations)
         }
+    }
+
+    /// One existing set of workspace and privacy observations for both preview layouts.
+    private func contextChanged() {
+        invalidate()
+        onContextChange?()
     }
 
     private func invalidate() {

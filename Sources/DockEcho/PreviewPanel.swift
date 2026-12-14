@@ -120,6 +120,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     func show(appName: String, groups: [PreviewGroup], placeholder: NSImage, available: NSSize,
               mode: PreviewMode, size: PreviewSize, pinMenu: PreviewPinMenu? = nil,
               preparePair: WindowPairController.Prepare? = nil,
+              tileUndoTicket: ((WindowInfo) -> UInt?)? = nil,
               minimizeVisibility: PreviewMinimizeVisibility? = nil, choosing: Bool = false) -> NSSize {
         clear()
         self.available = available
@@ -143,6 +144,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
                 tile.menuDelegate = self
                 tile.pinMenu = pinMenu
                 tile.preparePair = preparePair
+                tile.tileUndoTicket = tileUndoTicket
                 tile.onCommand = { [weak self, weak tile] command in
                     if let tile { self?.onCommand?(tile.info, command) }
                 }
