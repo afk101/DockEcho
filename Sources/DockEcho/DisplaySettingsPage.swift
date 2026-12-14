@@ -26,6 +26,8 @@ final class DisplaySettingsModel: ObservableObject {
     @Published private(set) var displays: [DisplayChoice] = []
     @Published private(set) var selected: DisplayChoice?
     @Published private(set) var profile = DisplayPreferences()
+    @Published private(set) var runningAppIssue: String?
+    private var pendingRunningApp: PresentationRequest?
     @Published private(set) var appearance: DockAppearance
     @Published var activeAppMark: ActiveAppMark {
         didSet {
@@ -46,6 +48,7 @@ final class DisplaySettingsModel: ObservableObject {
     }
 
     func select(_ display: DisplayChoice?) {
+        cancelRunningSelection()
         selected = display
         profile = display.map { DisplayPreferences.load(for: $0.id, defaults: defaults) } ?? DisplayPreferences()
     }
@@ -53,10 +56,38 @@ final class DisplaySettingsModel: ObservableObject {
     func edit(_ display: DisplayChoice) -> Binding<DisplayPreferences> {
         Binding(get: { self.profile }, set: { value in
             // A control from a detached display must never write into the newly selected screen.
-            guard self.selected?.id == display.id, value != self.profile else { return }
+            guard self.selected?.id == display.id, !self.defaults.presentationProtected, value != self.profile else { return }
+            self.cancelRunningSelection()
             self.profile = value
             value.save(for: display.id, defaults: self.defaults)
         })
+    }
+
+    func cancelRunningSelection() {
+        pendingRunningApp = nil
+        if runningAppIssue != nil { runningAppIssue = nil }
+    }
+
+    func addRunningExclusion(for display: DisplayChoice, using choose: RunningExclusionPicker.Choose) {
+        let request = PresentationRequest(defaults: defaults)
+        guard selected?.id == display.id, profile.hidesRunningApps, request.isCurrent else { return }
+        pendingRunningApp = request
+        runningAppIssue = nil
+        choose { [weak self] url in
+            // 即使换屏后又回到原屏，或演示保护已结束，也不能接受上一次选择。
+            guard let self, self.pendingRunningApp === request else { return }
+            self.pendingRunningApp = nil
+            guard request.isCurrent, let url else { return }
+            guard let id = RunningExclusionPicker.identifier(at: url) else {
+                self.runningAppIssue = "请选择有效的本机应用。访达始终显示。"
+                return
+            }
+            guard !self.profile.excludedRunningAppIDs.contains(id) else {
+                self.runningAppIssue = "这个应用已在本屏名单中。"
+                return
+            }
+            self.edit(display).excludedRunningAppIDs.wrappedValue.insert(id)
+        }
     }
 
     var editAppearance: Binding<DockAppearance> {
@@ -82,10 +113,13 @@ struct DisplaySettingsPage: View {
     @StateObject private var model: DisplaySettingsModel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private let displays: () -> [DisplayChoice]
+    private let chooseHiddenApp: RunningExclusionPicker.Choose
 
-    init(controller: DockController, displays: @escaping () -> [DisplayChoice] = DisplayChoice.connected) {
+    init(controller: DockController, displays: @escaping () -> [DisplayChoice] = DisplayChoice.connected,
+         chooseHiddenApp: RunningExclusionPicker.Choose? = nil) {
         self.controller = controller
         self.displays = displays
+        self.chooseHiddenApp = chooseHiddenApp ?? RunningExclusionPicker.choose
         _model = StateObject(wrappedValue: DisplaySettingsModel(defaults: controller.defaults, displays: displays()))
     }
 
@@ -98,7 +132,7 @@ struct DisplaySettingsPage: View {
                 if let display = model.selected {
                     displayPicker(display)
                     Divider()
-                    displayRows(model.edit(display))
+                    displayRows(display)
                         .id(display.id)
                 } else {
                     Text("未检测到显示器。连接后可单独设置副本。")
@@ -130,7 +164,8 @@ struct DisplaySettingsPage: View {
     }
 
     @ViewBuilder
-    private func displayRows(_ profile: Binding<DisplayPreferences>) -> some View {
+    private func displayRows(_ display: DisplayChoice) -> some View {
+        let profile = model.edit(display)
         let overlap = profile.wrappedValue.hideOnOverlap
         SettingsToggle("在此屏幕显示副本", detail: overlap
             ? "系统程序坞移到这里时，只显示系统程序坞。"
@@ -146,6 +181,11 @@ struct DisplaySettingsPage: View {
             .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
             .accessibilityHint("本屏模式只显示在此屏幕有可见窗口的未固定应用。")
         }
+        RunningExclusionSettings(profile: profile, issue: model.runningAppIssue) {
+            model.addRunningExclusion(for: display, using: chooseHiddenApp)
+        }
+        .defaultAppStorage(controller.defaults)
+        .onDisappear { model.cancelRunningSelection() }
         Divider()
         SettingsRow("位置") {
             Picker("位置", selection: profile.orientation) {
@@ -259,7 +299,7 @@ struct DisplaySettingsPage: View {
     private func resetButton(_ title: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         HStack {
             Spacer()
-            Button(title, action: action).disabled(disabled)
+            SettingsButton(title: title, action: action).fixedSize().disabled(disabled)
         }
         .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
