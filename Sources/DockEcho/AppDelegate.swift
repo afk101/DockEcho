@@ -126,8 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.addObserver(self, selector: #selector(openTrayOnPointerDisplay(_:)),
                                   name: .dockEchoOpenFileTrayRequested, object: nil)
-        notifications.addObserver(self, selector: #selector(searchOnPointerDisplay(_:)),
+        notifications.addObserver(self, selector: #selector(openWindowPanelOnPointerDisplay(_:)),
                                   name: .dockEchoOpenWindowSearchRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(openWindowPanelOnPointerDisplay(_:)),
+                                  name: .dockEchoOpenWindowPinsRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
                                   name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCommands),
@@ -238,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoOpenWindowPinsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         runningMenu.removeAllItems()
@@ -465,11 +468,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windowSearch.show(on: screen)
     }
 
-    @objc private func searchOnPointerDisplay(_ note: Notification) {
+    @objc private func openWindowPanelOnPointerDisplay(_ note: Notification) {
         guard commandsStarted, !controller.defaults.presentationProtected,
               let id = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID,
               let screen = ScreenGeometry.screen(withID: id) else { return }
-        windowSearch.show(on: screen)
+        switch note.name {
+        case .dockEchoOpenWindowSearchRequested: windowSearch.show(on: screen)
+        case .dockEchoOpenWindowPinsRequested: windowPins.show(on: screen)
+        default: break
+        }
     }
 
     @objc private func activatePinOnPointerDisplay(_ note: Notification) {

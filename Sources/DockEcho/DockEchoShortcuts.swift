@@ -13,6 +13,7 @@ final class DockEchoShortcuts: ObservableObject {
     @Published private(set) var recording: ShortcutAction?
     @Published private(set) var trayEnabled = false
     @Published private(set) var searchEnabled = false
+    @Published private var windowPinsAvailable = false
     @Published private(set) var pinsAvailable = false
     @Published private(set) var pinModifiers: UInt32?
     @Published private(set) var pinFeedback: String?
@@ -47,8 +48,7 @@ final class DockEchoShortcuts: ObservableObject {
         observer = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshAvailability() }
-        trayEnabled = defaults.fileTrayAvailable
-        searchEnabled = defaults.windowSearchEnabled && !defaults.presentationProtected
+        refreshAvailability()
         for action in ShortcutAction.allCases {
             guard let data = defaults.data(forKey: action.rawValue),
                   let choice = try? JSONDecoder().decode(ShortcutPreference.self, from: data),
@@ -78,13 +78,22 @@ final class DockEchoShortcuts: ObservableObject {
     }
 
     func refreshAvailability() {
+        guard observer != nil else { return }
         refreshFileTray()
         refreshPins()
-        let enabled = defaults.windowSearchEnabled && !defaults.presentationProtected
-        guard observer != nil, searchEnabled != enabled else { return }
-        searchEnabled = enabled
-        if !enabled && recording == .openWindowSearch { cancelRecording() }
-        restore(.openWindowSearch)
+        let protected = defaults.presentationProtected
+        let search = defaults.windowSearchEnabled && !protected
+        if searchEnabled != search {
+            searchEnabled = search
+            if !search && recording == .openWindowSearch { cancelRecording() }
+            restore(.openWindowSearch)
+        }
+        let pins = defaults.windowPinsEnabled && !protected
+        if windowPinsAvailable != pins {
+            windowPinsAvailable = pins
+            if !pins && recording == .openWindowPins { cancelRecording() }
+            restore(.openWindowPins)
+        }
     }
 
     func refreshFileTray() {
@@ -162,7 +171,13 @@ final class DockEchoShortcuts: ObservableObject {
     }
 
     func canRecord(_ action: ShortcutAction) -> Bool {
-        observer != nil && (action != .openFileTray || trayEnabled) && (action != .openWindowSearch || searchEnabled)
+        guard observer != nil else { return false }
+        switch action {
+        case .toggleCopies: return true
+        case .openFileTray: return trayEnabled
+        case .openWindowSearch: return searchEnabled
+        case .openWindowPins: return windowPinsAvailable
+        }
     }
 
     func beginRecording(_ action: ShortcutAction) {
@@ -277,15 +292,14 @@ final class DockEchoShortcuts: ObservableObject {
             finishRecording(key)
             return
         }
+        let request: Notification.Name
         switch action {
-        case .toggleCopies:
-            notifications.post(name: .dockEchoToggleCopiesRequested, object: nil)
-        case .openFileTray, .openWindowSearch:
-            guard canRecord(action), let id = pointerDisplay(), id != 0 else { return }
-            let request: Notification.Name = action == .openFileTray
-                ? .dockEchoOpenFileTrayRequested : .dockEchoOpenWindowSearchRequested
-            notifications.post(name: request, object: nil,
-                               userInfo: [ShortcutConstants.displayIDKey: id])
+        case .toggleCopies: return notifications.post(name: .dockEchoToggleCopiesRequested, object: nil)
+        case .openFileTray: request = .dockEchoOpenFileTrayRequested
+        case .openWindowSearch: request = .dockEchoOpenWindowSearchRequested
+        case .openWindowPins: request = .dockEchoOpenWindowPinsRequested
         }
+        guard canRecord(action), let id = pointerDisplay(), id != 0 else { return }
+        notifications.post(name: request, object: nil, userInfo: [ShortcutConstants.displayIDKey: id])
     }
 }
