@@ -237,6 +237,23 @@ extension SettingsSidebarSearchTests {
         XCTAssertFalse(String(describing: f.defaults.persistentDomain(forName: f.suite)).contains(sensitive))
     }
 
+    func testProtectionAfterMovingFocusToTheResultTable() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let table = try screen.type("窗口预览")
+        let editor = try XCTUnwrap(screen.field.currentEditor() as? NSTextView)
+        XCTAssertTrue(screen.window.makeFirstResponder(table))
+        XCTAssertNil(screen.field.currentEditor())
+        XCTAssertNotEqual(screen.field.stringValue, "")
+        screen.settings.privacy.presentationProtected = true
+        XCTAssertTrue(screen.field.stringValue.isEmpty)
+        XCTAssertTrue(editor.string.isEmpty)
+        XCTAssertNil(table.window)
+        XCTAssertTrue(screen.field.recentSearches.isEmpty)
+    }
+
     func testRecordingAndImportPreviewRetainTheirKeys() throws {
         let f = ShortcutFixture()
         let source = ShortcutFixture()
