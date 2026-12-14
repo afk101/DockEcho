@@ -38,6 +38,7 @@ final class DockWindow: NSPanel {
     private var screenFrame = NSRect.zero
     private var shownFrame = NSRect.zero
     private(set) var displayID: CGDirectDisplayID = 0
+    private var badgesRetired = false
 
     private var reduceMotion = false
     private var isRevealed = true
@@ -126,8 +127,14 @@ final class DockWindow: NSPanel {
 
     func resetHover() { root.icons.resetHover() }
 
-    func updateBadges(_ labels: [String: String]) {
-        root.icons.updateBadges(labels)
+    func updateBadges(_ labels: [String: String], mode: NotificationBadgeMode = .number) {
+        guard !badgesRetired else { return }
+        root.icons.updateBadges(labels, mode: mode)
+    }
+
+    func retireBadges() {
+        badgesRetired = true
+        root.icons.updateBadges([:])
     }
 
     func updateWindowCounts(_ counts: [String: Int]) {
@@ -313,7 +320,8 @@ final class DockController: ObservableObject {
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
     @Published private(set) var settings = DockSettings()
     private var style = DockStyle()
-    private var profiles: [CGDirectDisplayID: (key: String, preferences: DisplayPreferences)] = [:]
+    private typealias Profile = (key: String, preferences: DisplayPreferences)
+    private var profiles: [CGDirectDisplayID: Profile] = [:]
     private var lastRaw: NSDictionary = [:]
     private var prefsTimer: Timer?
     private var autohideTimer: Timer?
@@ -330,6 +338,7 @@ final class DockController: ObservableObject {
     private var privacyObservers = Set<AnyCancellable>()
     private let present: @MainActor (DockWindow) -> Void
     private var badgeLabels: [String: String] = [:]
+    private var badgeGeneration = 0
     private var windowSample = DockWindowSample()
     private(set) var countRefresh: Task<Void, Never>?
     private var countingWindows = false
@@ -409,8 +418,9 @@ final class DockController: ObservableObject {
         return targets
     }
 
-    @objc private func refreshDisplayPreferences() {
+    @objc private func refreshDisplayPreferences(_ notification: Notification? = nil) {
         let workspace = NSWorkspace.shared
+        let oldStyle = style
         style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
                           reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
                           reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
@@ -423,6 +433,8 @@ final class DockController: ObservableObject {
                 if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
             }
         }
+        if notification?.name == DisplayPreferenceConstants.didChange,
+           oldStyle == style, !changingScreens, updateOnlyBadges(from: previous) { return }
         let overrides = Set(profiles.values.compactMap(\.preferences.pinSetID))
         panels.pinSets.trackDisplayOverrides(overrides)
         let global = panels.pinSets.active?.id
@@ -434,11 +446,26 @@ final class DockController: ObservableObject {
         syncMirrors(refreshExisting: true)
     }
 
+    /// 只切角标时，复用最近一次读取，不重排其他屏，也不打断正在进行的鼠标操作。
+    private func updateOnlyBadges(from previous: [CGDirectDisplayID: Profile]) -> Bool {
+        guard previous.count == profiles.count else { return false }
+        var changes = [CGDirectDisplayID: NotificationBadgeMode]()
+        for (id, profile) in profiles {
+            guard var old = previous[id], old.key == profile.key else { return false }
+            if old.preferences == profile.preferences { continue }
+            old.preferences.notificationBadge = profile.preferences.notificationBadge
+            guard old.preferences == profile.preferences else { return false }
+            changes[id] = profile.preferences.notificationBadge
+        }
+        for (id, mode) in changes { windows[id]?.updateBadges(badgeLabels, mode: mode) }
+        return !changes.isEmpty
+    }
+
     func observeDisplayPreferences() {
-        NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences),
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences(_:)),
                                                name: DisplayPreferenceConstants.didChange, object: defaults)
         NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(refreshDisplayPreferences),
+            self, selector: #selector(refreshDisplayPreferences(_:)),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
@@ -519,6 +546,7 @@ final class DockController: ObservableObject {
     /// transient list of screens: reconcile once things settle, then once more a bit later.
     @objc private func screensChanged() {
         changingScreens = true
+        clearBadges()
         cancelWindowRead()
         windows.values.forEach { $0.clearOverlap() }
         screenWork.forEach { $0.cancel() }
@@ -538,8 +566,8 @@ final class DockController: ObservableObject {
         hoverSource = nil
         windows.values.forEach { $0.resetHover() }
         if protected {
-            badgeLabels = [:]
-            windows.values.forEach { $0.updateBadges([:]); $0.clearOverlap() }
+            clearBadges()
+            windows.values.forEach { $0.clearOverlap() }
         } else if prefsTimer != nil {
             // A refresh during protection deliberately omitted persistent-others.
             itemsByGroup.removeAll(keepingCapacity: true)
@@ -549,12 +577,22 @@ final class DockController: ObservableObject {
         if !protected { updateWindowSampling() }
     }
 
+    private func clearBadges() {
+        badgeGeneration &+= 1
+        badgeLabels = [:]
+        windows.values.forEach { $0.updateBadges([:]) }
+    }
+
     func refreshBadges() {
-        guard !privacy.presentationProtected else { return }
+        guard !privacy.presentationProtected, !changingScreens else { return }
+        let generation = badgeGeneration
         let labels = realDock.badgeLabels()
-        guard labels != badgeLabels else { return }
+        // 读取期间可能先进入又退出演示保护，或移除副本，旧样本不能补回。
+        guard generation == badgeGeneration, labels != badgeLabels else { return }
         badgeLabels = labels
-        windows.values.forEach { $0.updateBadges(labels) }
+        for (id, window) in windows {
+            window.updateBadges(labels, mode: profiles[id]?.preferences.notificationBadge ?? .hidden)
+        }
     }
 
     private func cancelWindowRead() {
@@ -721,6 +759,8 @@ final class DockController: ObservableObject {
 
     private func removeCopy(_ id: CGDirectDisplayID) {
         guard let window = windows.removeValue(forKey: id) else { return }
+        badgeGeneration &+= 1
+        window.retireBadges()
         panels.dragWindows?.removed(window)
         window.onHover = nil
         window.onIconClick = nil
@@ -772,7 +812,6 @@ final class DockController: ObservableObject {
             let isNew = windows[id] == nil
             if isNew {
                 let window = DockWindow(panels: panels)
-                window.updateBadges(badgeLabels)
                 window.onHover = { [weak self, weak window] target in
                     guard let self, let window, self.windows[id] === window else { return }
                     self.routeHover(target, from: window)
@@ -781,6 +820,7 @@ final class DockController: ObservableObject {
                 windows[id] = window
             }
             if isNew || refreshExisting, let window = windows[id] {
+                window.updateBadges(badgeLabels, mode: profiles[id]?.preferences.notificationBadge ?? .hidden)
                 layout(window, on: screen)
                 present(window)
             }
