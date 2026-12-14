@@ -27,10 +27,16 @@ final class DisplaySettingsModel: ObservableObject {
     @Published private(set) var selected: DisplayChoice?
     @Published private(set) var profile = DisplayPreferences()
     @Published private(set) var appearance: DockAppearance
+    @Published var activeAppMark: ActiveAppMark {
+        didSet {
+            if activeAppMark != oldValue { activeAppMark.save(defaults: defaults) }
+        }
+    }
 
     init(defaults: UserDefaults, displays: [DisplayChoice]) {
         self.defaults = defaults
         appearance = DockAppearance.load(defaults: defaults)
+        activeAppMark = ActiveAppMark.load(defaults: defaults)
         refresh(displays)
     }
 
@@ -59,6 +65,13 @@ final class DisplaySettingsModel: ObservableObject {
             self.appearance = value
             value.save(defaults: self.defaults)
         })
+    }
+
+    var usesDefaultAppearance: Bool { appearance == DockAppearance() && activeAppMark == .dot }
+
+    func resetAppearance() {
+        activeAppMark = .dot
+        editAppearance.wrappedValue = DockAppearance()
     }
 }
 
@@ -199,12 +212,28 @@ struct DisplaySettingsPage: View {
             sizeRow("圆角", value: preferences.cornerRadius, range: DisplayPreferenceConstants.cornerRadii,
                     automatic: "自动", fallback: DockMetrics(settings: model.profile.applying(to: controller.settings)).cornerRadius)
             Divider()
+            activeAppRow
+            Divider()
             SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，右上角保留通知。",
                            isOn: preferences.showsWindowCounts)
             Divider()
-            resetButton("恢复默认外观", disabled: model.appearance == DockAppearance()) {
-                preferences.wrappedValue = DockAppearance()
+            resetButton("恢复默认外观", disabled: model.usesDefaultAppearance, action: model.resetAppearance)
+        }
+    }
+
+    private var activeAppRow: some View {
+        let detail = controller.settings.showIndicators
+            ? "短线标出接收键盘输入的应用，不表示窗口在本屏。"
+            : "系统已关闭运行指示。重新开启后才会显示标记。"
+        return SettingsRow(ActiveAppMark.title, detail: detail) {
+            Picker(ActiveAppMark.title, selection: $model.activeAppMark) {
+                ForEach(ActiveAppMark.allCases, id: \.self) { Text($0.label) }
             }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: DisplayPreferenceConstants.displayPickerWidth)
+            .accessibilityLabel(ActiveAppMark.title)
+            .accessibilityHint(detail)
         }
     }
 
