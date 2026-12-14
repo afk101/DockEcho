@@ -72,13 +72,13 @@ final class IconsView: NSView, NSMenuDelegate {
         didSet {
             mouseShortcuts.defaults = defaults
             appShortcuts.defaults = defaults
-            observeActiveMark()
+            observeIconPreferences()
         }
     }
     var trashIsFull = FinderTrash.isFull
     var frontmostApplication = { NSWorkspace.shared.frontmostApplication }
 
-    private var badges: [String: String] = [:]
+    private var badges: [String: IconBadge] = [:]
     private(set) var windowCounts: [String: Int] = [:]
     private var countLayers: [Int: CALayer] = [:]
     private var centerTiles = false
@@ -145,7 +145,7 @@ final class IconsView: NSView, NSMenuDelegate {
         driver.view = self
         driver.onFrame = { [weak self] dt in self?.step(dt: dt) ?? false }
 
-        observeActiveMark()
+        observeIconPreferences()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification,
                      NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -216,16 +216,29 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     /// Swap only the changed icon bitmaps; keep hover, magnification and bounce intact.
-    func updateBadges(_ values: [String: String]) {
-        let labels = defaults.presentationProtected ? [:] : values
+    func updateBadges(_ values: [String: String], mode: NotificationBadgeMode = .number) {
+        // 系统源同时提供路径和应用标识。只要有路径，就不能回退到可能属于另一个安装的标识。
+        let labels = defaults.presentationProtected || mode == .hidden ? [:] : values
+        let paths = labels.filter { $0.key.hasPrefix("/") }
+        let marks = (paths.isEmpty ? labels : paths).compactMapValues(mode.badge(for:))
+        guard marks != badges else { return }
         let old = badges
-        badges = labels
+        badges = marks
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (i, item) in items.enumerated() where item.kind == .app && old[item.markKey] != labels[item.markKey] {
+        for (i, item) in items.enumerated() where notification(for: item, in: old) != notification(for: item, in: marks) {
             if let icon = tileLayers[i] { setImage(of: icon, for: item) }
         }
         CATransaction.commit()
+    }
+
+    private func notification(for item: DockItem, in marks: [String: IconBadge]) -> IconBadge? {
+        guard item.kind == .app, !marks.isEmpty else { return nil }
+        if let exact = marks[item.url.standardizedFileURL.path] { return exact }
+        // 兼容仅有标识的旧输入，但不猜测自选固定项或同标识的多个安装。
+        guard item.pin == nil, let mark = marks[item.id],
+              !items.contains(where: { $0.kind == .app && $0.id == item.id && $0.url != item.url }) else { return nil }
+        return mark
     }
 
     func updateWindowCounts(_ values: [String: Int]) {
@@ -268,12 +281,12 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func setImage(of layer: CALayer, for item: DockItem) {
-        var badge = item.kind == .app ? badges[item.markKey] : nil
+        var badge = notification(for: item, in: badges)
         if item.kind == .fileTray, !defaults.presentationProtected, !fileTray.tray.store.items.isEmpty {
-            badge = String(fileTray.tray.store.items.count)
+            badge = .number(String(fileTray.tray.store.items.count))
         }
         layer.contents = IconCache.raster(for: item, points: metrics.base * metrics.maxScale,
-                                          scale: layer.contentsScale, badge: badge)
+                                          scale: layer.contentsScale, mark: badge)
     }
 
     private var preferredMark: ActiveAppMark {
@@ -281,13 +294,14 @@ final class IconsView: NSView, NSMenuDelegate {
         return ActiveAppMark.load(defaults: defaults)
     }
 
-    private func observeActiveMark() {
+    private func observeIconPreferences() {
         let center = NotificationCenter.default
         if let markObserver { center.removeObserver(markObserver) }
         markObserver = center.addObserver(forName: UserDefaults.didChangeNotification, object: defaults,
                                            queue: .main) { [weak self] _ in
-            guard let self, self.preferredMark != self.activeMark else { return }
-            self.updateActiveApp()
+            guard let self else { return }
+            if !self.badges.isEmpty && self.defaults.presentationProtected { self.updateBadges([:]) }
+            if self.preferredMark != self.activeMark { self.updateActiveApp() }
         }
         updateActiveApp()
     }
