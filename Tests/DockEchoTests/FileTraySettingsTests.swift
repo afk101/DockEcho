@@ -29,24 +29,24 @@ final class FileTraySettingsTests: XCTestCase {
         let controls = switches(view).sorted {
             $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
         }
-        XCTAssertEqual(controls.map(\.state), [.off, .off, .off, .off, .on])
+        XCTAssertEqual(controls.map(\.state), [.on, .off, .off, .off, .on])
         let open = try XCTUnwrap(controls.first)
         let reveal = try XCTUnwrap(controls.dropFirst().first)
         let enabled = try XCTUnwrap(controls.dropFirst(2).first)
         enabled.state = .on
         XCTAssertTrue(enabled.sendAction(enabled.action, to: enabled.target))
         XCTAssertTrue(defaults.fileTrayEnabled)
-        XCTAssertFalse(defaults.openFilesOnDrop)
+        XCTAssertTrue(defaults.openFilesOnDrop)
         XCTAssertFalse(defaults.dragWindowsEnabled)
         reveal.state = .on
         XCTAssertTrue(reveal.sendAction(reveal.action, to: reveal.target))
         XCTAssertTrue(defaults.dragWindowsEnabled)
-        XCTAssertFalse(defaults.openFilesOnDrop)
+        XCTAssertTrue(defaults.openFilesOnDrop)
         XCTAssertTrue(defaults.fileTrayEnabled)
-        open.state = .on
+        open.state = .off
         XCTAssertTrue(open.sendAction(open.action, to: open.target))
         XCTAssertTrue(defaults.fileTrayEnabled)
-        XCTAssertTrue(defaults.openFilesOnDrop)
+        XCTAssertFalse(defaults.openFilesOnDrop)
         let reopened = makePanel(.darkAqua)
         let nextView = try XCTUnwrap(reopened.contentView)
         let next = switches(nextView).sorted {

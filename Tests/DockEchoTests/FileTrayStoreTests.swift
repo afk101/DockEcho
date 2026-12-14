@@ -7,6 +7,8 @@ final class FileTrayStoreTests: XCTestCase {
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { preferences.removePersistentDomain(forName: suite) }
         XCTAssertFalse(preferences.fileTrayEnabled)
+        XCTAssertTrue(preferences.openFilesOnDrop)
+        preferences.set("invalid", forKey: FileTrayConstants.openWithDropKey)
         XCTAssertFalse(preferences.openFilesOnDrop)
         for enabled in [true, false] {
             for open in [false, true] {

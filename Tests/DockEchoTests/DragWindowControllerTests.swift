@@ -30,6 +30,8 @@ private final class DragFixture {
         screen = try XCTUnwrap(NSScreen.screens.first)
         let id = ScreenGeometry.displayID(screen)
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        // Exercise window hover independently of opening files on the icon.
+        defaults.set(false, forKey: FileTrayConstants.openWithDropKey)
         defaults.set(true, forKey: "includePrimaryScreen")
         for other in NSScreen.screens.dropFirst() {
             DisplayPreferences(isEnabled: false).save(for: ScreenGeometry.displayKey(other), defaults: defaults)
