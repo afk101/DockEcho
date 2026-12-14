@@ -270,6 +270,12 @@ See [native views, sampling rules and local checks](.scratch/dockecho-suite/over
 - Running apps are activated through LaunchServices, like the real Dock (which also sends the
   app a "reopen"): since macOS 14, `NSRunningApplication.activate()` is ignored when called from
   an app that is not active, and DockEcho usually runs in the background.
+- **鼠标操作 → 有多个窗口时先选** (off by default): with window previews enabled, a plain
+  **按原方式打开** click on a copy lets you pick from two or more eligible windows of that
+  installation. The picker respects preview privacy and display scope. It skips the hover
+  delay, not the double-click interval. Pick a window to focus it in place, or press Esc
+  or click outside to cancel. If the picker is unavailable or fewer than two windows qualify,
+  the usual click runs. Custom actions, including a separate front-app action, still win.
 - **在点击图标的屏幕打开应用** (Open Apps on DockEcho's Display, off by default): when the app has no window on the
   display whose copy was clicked, its main window is moved and centered there (shrunk if
   needed); if it already has one there, that window is raised. For an app being launched,

@@ -33,9 +33,10 @@ struct MouseScrollFilter {
     var actions = MouseActions.shared
 
     private var scroll = MouseScrollFilter()
-    private var pressed: (id: String, url: URL, gesture: MouseGesture)?
-    private var pending: (url: URL, work: DispatchWorkItem)?
+    private var pressed: (id: String, url: URL, gesture: MouseGesture, plain: Bool)?
+    private var pending: (url: URL, choose: Bool, work: DispatchWorkItem)?
     private static weak var waiting: MouseShortcuts?
+    static var waitingForChoice: Bool { waiting?.pending?.choose == true }
 
     func cancel() {
         pending?.work.cancel()
@@ -55,15 +56,19 @@ struct MouseScrollFilter {
         guard let item else { return }
         if event.type == .otherMouseDown {
             guard item.kind == .app else { return }
-            pressed = (item.id, item.url, .middleClick)
+            pressed = (item.id, item.url, .middleClick, false)
         } else if item.kind == .app, let modifier = modifierGesture(event.modifierFlags) {
-            pressed = (item.id, item.url, modifier)
+            pressed = (item.id, item.url, modifier, false)
         } else if item.kind == .app, event.clickCount > 1,
                   MouseGesture.doubleClick.action(in: defaults) != .off {
-            if second { pressed = (item.id, item.url, .doubleClick) }
+            if second { pressed = (item.id, item.url, .doubleClick, false) }
         } else {
-            pressed = (item.id, item.url, .click)
+            pressed = (item.id, item.url, .click, unmodified(event))
         }
+    }
+
+    private func unmodified(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .option, .shift, .control, .function]).isEmpty
     }
 
     private func modifierGesture(_ flags: NSEvent.ModifierFlags) -> MouseGesture? {
@@ -72,7 +77,8 @@ struct MouseScrollFilter {
         return nil
     }
 
-    func end(_ event: NSEvent, at item: DockItem?, on screen: NSScreen?, showPanel: (DockItem) -> Void) {
+    func end(_ event: NSEvent, at item: DockItem?, on screen: NSScreen?, showPanel: (DockItem) -> Void,
+             chooseWindow: @escaping (@escaping () -> Void) -> Bool = { _ in false }) {
         guard let press = pressed, (event.type == .otherMouseUp) == (press.gesture == .middleClick) else { return }
         pressed = nil
         guard let item, press.id == item.id, press.url == item.url else { return }
@@ -81,9 +87,16 @@ struct MouseScrollFilter {
         guard press.gesture == .click else {
             return actions.perform(press.gesture.action(in: defaults), for: item, on: screen)
         }
-        let single = actions.singleClick(for: item, in: defaults)
+        let plain = press.plain && unmodified(event)
+        let single = actions.singleClick(for: item, in: defaults, plain: plain)
         let double = MouseGesture.doubleClick.action(in: defaults)
-        guard double != .off else { return actions.perform(single, for: item, on: screen) }
+        let perform = { [weak self] in
+            guard let self else { return }
+            let original = { [actions = self.actions] in actions.perform(single.action, for: item, on: screen) }
+            if single.choose, item.installationCurrent, chooseWindow(original) { return }
+            original()
+        }
+        guard double != .off else { return perform() }
 
         // Cancel on the second down, not the second up: holding the button must not move the app.
         let work = DispatchWorkItem { [weak self] in
@@ -91,10 +104,10 @@ struct MouseScrollFilter {
             self.pending = nil
             Self.waiting = nil
             guard MouseGesture.doubleClick.action(in: self.defaults) == double,
-                  self.actions.singleClick(for: item, in: self.defaults) == single else { return }
-            self.actions.perform(single, for: item, on: screen)
+                  self.actions.singleClick(for: item, in: self.defaults, plain: plain) == single else { return }
+            perform()
         }
-        pending = (item.url, work)
+        pending = (item.url, single.choose, work)
         Self.waiting = self
         DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
     }

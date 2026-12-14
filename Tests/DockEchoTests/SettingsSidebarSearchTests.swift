@@ -784,6 +784,31 @@ extension SettingsSidebarSearchTests {
 }
 
 extension SettingsSidebarSearchTests {
+    func testClickChoiceSearchAndKeyboardRespectThePreviewSwitch() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let key = "chooseWindowOnClick"
+        let title = "有多个窗口时先选"
+        XCTAssertEqual(SettingsSearchIndex.results(for: "单击 选窗口").first?.key, key)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let result = try screen.find(title, at: key, page: .mouse, in: f)
+        let toggle = try XCTUnwrap(result.control as? NSSwitch)
+        XCTAssertEqual(toggle.state, .off)
+        XCTAssertEqual(toggle.accessibilityLabel(), title)
+        XCTAssertNil(f.defaults.object(forKey: key))
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        try screen.key(" ", 49)
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertEqual(f.defaults.object(forKey: key) as? Bool, true)
+        try capture(screen.content, "choose-window")
+        screen.settings.previews.enabled = false
+        screen.ui.settle()
+        let parent = try screen.find(title, at: "previews", page: .previews, in: f)
+        XCTAssertEqual((parent.control as? NSSwitch)?.state, .off)
+        XCTAssertTrue(f.defaults.bool(forKey: key))
+    }
+
     func testPinShortcutFindsItsDependencyThenBothRecordedControls() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

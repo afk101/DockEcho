@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// An icon hovered in the real Dock or in one of its copies.
 struct HoverTarget {
@@ -28,6 +29,17 @@ enum DockHover {
 final class PreviewController {
     typealias Capture = ([CGWindowID], CGFloat, @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>?
     private let capture: Capture?
+    private let defaults: UserDefaults
+    private var choice: ClickWindowChoice?
+    private var choiceObservers = Set<AnyCancellable>()
+    private var localClick: Any?
+    var isChoosing: Bool { choice != nil }
+    var canReadChoice = { AXIsProcessTrusted() }
+    var resolveChoice = ClickWindowChoice.resolve
+    var showChoice: (PreviewPanel, @escaping () -> Void) -> Void = { $0.showChoice(cancel: $1) }
+    var focusChoice: (WindowInfo, @escaping () -> Bool) -> Void = {
+        WindowActions.focus($0, raiseFirst: true, allowed: $1)
+    }
     private let work: PreviewWork
     let privacy: PreviewPrivacy
     let preferences: PreviewPreferences
@@ -60,6 +72,7 @@ final class PreviewController {
     init(defaults: UserDefaults = .standard, capture: Capture? = nil,
          mouseLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
         self.capture = capture
+        self.defaults = defaults
         privacy = PreviewPrivacy(defaults: defaults)
         work = PreviewWork(privacy: privacy)
         preferences = PreviewPreferences(defaults: defaults)
@@ -75,13 +88,15 @@ final class PreviewController {
         panel.content.onCommand = { [weak self] info, command in self?.perform(command, for: info) }
         // A click anywhere else (on the real Dock too) dismisses the previews. Clicks in
         // DockEcho's own windows are not seen here; the copies report them separately.
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.hideNow()
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
+            [weak self] event in
+            if event.type != .otherMouseDown || self?.isChoosing == true { self?.hideNow() }
         }
     }
 
     deinit {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let localClick { NSEvent.removeMonitor(localClick) }
         tracker?.invalidate()
         minimizeRead?.cancel()
     }
@@ -94,6 +109,7 @@ final class PreviewController {
     /// Only one presenter can own the pointer. Do not replace a tracking
     /// window menu; the copy may not send a second event for the same slot.
     @MainActor func routeHover(_ hover: DockHover, folders: FolderPreviewController) {
+        guard !isChoosing else { return }
         panel.content.afterMenu = nil
         if case .folder(_, let target) = hover, panel.content.isTrackingMenu {
             folders.hideNow()
@@ -108,6 +124,7 @@ final class PreviewController {
     }
 
     func hover(_ hover: DockHover) {
+        guard !isChoosing else { return }
         work.cancelShow()
         guard isEnabled, !panel.content.isTrackingMenu else { return }
         let newTarget: HoverTarget
@@ -143,6 +160,9 @@ final class PreviewController {
     func hideNow() { work.hideNow() }
 
     private func clearPanel() {
+        choice = nil
+        choiceObservers.removeAll()
+        if let localClick { NSEvent.removeMonitor(localClick); self.localClick = nil }
         clearZoom()
         cancelMinimizeRead()
         tracker?.invalidate()
@@ -152,11 +172,71 @@ final class PreviewController {
         previewApp = nil
         placement = nil
         switchCandidate = nil
-        panel.orderOut(nil)
+        panel.dismiss()
         panel.content.clear()
     }
 
     // MARK: Showing
+
+    /// A click bypasses only the hover delay. Its fallback belongs to this read, never to a visible panel.
+    func chooseWindow(for item: DockItem, at icon: HoverTarget, fallback: @escaping () -> Void) -> Bool {
+        guard defaults.chooseWindowOnClick, item.kind == .app, item.isRunning, item.id == icon.bundleID,
+              allowsTarget(icon), let placement = PreviewPlacement(visible: icon.screen.visibleFrame,
+                  anchor: icon.anchor, orientation: icon.orientation) else { return false }
+        let context = WindowSearchContext(policy: privacy.policy(), destination: ScreenGeometry.displayKey(icon.screen),
+                                          panel: placement.region)
+        guard context.policy.allowsPanel(on: context.destination, bundleID: item.id, frame: context.panel), canReadChoice(),
+              let request = resolveChoice(item, context, preferences.scope) else { return false }
+        hideNow()
+        choice = request
+        observeChoice()
+        let current = work.isCurrent()
+        let finish: @MainActor ([ClickWindowChoice.Row]) -> Void = { [weak self] rows in
+            guard let self, current() else { return }
+            guard self.permits(request) else { self.hideNow(); return }
+            var resolved = request
+            resolved.rows = rows
+            let groups = resolved.groups(on: icon.screen, sort: self.preferences.sort)
+            guard groups.flatMap(\.windows).count > 1 else {
+                self.hideNow()
+                fallback()
+                return
+            }
+            self.choice = resolved
+            let image = request.owner.process?.icon ?? NSWorkspace.shared.icon(forFile: item.url.path)
+            self.present(groups, at: icon, placement: placement, name: item.name, image: image, app: nil)
+        }
+        work.pendingChoice = Task.detached(priority: .userInitiated) {
+            let rows = request.read { Task.isCancelled }
+            if !Task.isCancelled { await finish(rows) }
+        }
+        return true
+    }
+
+    private func observeChoice() {
+        localClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) {
+            [weak self] event in
+            guard let self, event.window !== self.panel else { return event }
+            // The read may still be in flight; the panel cannot receive cancelOperation yet.
+            if event.type != .keyDown || event.charactersIgnoringModifiers == "\u{1b}" { self.hideNow() }
+            return event
+        }
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .sink { [weak self] _ in self?.hideNow() }.store(in: &choiceObservers)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .sink { [weak self] _ in
+                guard let self, let choice = self.choice else { return }
+                if !self.permits(choice) { self.hideNow() }
+            }.store(in: &choiceObservers)
+    }
+
+    private func permits(_ choice: ClickWindowChoice) -> Bool {
+        let policy = privacy.policy()
+        return isEnabled && defaults.chooseWindowOnClick && MouseGesture.click.action(in: defaults) == .activate &&
+            preferences.scope == choice.scope && policy.rules == choice.context.policy.rules &&
+            policy.displays == choice.context.policy.displays && canReadChoice() &&
+            choice.access.current(choice.owner) && ApplicationTarget(choice.item) == choice.installation
+    }
 
     private func show(_ newTarget: HoverTarget) {
         guard allowsTarget(newTarget) else { hideNow(); return }
@@ -178,24 +258,35 @@ final class PreviewController {
               let placement = PreviewPlacement(visible: newTarget.screen.visibleFrame, anchor: newTarget.anchor,
                                                orientation: newTarget.orientation) else { hideNow(); return }
 
+        let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
+        present(groups, at: newTarget, placement: placement, name: app.localizedName ?? "", image: icon, app: app)
+    }
+
+    private func present(_ groups: [PreviewGroup], at newTarget: HoverTarget, placement: PreviewPlacement,
+                         name: String, image: NSImage, app: NSRunningApplication?) {
         work.cancelAll()
         cancelMinimizeRead()
         clearZoom()
         target = newTarget
         previewApp = app
         self.placement = placement
-        let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
-        let preparePair = windowPairs.menu(for: WindowSearchApp.eligible(app),
-            on: local, key: ScreenGeometry.displayKey(newTarget.screen),
-            dismiss: dismissal(for: newTarget))
-        let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
+        let preparePair = app.flatMap { windowPairs.menu(for: WindowSearchApp.eligible($0),
+            on: ScreenGeometry.displayID(newTarget.screen), key: ScreenGeometry.displayKey(newTarget.screen),
+            dismiss: dismissal(for: newTarget)) }
+        let size = panel.content.show(appName: name, groups: groups, placeholder: image,
                                       available: placement.region.size, mode: preferences.mode, size: preferences.size,
-                                      pinMenu: pinMenu(for: app, target: newTarget), preparePair: preparePair,
-                                      minimizeVisibility: preferences.minimizeEnabled ? preferences.minimizeVisibility : nil)
+                                      pinMenu: app.flatMap { pinMenu(for: $0, target: newTarget) }, preparePair: preparePair,
+                                      minimizeVisibility: !isChoosing && preferences.minimizeEnabled
+                                        ? preferences.minimizeVisibility : nil, choosing: isChoosing)
         panel.setFrame(placement.frame(for: size), display: false)
+        let windows = groups.flatMap(\.windows)
         guard validateVisible(windows) else { return }
-        panel.orderFrontRegardless()
-        startTracking()
+        if isChoosing {
+            showChoice(panel) { [weak self] in self?.hideNow() }
+        } else {
+            panel.orderFrontRegardless()
+        }
+        if panel.isVisible { startTracking() }
 
         guard !panel.content.isList else { return }
         let candidates = windows.filter { !$0.isMinimized && $0.windowID != 0 }
@@ -237,8 +328,13 @@ final class PreviewController {
             lazy var frame = window.previewFrame
             return policy.allowsSource(frame) && preferences.scope.includes(PreviewGroup.displayID(for: frame), on: local)
         }
-        guard policy.allowsPanel(on: key, bundleID: target.bundleID, frame: panel.frame),
-              windows.allSatisfy(allowed) else { hideNow(); return false }
+        guard policy.allowsPanel(on: key, bundleID: target.bundleID, frame: panel.frame) else { hideNow(); return false }
+        if let choice {
+            guard permits(choice), choice.current(windows) else { hideNow(); return false }
+        } else if !windows.allSatisfy(allowed) {
+            hideNow()
+            return false
+        }
         return true
     }
 
@@ -257,6 +353,8 @@ final class PreviewController {
         }
         let ids = windows.map(\.windowID)
         if let capture { return capture(ids, size, deliver) }
+        // Do not use the hover path's first speculative capture to request access on a click.
+        if isChoosing && !Permissions.screenRecordingReported { return nil }
         return Thumbnailer.capture(ids, maxPoints: size, allowed: allowed, onImage: deliver)
     }
 
@@ -293,6 +391,7 @@ final class PreviewController {
             return
         }
         let point = mouseLocation()
+        if isChoosing { trackZoom(at: point); return }
         if acceptSwitch(at: point, from: t) { return }
         refreshMinimizeButtons()
         trackZoom(at: point)
@@ -400,6 +499,16 @@ final class PreviewController {
     /// The ordinary click uses the Dock display by default; Option inverts that choice.
     private func select(_ info: WindowInfo, option: Bool) {
         guard let screen = target?.screen else { return }
+        if let choice {
+            guard validateVisible([info]) else { return }
+            hideNow()
+            let current = work.isCurrent()
+            focusChoice(info) { [weak self] in
+                guard let self, current(), self.permits(choice) else { return false }
+                return choice.current([info])
+            }
+            return
+        }
         hideNow()
         let destination = preferences.useOriginalDisplay(option: option) ? nil : screen
         WindowActions.focus(info, onto: destination, request: MoveUndo.request(for: destination))

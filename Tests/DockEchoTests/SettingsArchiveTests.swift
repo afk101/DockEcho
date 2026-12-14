@@ -32,6 +32,7 @@ final class SettingsArchiveTests: XCTestCase {
         DockShelfTint(mode: .custom, strength: 21).save(defaults: defaults)
         DockAppearance(theme: .dark, opacity: 0.75, cornerRadius: 18, showsWindowCounts: true).save(defaults: defaults)
         defaults.set("nextWindow", forKey: "mouseScrollDownAction")
+        defaults.set(true, forKey: "chooseWindowOnClick")
         defaults.set("title", forKey: "windowPreviewSort")
         defaults.set("name", forKey: "folderPreviewSort")
         defaults.set(1.2, forKey: "dragHoverWindowDelay")
@@ -46,7 +47,7 @@ final class SettingsArchiveTests: XCTestCase {
         XCTAssertEqual(original, defaults.persistentDomain(forName: suite)! as NSDictionary)
         let bytes = try Data(contentsOf: url)
         let text = String(decoding: bytes, as: UTF8.self)
-        for canary in privateKeys + ["Aster-681", "私人项目", "681", "Profile", "presentationProtection",
+        for canary in privateKeys + ["Aster-681", "私人项目", "681", "Profile", "presentationProtection", "chooseWindowOnClick",
                                      "dockShelfMaterial", "solid", "dockShelfTint", "custom", "dockShelfBorder", "prominent"] {
             XCTAssertFalse(text.contains(canary), canary)
         }

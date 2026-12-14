@@ -165,6 +165,8 @@ enum SettingsSearchIndex {
             add(gesture.rawValue, .mouse, wheel ? MouseShortcutConstants.wheelTitle : MouseShortcutConstants.title,
                 gesture.title, wheel ? "滚动 切换窗口" : "点击")
         }
+        add(MouseShortcutConstants.chooseKey, .mouse, MouseShortcutConstants.title, MouseShortcutConstants.chooseTitle,
+            "单击 选窗口 多窗口 选择窗口 点击 预览 原屏", after: "previews")
 
         add("login", .system, "启动", "登录时启动 DockEcho", "登录项 开机 自启动")
         add("updates", .system, "软件更新", "检查更新", "当前版本 GitHub")

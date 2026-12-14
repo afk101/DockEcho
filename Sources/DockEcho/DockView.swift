@@ -789,9 +789,14 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
-        let hit = item(at: event)
+        let index = index(at: convert(event.locationInWindow, from: nil))
+        let hit = index.map { items[$0] }
         mouseShortcuts.end(event, at: hit.flatMap { canUseFolder($0) ? $0 : nil },
-                           on: window?.screen, showPanel: activate)
+                           on: window?.screen, showPanel: activate) { [weak self] fallback in
+            guard let self, let index, let hit, self.items.indices.contains(index), self.items[index] == hit,
+                  let copy = self.window as? DockWindow else { return false }
+            return copy.chooseWindow(for: hit, icon: self.rects[index], fallback: fallback)
+        }
     }
 
     override func otherMouseDown(with event: NSEvent) {

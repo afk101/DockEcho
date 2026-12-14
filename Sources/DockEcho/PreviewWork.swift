@@ -5,6 +5,7 @@ import Foundation
 /// No window discovery, screen capture or event handling is needed to invalidate a session.
 final class PreviewWork {
     var pendingShow: DispatchWorkItem?
+    var pendingChoice: Task<Void, Never>?
     var pendingCloseCheck: DispatchWorkItem?
     var pendingCapture: Task<Void, Never>?
     var zoomCapture: Task<Void, Never>?
@@ -35,6 +36,8 @@ final class PreviewWork {
     func cancelAll() {
         generation &+= 1   // late thumbnails are ignored
         cancelShow()
+        pendingChoice?.cancel()
+        pendingChoice = nil
         cancelZoom()
         pendingCapture?.cancel()
         pendingCapture = nil

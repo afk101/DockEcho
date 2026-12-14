@@ -23,10 +23,18 @@ enum MouseAction: String, CaseIterable {
 
 enum MouseShortcutConstants {
     static let title = "副本中的应用图标"
+    static let chooseKey = "chooseWindowOnClick"
+    static let chooseTitle = "有多个窗口时先选"
+    static let chooseDetail = "需开启“显示窗口预览”。单击设为“按原方式打开”时，选中的窗口在原屏打开。"
+    static let chooseHeader = "选择窗口"
     static let wheelTitle = "滚轮与触控板"
     static let middleButton = 2
     static let scrollPause: TimeInterval = 0.16
     static let focusSettle: TimeInterval = 0.3
+}
+
+extension UserDefaults {
+    var chooseWindowOnClick: Bool { object(forKey: MouseShortcutConstants.chooseKey) as? Bool ?? false }
 }
 
 extension MouseGesture {

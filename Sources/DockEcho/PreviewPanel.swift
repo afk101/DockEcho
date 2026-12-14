@@ -3,6 +3,33 @@ import AppKit
 /// Floating panel holding the window thumbnails of one app.
 final class PreviewPanel: DockPopoverPanel {
     let content = PreviewContentView()
+    private var cancelChoice: (() -> Void)?
+    private weak var previousKey: NSWindow?
+
+    // A nonactivating panel borrows the keyboard only for an explicit click.
+    override var canBecomeKey: Bool { cancelChoice != nil }
+
+    func showChoice(cancel: @escaping () -> Void) {
+        previousKey = NSApp.keyWindow
+        cancelChoice = cancel
+        makeKeyAndOrderFront(nil)
+    }
+
+    func dismiss() {
+        // AppKit returns focus to other apps. An accessory may have had its own key window.
+        let restore = isKeyWindow ? previousKey : nil
+        previousKey = nil
+        cancelChoice = nil
+        orderOut(nil)
+        if NSApp.isActive, NSApp.keyWindow == nil, let restore, restore.isVisible { restore.makeKey() }
+    }
+
+    override func cancelOperation(_ sender: Any?) { cancelChoice?() }
+
+    override func resignKey() {
+        super.resignKey()
+        cancelChoice?()
+    }
 
     init() {
         super.init(content: content)
@@ -93,11 +120,11 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     func show(appName: String, groups: [PreviewGroup], placeholder: NSImage, available: NSSize,
               mode: PreviewMode, size: PreviewSize, pinMenu: PreviewPinMenu? = nil,
               preparePair: WindowPairController.Prepare? = nil,
-              minimizeVisibility: PreviewMinimizeVisibility? = nil) -> NSSize {
+              minimizeVisibility: PreviewMinimizeVisibility? = nil, choosing: Bool = false) -> NSSize {
         clear()
         self.available = available
         self.size = size
-        header.stringValue = appName
+        header.stringValue = choosing ? MouseShortcutConstants.chooseHeader + C.captionSeparator + appName : appName
         header.toolTip = appName
         let layout = WindowPreviewLayout(counts: groups.map { $0.windows.count }, available: available,
                                          mode: mode, size: size)
@@ -105,18 +132,20 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
         self.groups = groups.map { group in
             group.windows.map { info in
                 let tile = PreviewTileView(info: info, display: group.label, placeholder: placeholder,
-                                           isList: isList, minimizeVisibility: minimizeVisibility)
+                                           isList: isList, minimizeVisibility: minimizeVisibility, choosing: choosing)
                 tile.onMinimizeReveal = onMinimizeReveal
                 tile.onSelect = { [weak self, weak tile] option in
-                    if let tile { self?.onSelect?(tile.info, option) }
+                    guard let self, let tile, tile.superview === self.document else { return }
+                    self.onSelect?(tile.info, option)
                 }
+                document.addSubview(tile)
+                guard !choosing else { return tile }
                 tile.menuDelegate = self
                 tile.pinMenu = pinMenu
                 tile.preparePair = preparePair
                 tile.onCommand = { [weak self, weak tile] command in
                     if let tile { self?.onCommand?(tile.info, command) }
                 }
-                document.addSubview(tile)
                 return tile
             }
         }

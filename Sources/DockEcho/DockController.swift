@@ -56,6 +56,7 @@ final class DockWindow: NSPanel {
 
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
+    var onChooseWindow: ((DockItem, HoverTarget, @escaping () -> Void) -> Bool)?
 
     private let mouseLocation: () -> NSPoint
 
@@ -187,6 +188,17 @@ final class DockWindow: NSPanel {
             onHover?(.other)
             return
         }
+        let target = previewTarget(for: item, icon: rectInView, hit: hit, on: screen)
+        onHover?(item.kind == .folder ? .folder(item.url, target) : .app(target))
+    }
+
+    func chooseWindow(for item: DockItem, icon: NSRect, fallback: @escaping () -> Void) -> Bool {
+        guard let onChooseWindow, let screen = ScreenGeometry.screen(withID: displayID) else { return false }
+        let target = previewTarget(for: item, icon: icon, hit: icon, on: screen)
+        return onChooseWindow(item, target, fallback)
+    }
+
+    private func previewTarget(for item: DockItem, icon rectInView: NSRect, hit: NSRect, on screen: NSScreen) -> HoverTarget {
         let icon = convertToScreen(root.icons.convert(rectInView, to: nil))
         // The previews sit beyond the magnified icons, not over them.
         let reach = 4 + metrics.shelfThickness + metrics.overhang
@@ -198,10 +210,9 @@ final class DockWindow: NSPanel {
         case .right:  anchor = NSRect(x: f.maxX - reach, y: icon.minY, width: reach, height: icon.height)
         }
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
-        let target = HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
-                                 orientation: metrics.orientation, hitArea: hitArea,
-                                 pinnedItem: item.pin != nil || item.shelf != nil ? item : nil)
-        onHover?(item.kind == .folder ? .folder(item.url, target) : .app(target))
+        return HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
+                           orientation: metrics.orientation, hitArea: hitArea,
+                           pinnedItem: item.pin != nil || item.shelf != nil ? item : nil)
     }
 
     // MARK: Auto-hide
@@ -357,6 +368,7 @@ final class DockController: ObservableObject {
 
     var onHover: ((DockHover) -> Void)?
     var onDismissPreviews: (() -> Void)?
+    weak var previews: PreviewController?
     private weak var hoverSource: DockWindow?
     let panels: DockPanels
     var defaults: UserDefaults { panels.defaults }
@@ -816,7 +828,8 @@ final class DockController: ObservableObject {
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
-        guard !privacy.presentationProtected, panels.dragWindows?.active != true else { return }
+        guard !privacy.presentationProtected, panels.dragWindows?.active != true,
+              previews?.isChoosing != true, !MouseShortcuts.waitingForChoice else { return }
         switch hover {
         case .app, .folder:
             if let hoverSource, hoverSource !== source { dismissPreviews() }
@@ -843,6 +856,7 @@ final class DockController: ObservableObject {
         panels.dragWindows?.removed(window)
         window.onHover = nil
         window.onIconClick = nil
+        window.onChooseWindow = nil
         window.resetHover()
         if let icons = (window.contentView as? DockRootView)?.icons {
             icons.retireTileMenu()
@@ -897,6 +911,12 @@ final class DockController: ObservableObject {
                     self.routeHover(target, from: window)
                 }
                 window.onIconClick = { [weak self] in self?.dismissPreviews() }
+                window.onChooseWindow = { [weak self, weak window] item, target, fallback in
+                    guard let self, let window, self.windows[id] === window, !self.changingScreens else { return true }
+                    self.dismissPreviews()
+                    self.hoverSource = window
+                    return self.previews?.chooseWindow(for: item, at: target, fallback: fallback) ?? false
+                }
                 windows[id] = window
             }
             if isNew || refreshExisting, let window = windows[id] {

@@ -12,6 +12,7 @@ final class PreviewTileView: NSView {
 
     var onMinimizeReveal: (() -> Void)?
     private let isList: Bool
+    private let choosing: Bool
     private let display: String
     private var placeholder: NSImage?
     private let minimizeVisibility: PreviewMinimizeVisibility?
@@ -28,8 +29,9 @@ final class PreviewTileView: NSView {
     private var hovering = false { didSet { updateHover() } }
 
     init(info: WindowInfo, display: String, placeholder: NSImage, isList: Bool,
-         minimizeVisibility: PreviewMinimizeVisibility? = nil) {
+         minimizeVisibility: PreviewMinimizeVisibility? = nil, choosing: Bool = false) {
         self.info = info
+        self.choosing = choosing
         // A display with no localized name leaves a trailing separator in the group label.
         self.display = display.hasSuffix(C.captionSeparator) ? String(display.dropLast(C.captionSeparator.count)) : display
         self.placeholder = placeholder
@@ -60,12 +62,14 @@ final class PreviewTileView: NSView {
         setAccessibilityRole(.button)
         setAccessibilityElement(true)
 
-        configure(closeButton, symbol: "xmark.circle.fill", label: "关闭窗口", action: #selector(closeClicked))
+        if !choosing {
+            configure(closeButton, symbol: "xmark.circle.fill", label: "关闭窗口", action: #selector(closeClicked))
+            configure(menuButton, symbol: "ellipsis.circle", label: "窗口操作", action: #selector(showMenu))
+        }
         if let minimizeButton {
             configure(minimizeButton, action: #selector(minimizeClicked))
             minimizeButton.isEnabled = false  // Wait for the live AX check.
         }
-        configure(menuButton, symbol: "ellipsis.circle", label: "窗口操作", action: #selector(showMenu))
         updateWindowState()
         updateHover()
     }
@@ -114,6 +118,7 @@ final class PreviewTileView: NSView {
     private func updateWindowState() {
         thumb.alphaValue = info.isMinimized ? 0.55 : 1
         caption.stringValue = info.isMinimized ? display + C.captionSeparator + "已最小化" : display
+        if choosing, info.windowID != 0 { caption.stringValue += C.captionSeparator + "#\(info.windowID)" }
         toolTip = "\(title.stringValue)\n\(caption.stringValue)"
         setAccessibilityLabel(toolTip)
         if let minimizeButton {
@@ -147,8 +152,8 @@ final class PreviewTileView: NSView {
         super.layout()
         let inset = C.tileInset
         // Reserve both trailing slots even before hover. Short grids can share the title row.
-        let compact = !isList && bounds.height < C.tileFooter + C.buttonSide
-        let trailing = C.buttonSide + (minimizeButton == nil ? 0 : C.buttonSide + C.buttonGap)
+        let compact = !choosing && !isList && bounds.height < C.tileFooter + C.buttonSide
+        let trailing = choosing ? 0 : C.buttonSide + (minimizeButton == nil ? 0 : C.buttonSide + C.buttonGap)
         let x = isList ? 2 * inset + C.iconSide : inset + (compact ? C.buttonSide : 0)
         let y = isList ? (bounds.height - C.titleHeight - C.captionHeight) / 2 : inset
         let textWidth = max(0, bounds.width - x - inset - (isList || compact ? trailing : 0))
@@ -213,7 +218,7 @@ final class PreviewTileView: NSView {
         return true
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? { windowMenu() }
+    override func menu(for event: NSEvent) -> NSMenu? { choosing ? nil : windowMenu() }
 
     @objc private func showMenu() {
         windowMenu().popUp(positioning: nil, at: NSPoint(x: menuButton.frame.minX, y: menuButton.frame.minY), in: self)

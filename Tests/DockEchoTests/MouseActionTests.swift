@@ -70,7 +70,7 @@ import XCTest
     }
 
     func click() {
-        perform(actions.singleClick(for: item, in: defaults))
+        perform(actions.singleClick(for: item, in: defaults).action)
     }
 }
 

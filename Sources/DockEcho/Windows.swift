@@ -194,7 +194,7 @@ enum WindowActions {
     /// Omit the destination to activate the window on its original display.
     /// A pinned selection can be invalidated between activation and the delayed raise.
     static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil, request: MoveUndo.Request? = nil,
-                      allowed: (() -> Bool)? = nil) {
+                      raiseFirst: Bool = false, allowed: (() -> Bool)? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
               let app = NSRunningApplication(processIdentifier: window.pid), allowed?() != false else { return }
@@ -211,8 +211,13 @@ enum WindowActions {
         if let screen {
             move(window, onto: screen, request: request)
         }
+        if raiseFirst {
+            // An app-level activation can otherwise briefly focus the previous same-title window.
+            guard AX.perform(window.element, kAXRaiseAction), allowed?() != false else { return }
+            markFocused(window.element)
+        }
         AX.setBool(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute, true)
-        raise(window.element)
+        if !raiseFirst { raise(window.element) }
         // Some apps reorder their windows while they activate: raise once more when that has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             guard generation == focusGeneration, app.isActive,

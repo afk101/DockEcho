@@ -90,12 +90,15 @@ private struct MouseWindowCycle {
     private var minimized: [URL: AnyHashable] = [:]
     private var cycle = MouseWindowCycle()
 
-    func singleClick(for item: DockItem, in defaults: UserDefaults) -> MouseAction {
+    /// Keep the origin as well as the action: an explicit front-app "activate" wins too.
+    func singleClick(for item: DockItem, in defaults: UserDefaults, plain: Bool = true)
+        -> (action: MouseAction, choose: Bool) {
         let active = MouseGesture.activeClick.action(in: defaults)
         if active != .off, (active == .toggleMinimize && minimized[item.url] != nil) || isActive(item) {
-            return active
+            return (active, false)
         }
-        return MouseGesture.click.action(in: defaults)
+        let action = MouseGesture.click.action(in: defaults)
+        return (action, plain && action == .activate && item.isRunning && defaults.chooseWindowOnClick)
     }
 
     func perform(_ action: MouseAction, for item: DockItem, on screen: NSScreen?) {
