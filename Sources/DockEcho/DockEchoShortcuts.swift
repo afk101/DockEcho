@@ -187,7 +187,7 @@ final class DockEchoShortcuts: ObservableObject {
     func canRecord(_ action: ShortcutAction) -> Bool {
         guard observer != nil else { return false }
         switch action {
-        case .toggleCopies: return true
+        case .toggleCopies, .enablePresentationProtection: return true
         case .openFileTray: return trayEnabled
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
@@ -312,8 +312,8 @@ final class DockEchoShortcuts: ObservableObject {
         }
     }
 
-    func isCurrentFocusedMove(_ registration: UUID) -> Bool {
-        recording == nil && canRecord(.moveFocusedWindow) && registrations[.moveFocusedWindow]?.id == registration
+    func isCurrent(_ registration: UUID, for action: ShortcutAction) -> Bool {
+        recording == nil && canRecord(action) && registrations[action]?.id == registration
     }
 
     private func pressed(_ key: ShortcutKey, for action: ShortcutAction, registration: UUID) {
@@ -327,6 +327,9 @@ final class DockEchoShortcuts: ObservableObject {
         let request: Notification.Name
         switch action {
         case .toggleCopies: return notifications.post(name: .dockEchoToggleCopiesRequested, object: nil)
+        case .enablePresentationProtection:
+            guard !defaults.presentationProtected else { return }
+            return notifications.post(name: .dockEchoEnablePresentationRequested, object: registration)
         case .openFileTray: request = .dockEchoOpenFileTrayRequested
         case .openWindowSearch: request = .dockEchoOpenWindowSearchRequested
         case .openWindowPins: request = .dockEchoOpenWindowPinsRequested

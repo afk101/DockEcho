@@ -62,7 +62,7 @@ final class FocusedWindowMoveShortcutTests: XCTestCase {
         XCTAssertEqual(samples, 0)
         XCTAssertNil(notices.first?.userInfo)
         let registration = try XCTUnwrap(notices.first?.object as? UUID)
-        XCTAssertTrue(keys.isCurrentFocusedMove(registration))
+        XCTAssertTrue(keys.isCurrent(registration, for: action))
         f.defaults.set(FocusedWindowTarget.pointer.rawValue, forKey: FocusedWindowMoveDefaults.target)
         press()
         f.display = 35
@@ -70,12 +70,12 @@ final class FocusedWindowMoveShortcutTests: XCTestCase {
         XCTAssertEqual(samples, 2)
         XCTAssertEqual(notices.compactMap { $0.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID }, [12, 35])
         keys.beginRecording(.toggleCopies)
-        XCTAssertFalse(keys.isCurrentFocusedMove(registration))
+        XCTAssertFalse(keys.isCurrent(registration, for: action))
         press()
         XCTAssertNil(keys.choices[.toggleCopies])
         keys.beginRecording(action)
         keys.finishRecording(f.second)
-        XCTAssertFalse(keys.isCurrentFocusedMove(registration))
+        XCTAssertFalse(keys.isCurrent(registration, for: action))
         press()
         XCTAssertEqual(notices.count, 3)
     }

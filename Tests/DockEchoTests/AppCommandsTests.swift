@@ -1,10 +1,55 @@
 import AppKit
+import Combine
 import XCTest
 @testable import DockEcho
 
 /// Production menu, action targets and notifications. No status bar item, real
 /// hotkeys, app monitoring, login item, permission checks or foreground windows.
 final class AppCommandsTests: XCTestCase {
+    @MainActor func testOnlyCurrentPresentationShortcutCanEnableOnceWithoutAPointerDisplay() throws {
+        _ = NSApplication.shared
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let keys = DockEchoShortcuts(defaults: f.defaults, registrar: f.registrar, notifications: f.center) {
+            XCTFail("Presentation protection applies to every display")
+            return nil
+        }
+        let settings = DockEchoSettings.isolated(f.defaults, shortcuts: keys)
+        let app = AppDelegate(settings: settings, notifications: f.center)
+        defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let menu = app.startCommands()
+        XCTAssertTrue(app.startCommands() === menu)
+        let item = try XCTUnwrap(menu.item(withTitle: "演示保护"))
+        let action = ShortcutAction.enablePresentationProtection
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+        keys.beginRecording(action)
+        keys.finishRecording(f.second)
+        let press = try XCTUnwrap(f.registrar.callbacks[f.second])
+        f.center.post(name: .dockEchoEnablePresentationRequested, object: UUID())
+        XCTAssertFalse(settings.privacy.presentationProtected)
+
+        var requests = [Notification](), transitions = [Bool]()
+        let events = f.center.publisher(for: .dockEchoEnablePresentationRequested).sink { requests.append($0) }
+        let changes = settings.privacy.presentationChanged.sink { transitions.append($0) }
+        defer { events.cancel(); changes.cancel() }
+        for _ in 0..<10 { press() }
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(transitions, [true])
+        XCTAssertEqual(item.state, .on)
+        let stale = try XCTUnwrap(requests.first)
+        menu.performActionForItem(at: menu.index(of: item))
+        XCTAssertEqual(item.state, .off)
+        keys.setEnabled(false, for: action)
+        keys.setEnabled(true, for: action)
+        press()
+        f.center.post(stale)
+        XCTAssertEqual(transitions, [true, false])
+        let current = try XCTUnwrap(f.registrar.callbacks[f.second])
+        keys.delete(action)
+        current()
+        XCTAssertFalse(settings.privacy.presentationProtected)
+    }
+
     @MainActor func testCopyMenusShareTheHostPanelsAfterCopyRecreation() throws {
         _ = NSApplication.shared
         let f = ShortcutFixture()

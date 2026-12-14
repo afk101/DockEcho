@@ -35,6 +35,7 @@ enum ShortcutAction: String, CaseIterable {
     case openWindowPins = "shortcutOpenWindowPins"
     case moveFocusedWindow = "shortcutMoveFocusedWindow"
     case openTools = "shortcutOpenTools"
+    case enablePresentationProtection = "shortcutEnablePresentationProtection"
 
     var title: String {
         switch self {
@@ -44,6 +45,7 @@ enum ShortcutAction: String, CaseIterable {
         case .openWindowPins: return WindowPinDefaults.title
         case .moveFocusedWindow: return "移动当前窗口"
         case .openTools: return "打开小工具"
+        case .enablePresentationProtection: return "开启演示保护"
         }
     }
 }
@@ -52,6 +54,8 @@ extension ShortcutConstants {
     static let displayIDKey = "displayID"
     static let pinIndexKey = "pinIndex"
     static let windowPinShortcutID = "dockecho.settings.window-pin-shortcut"
+    static let presentationShortcutKey = "presentation-shortcut"
+    static let presentationShortcutHelp = "只能开启保护。请在菜单栏或“预览隐私”中关闭。"
     static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
     static let saveFailedUnset = "未能保存，快捷键仍未设置。"
     static let saveFailedDisabled = "未能保存，原快捷键仍处于停用状态。"
@@ -61,6 +65,7 @@ extension ShortcutConstants {
 
 extension Notification.Name {
     static let dockEchoToggleCopiesRequested = Notification.Name("DockEcho.toggleCopiesRequested")
+    static let dockEchoEnablePresentationRequested = Notification.Name("DockEcho.enablePresentationRequested")
     static let dockEchoOpenFileTrayRequested = Notification.Name("DockEcho.openFileTrayRequested")
     static let dockEchoOpenWindowSearchRequested = Notification.Name("DockEcho.openWindowSearchRequested")
     static let dockEchoOpenWindowPinsRequested = Notification.Name("DockEcho.openWindowPinsRequested")

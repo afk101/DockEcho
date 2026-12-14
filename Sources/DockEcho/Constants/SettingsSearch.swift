@@ -177,6 +177,8 @@ enum SettingsSearchIndex {
         add("awake-limit", .system, "睡眠", "保持唤醒时长", "定时 分钟", after: "awake")
         let keys = "全局快捷键"
         add("copies-shortcut", .system, keys, ShortcutAction.toggleCopies.title, "录制")
+        add(ShortcutConstants.presentationShortcutKey, .system, keys, ShortcutAction.enablePresentationProtection.title,
+            "演示保护快捷键 共享屏幕 录制")
         add("tray-shortcut", .system, keys, ShortcutAction.openFileTray.title, "录制", after: "tray")
         add("search-shortcut", .system, keys, ShortcutAction.openWindowSearch.title, "录制", after: "window-search")
         add("window-pin-shortcut", .system, keys, "固定窗口", "固定窗口快捷键 窗口别名 录制 图钉 pinned windows", after: "pins")

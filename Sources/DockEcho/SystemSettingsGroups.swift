@@ -97,6 +97,9 @@ struct ShortcutSettingsGroup: View {
         SettingsGroup("全局快捷键") {
             row(.toggleCopies)
             Divider()
+            recordedRow(.enablePresentationProtection, key: ShortcutConstants.presentationShortcutKey)
+                .environment(\.settingsSearchPage, nil)
+            Divider()
             row(.openFileTray)
             Divider()
             row(.openWindowSearch)
@@ -244,6 +247,7 @@ struct ShortcutSettingsGroup: View {
         if shortcuts.recording == command { return "请按组合键，或按 Esc 取消。" }
         // Even when a feature is paused, the user can still try to delete its shortcut.
         if let feedback = shortcuts.feedback[command] { return feedback }
+        if command == .enablePresentationProtection { return ShortcutConstants.presentationShortcutHelp }
         if command == .openFileTray && !shortcuts.trayEnabled {
             return shortcuts.choices[command] == nil ? "请先开启文件暂存。" : "文件暂存已关闭，保留原快捷键。"
         }

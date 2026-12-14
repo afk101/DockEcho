@@ -37,7 +37,8 @@ final class SettingsArchiveTests: XCTestCase {
         defaults.set(1.2, forKey: "dragHoverWindowDelay")
         let key = try XCTUnwrap(ShortcutKey(code: 2, flags: [.option, .command]))
         let saved = try JSONEncoder().encode(ShortcutPreference(key: key, enabled: true))
-        for name in ["shortcutToggleCopies", "shortcutOpenFileTray", "shortcutOpenWindowSearch"] {
+        for name in ["shortcutToggleCopies", "shortcutOpenFileTray", "shortcutOpenWindowSearch",
+                     "shortcutEnablePresentationProtection"] {
             defaults.set(saved, forKey: name)
         }
         let original = defaults.persistentDomain(forName: suite)! as NSDictionary
@@ -91,6 +92,7 @@ final class SettingsArchiveTests: XCTestCase {
                            #"["folderPreviewSort","path"]"#, #"["windowPreviewSize",220.5]"#,
                            #"["windowPreviewDelay",0.31]"#, #"["dragHoverWindowDelay",0]"#,
                            #"["shortcutToggleCopies",2,256,true]"#, #"["shortcutToggleCopies",2,2304,1]"#,
+                           #"["shortcutEnablePresentationProtection",2,2304,true]"#,
                            #"["shortcutOpenFileTray",65535,2304,true]"#, #"["shortcutOpenWindowSearch",2,2304,true,0]"#,
                            #"["theme","light"],["theme","dark"]"#, #"["opacity",0.7],["presentationProtection",true]"#,
                            #"["displaySettings.ID",false]"#, #"["toolsAudioOutput",true]"#, #"["fileTrayCopyFolders.v1",[]]"#,

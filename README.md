@@ -49,8 +49,8 @@ Under **通用 → 迁移通用设置**, use **导出设置…** to save a new l
 On the other Mac, choose **导入预览…** and check only the changes you want.
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
 device identities, permissions or login items travel with the file. Version 1 still
-includes only the copy, tray and window-search shortcuts. The pinned-window, focused-window
-and tools shortcuts stay local.
+includes only the copy, tray and window-search shortcuts. The pinned-window, focused-window,
+tools and presentation protection shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 Under **系统与快捷键 → 全局快捷键**, switch off a recorded shortcut to keep its
@@ -77,6 +77,11 @@ in **预览隐私**. It starts off and remembers your choice across restarts. On
 it dismisses previews, search, pinned windows, drag-to-focus, the tray, launch groups
 and tools. It hides recent and pinned projects, browser profiles, file icons, badges and
 window counts on copies. App icons and basic actions remain available.
+
+For a one-way shortcut, press **⌘F** in Settings and search for **开启演示保护**
+under **系统与快捷键 → 全局快捷键**. Press Return, then Space to record a
+combination (unassigned by default). Pressing it again or holding it down never
+turns protection off. Use the status menu or **预览隐私** to turn it off.
 
 **Check the native Dock before sharing.** Stopping the backdrop exposes it. DockEcho
 does not hide other apps or system notifications, stop a meeting or recall requests

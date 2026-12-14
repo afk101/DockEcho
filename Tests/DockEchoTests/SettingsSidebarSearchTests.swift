@@ -873,6 +873,30 @@ private extension SearchSettingsUI {
 }
 
 extension SettingsSidebarSearchTests {
+    func testFindAndRecordPresentationShortcutWithoutTurningOnProtection() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let keys = screen.settings.system.shortcuts
+        let key = "presentation-shortcut"
+        let location = try screen.find("开启演示保护", at: key, page: .system, in: f)
+        let button = try XCTUnwrap(location.control as? ShortcutRecordButton)
+        XCTAssertEqual(button.accessibilityLabel(), "开启演示保护：录制…")
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertNil(keys.choices[button.command])
+        try screen.key(" ", 49)
+        XCTAssertEqual(keys.recording, button.command)
+        let chord = try screen.event("t", f.second.code, flags: [.control, .shift])
+        XCTAssertTrue(screen.window.performKeyEquivalent(with: chord))
+        screen.ui.settle()
+        let saved = try screen.find("演示保护快捷键", at: key, page: .system, in: f)
+        XCTAssertEqual((saved.control as? NSSwitch)?.state, .on)
+        XCTAssertEqual(keys.choices[button.command], ShortcutPreference(key: f.second, enabled: true))
+        XCTAssertFalse(screen.settings.privacy.presentationProtected)
+        XCTAssertEqual(SettingsSearchIndex.results(for: "演示保护").first?.key, "presentation")
+    }
+
     func testMoveAndToolsFindTheirOwnRecordersAndPickers() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

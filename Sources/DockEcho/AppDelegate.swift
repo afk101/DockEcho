@@ -126,6 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         commandsStarted = true
         notifications.addObserver(self, selector: #selector(toggleCopies),
                                   name: .dockEchoToggleCopiesRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(enablePresentation(_:)),
+                                  name: .dockEchoEnablePresentationRequested, object: nil)
         notifications.addObserver(self, selector: #selector(openTrayOnPointerDisplay(_:)),
                                   name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.addObserver(self, selector: #selector(openWindowPanelOnPointerDisplay(_:)),
@@ -244,6 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         moveUndo.changed = nil
         if MoveUndo.current === moveUndo { MoveUndo.current = nil }
         notifications.removeObserver(self, name: .dockEchoToggleCopiesRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoEnablePresentationRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowPinsRequested, object: nil)
@@ -439,6 +442,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePresentation() { settings.privacy.presentationProtected.toggle() }
 
+    @objc private func enablePresentation(_ note: Notification) {
+        guard commandsStarted, let registration = note.object as? UUID,
+              settings.system.shortcuts.isCurrent(registration, for: .enablePresentationProtection),
+              !settings.privacy.presentationProtected else { return }
+        settings.privacy.presentationProtected = true
+    }
+
     @objc private func togglePrimary() { controller.includePrimaryScreen.toggle() }
     @objc private func togglePreviews() { settings.previews.enabled.toggle() }
     @objc private func toggleDisplay() {
@@ -492,7 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard commandsStarted, let registration = note.object as? UUID else { return }
         let pointer = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID
         focusedMove.move(pointer: pointer) { [weak self] in
-            self?.settings.system.shortcuts.isCurrentFocusedMove(registration) == true
+            self?.settings.system.shortcuts.isCurrent(registration, for: .moveFocusedWindow) == true
         }
     }
 
