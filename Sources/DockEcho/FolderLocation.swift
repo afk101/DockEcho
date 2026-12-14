@@ -16,6 +16,14 @@ struct FolderEntry: Equatable {
         birthSeconds = info.st_birthtimespec.tv_sec
         birthNanos = info.st_birthtimespec.tv_nsec
     }
+
+    /// A mount's device number can change after a restart. Store its persistent UUID instead.
+    fileprivate func shelfID() throws -> ShelfFolder.ID {
+        let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
+        guard let value = try fresh.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString,
+              let uuid = UUID(uuidString: value) else { throw CocoaError(.fileReadUnknown) }
+        return ShelfFolder.ID(volume: uuid, file: number, birthSeconds: birthSeconds, birthNanos: birthNanos)
+    }
 }
 
 struct FolderLevel {
@@ -48,16 +56,26 @@ struct FolderLevel {
 struct FolderLocation: Equatable {
     private enum Issue: Error { case notFolder, unavailable }
     private let root: URL
+    private let shelf: ShelfFolder?
     fileprivate var steps: [FolderEntry] = []
     var url: URL { steps.last?.url ?? root }
 
-    init(root: URL) {
+    init(root: URL, shelf: ShelfFolder? = nil) {
         self.root = root
+        self.shelf = shelf
+    }
+
+    static func shelfID(at url: URL) throws -> ShelfFolder.ID {
+        try FolderLocalIO.withoutDownloads {
+            let (_, entry) = try openItem(url, in: nil, expected: nil)
+            return try entry.shelfID()
+        }
     }
 
     /// An unbound request may acquire only its own root, never a different route.
     func accepts(_ result: Self) -> Bool {
-        root == result.root && (steps.isEmpty ? result.steps.count == 1 : steps == result.steps) && result.isCurrent
+        root == result.root && shelf == result.shelf &&
+            (steps.isEmpty ? result.steps.count == 1 : steps == result.steps) && result.isCurrent
     }
 
     var isCurrent: Bool {
@@ -84,6 +102,9 @@ struct FolderLocation: Equatable {
         let url = URL(fileURLWithPath: root.path, isDirectory: true)
         guard FolderLocalIO.isLocal(root) else { throw Issue.unavailable }
         let (first, identity) = try Self.openItem(url, in: nil, expected: steps.first)
+        if let shelf {
+            guard shelf.url == url, try identity.shelfID() == shelf.id else { throw Issue.unavailable }
+        }
         var bound = self
         if steps.isEmpty { bound.steps.append(identity) }
         var directory = first
