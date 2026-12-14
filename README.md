@@ -218,6 +218,12 @@ after the row fits, up to 128 points. Switching modes or turning on Reduce Motio
 keeps the saved factor. Turning off icon magnification doesn't turn off names or
 window previews.
 
+Search for **悬停名称** under **显示器与外观 → 所有副本的外观**. Choose **原样**
+(immediate, the default), **停留后** (wait 0.25 seconds for the first name,
+then switch immediately between neighboring icons), or **关闭** (no pointer
+labels). Try either sample icon in Settings. This choice applies to all copies
+on this Mac, not the system Dock, keyboard browsing or preview delays.
+
 Under **底板材质**, choose **实色** to block the backdrop. Switch back to **半透明**
 (default) to restore the saved opacity, including 0%. Reduce Transparency on macOS
 forces a solid shelf without changing either setting. The material stays on this Mac.

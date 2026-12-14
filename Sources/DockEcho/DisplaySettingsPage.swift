@@ -55,12 +55,18 @@ final class DisplaySettingsModel: ObservableObject {
             if activeAppMark != oldValue { activeAppMark.save(defaults: defaults) }
         }
     }
+    @Published var hoverName: HoverNameMode {
+        didSet {
+            if hoverName != oldValue { hoverName.save(defaults: defaults) }
+        }
+    }
 
     init(defaults: UserDefaults, displays: [DisplayChoice], target: Target? = nil) {
         self.defaults = defaults
         self.target = target
         globalStyle = DockStyle.load(defaults: defaults)
         activeAppMark = ActiveAppMark.load(defaults: defaults)
+        hoverName = HoverNameMode.load(defaults: defaults)
         refresh(displays)
     }
 
@@ -263,12 +269,13 @@ final class DisplaySettingsModel: ObservableObject {
     }
 
     var usesDefaultAppearance: Bool {
-        globalStyle == DockStyle() && activeAppMark == .dot
+        globalStyle == DockStyle() && activeAppMark == .dot && hoverName == .original
     }
 
     func resetAppearance() {
         if !editsDisplayShelf { shelfEditID = UUID() }
         activeAppMark = .dot
+        hoverName = .original
         editGlobal.wrappedValue = DockStyle()
     }
 }
@@ -776,13 +783,31 @@ struct DisplaySettingsPage: View {
             Divider()
             activeAppRow
             Divider()
+            hoverNameRow
+            Divider()
             SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，与通知角标无关。",
                            isOn: model.editAppearance.showsWindowCounts)
             Divider()
-            SettingsRow("重置全局外观", detail: "包括全局底板、前台标记和窗口数量。保留各屏自定值。") {
+            SettingsRow("重置全局外观", detail: "重置全局底板、前台标记、悬停名称和窗口数量。保留各屏自定值。") {
+                // 搜索聚焦后按空格重置时，不在原焦点按钮上同步禁用它，以免焦点回写触发布局循环。
                 SettingsButton(title: "恢复默认外观", action: model.resetAppearance)
                     .fixedSize().disabled(model.usesDefaultAppearance)
+                    .id(model.usesDefaultAppearance)
             }
+        }
+    }
+
+    private var hoverNameRow: some View {
+        SettingsRow(HoverNameMode.title, detail: model.hoverName.detail) {
+            VStack(alignment: .trailing, spacing: SettingsWindowLayout.iconGap) {
+                Picker(HoverNameMode.title, selection: $model.hoverName) {
+                    ForEach(HoverNameMode.allCases, id: \.self) { Text($0.label) }
+                }
+                .labelsHidden().pickerStyle(.segmented)
+                .accessibilityHint(model.hoverName.detail)
+                HoverNameSample(mode: model.hoverName)
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth)
         }
     }
 

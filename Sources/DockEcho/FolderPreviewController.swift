@@ -307,6 +307,7 @@ final class FolderPreviewController {
         RunLoop.main.add(timer, forMode: .common)
         guard allows(target, frame: panel.frame) else { hideNow(); return }
         present(panel)
+        if panel.isVisible { target.onPreviewShown?(panel) }
     }
 
     @discardableResult
@@ -318,6 +319,7 @@ final class FolderPreviewController {
             filtering: preferences.filterCurrentLevel),
               allows(target, frame: frame) else { hideNow(); return false }
         panel.setFrame(frame, display: false)
+        if panel.isVisible { target.onPreviewShown?(panel) }
         return true
     }
 

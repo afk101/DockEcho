@@ -114,13 +114,13 @@ final class DockWindow: NSPanel {
 
     override func orderOut(_ sender: Any?) {
         root.icons.browser?.dismiss()
-        root.icons.cancelPagingInteraction()
+        root.icons.suspendTipAndPaging()
         super.orderOut(sender)
     }
 
     func screenWillChange() {
         clearOverlap()
-        root.icons.cancelPagingInteraction()
+        root.icons.suspendTipAndPaging()
     }
 
     func update(items source: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
@@ -165,6 +165,8 @@ final class DockWindow: NSPanel {
         }
         setFrame(next.panel(metrics, items: items), display: true)
         root.layoutSubtreeIfNeeded()
+        let usable = next.screen.intersection(next.visible)
+        root.icons.tipArea = usable.isEmpty ? .zero : root.icons.convert(convertFromScreen(usable), from: nil)
         placement.shelf = convertToScreen(root.convert(root.shelfFrame, to: nil))
         iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: next.screen, size: metrics.base,
             pageCount: root.icons.pages.ranges.count, coversNative: centerTiles,
@@ -243,7 +245,8 @@ final class DockWindow: NSPanel {
         let hitArea = convertToScreen(root.icons.convert(hit, to: nil))
         return HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
                            orientation: metrics.orientation, hitArea: hitArea,
-                           pinnedItem: item.pin != nil || item.shelf != nil ? item : nil)
+                           pinnedItem: item.pin != nil || item.shelf != nil ? item : nil,
+                           onPreviewShown: { [weak icons = root.icons] in icons?.previewShown($0) })
     }
 
     // MARK: Auto-hide

@@ -133,6 +133,11 @@ final class IconsView: NSView, NSMenuDelegate {
     private var markObserver: NSObjectProtocol?
     private let tipBox = CALayer()
     private let tipText = CATextLayer()
+    private let tipDwell = HoverNameDwell()
+    private var tipMode = HoverNameMode.original
+    private var trackingTip = false
+    private weak var previewPanel: NSWindow?
+    var tipArea: NSRect?
     private var tipIndex: Int?
     private var tipSize = CGSize.zero
 
@@ -142,7 +147,6 @@ final class IconsView: NSView, NSMenuDelegate {
     var hovering: Bool { hoverPoint != nil }
     private var hoverAmount: CGFloat = 0        // 0...1, eased on enter/exit
     private var lastMain: CGFloat = 0           // cursor position along the dock axis
-    private var anchor: Int?
     private weak var trackingMenu: NSMenu?
     private weak var pendingPin: CopyPinMenu?
     private weak var pendingSwap: CopyPinSwapMenu?
@@ -175,12 +179,12 @@ final class IconsView: NSView, NSMenuDelegate {
         wantsLayer = true
         layer?.masksToBounds = false
 
-        tipBox.backgroundColor = NSColor(white: 0.12, alpha: 0.85).cgColor
-        tipBox.cornerRadius = 8
+        updateTipBackground()
+        tipBox.cornerRadius = HoverNameStyle.radius
         tipBox.zPosition = 100
         tipBox.opacity = 0
-        tipText.font = NSFont.systemFont(ofSize: 13)
-        tipText.fontSize = 13
+        tipText.font = NSFont.systemFont(ofSize: HoverNameStyle.fontSize)
+        tipText.fontSize = HoverNameStyle.fontSize
         tipText.foregroundColor = NSColor.white.cgColor
         tipText.alignmentMode = .center
         tipBox.addSublayer(tipText)
@@ -220,8 +224,8 @@ final class IconsView: NSView, NSMenuDelegate {
 
     // MARK: Configuration
 
-    func cancelPagingInteraction() {
-        guard pages.overflows else { return }
+    func suspendTipAndPaging() {
+        guard pages.overflows else { suspendTip(); return }
         retireInteraction()
         resetHover()
     }
@@ -233,6 +237,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func retireInteraction(willPage: Bool = false) {
+        suspendTip()
         generation &+= 1
         pendingPin?.retire()
         resetTileMenu()
@@ -290,7 +295,6 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func renderPage() {
         pageTiles = pageRange == items.indices ? items : Array(items[pageRange])
-        anchor = nil
         tipIndex = nil
         tipText.string = nil
         // Do not publish an old local point while the window and its subviews change size.
@@ -313,7 +317,7 @@ final class IconsView: NSView, NSMenuDelegate {
         guard oldScale != metrics.maxScale else { return }
         hoverPoint = nil
         reportedArea = .zero
-        anchor = nil
+        suspendTip()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (i, item) in items.enumerated() where item.isTile {
@@ -328,7 +332,7 @@ final class IconsView: NSView, NSMenuDelegate {
         hoverPoint = nil
         reportHover(nil)
         hoverAmount = 0
-        anchor = nil
+        suspendTip()
         driver.stop()
         relayout()
     }
@@ -437,8 +441,10 @@ final class IconsView: NSView, NSMenuDelegate {
             guard let self else { return }
             if !self.badges.isEmpty && self.defaults.presentationProtected { self.updateBadges([:]) }
             if self.preferredMark != self.activeMark { self.updateActiveApp() }
+            self.refreshTipMode()
         }
         updateActiveApp()
+        refreshTipMode()
     }
 
     /// 只在当前副本的图标中找前台应用。运行点可能来自同标识的其他安装，不能只核对 ID。
@@ -521,7 +527,8 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func updateTipBackground() {
-        tipBox.backgroundColor = NSColor(white: 0.12, alpha: style.reduceTransparency ? 1 : 0.85).cgColor
+        let solid = style.reduceTransparency || style.increaseContrast
+        tipBox.backgroundColor = NSColor(white: HoverNameStyle.white, alpha: solid ? 1 : HoverNameStyle.opacity).cgColor
     }
 
     func updateShelfStyle(_ next: DockStyle) {
@@ -529,7 +536,9 @@ final class IconsView: NSView, NSMenuDelegate {
         style = next
         browser?.refresh()
         if previous.increaseContrast != next.increaseContrast { pageControls.configure(self) }
-        if previous.reduceTransparency != next.reduceTransparency { updateTipBackground() }
+        if previous.reduceTransparency != next.reduceTransparency || previous.increaseContrast != next.increaseContrast {
+            updateTipBackground()
+        }
         if previous.appearance.theme != next.appearance.theme || previous.usesSolidShelf != next.usesSolidShelf {
             updateIndicatorInk()
         }
@@ -564,6 +573,11 @@ final class IconsView: NSView, NSMenuDelegate {
         // 副本跨屏时也要按自身主题解析运行点和短线的语义色。
         effectiveAppearance.performAsCurrentDrawingAppearance { rebuildLayers() }
         relayout()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        suspendTip()
     }
 
     override func layout() {
@@ -661,45 +675,82 @@ final class IconsView: NSView, NSMenuDelegate {
             }
         }
         let slot = hoverPoint.flatMap { hoverSlot(at: $0) }
-        if hovering { anchor = slot?.index }
+        if trackingTip && hovering { targetTip(slot?.index) }
         updateTip()
         CATransaction.commit()
         if hovering { reportHover(slot) }
     }
 
+    // MARK: Pointer names. Never hold back the slot reported to the preview controllers.
+
+    private func refreshTipMode() {
+        let mode = HoverNameMode.load(defaults: defaults)
+        guard mode != tipMode else { return }
+        tipMode = mode
+        tipDwell.cancel()
+        if trackingTip { targetTip(hoverPoint.flatMap { hoverSlot(at: $0)?.index }) }
+        redrawTip()
+    }
+
+    private func suspendTip() {
+        trackingTip = false
+        tipDwell.cancel()
+        if tipBox.opacity > 0 { redrawTip() }
+    }
+
+    private func targetTip(_ index: Int?) {
+        let named = index.flatMap { items[$0].name.isEmpty ? nil : $0 }
+        tipDwell.move(to: named, mode: tipMode, visible: tipBox.opacity > 0) { [weak self] in
+            self?.redrawTip()
+        }
+    }
+
+    func previewShown(_ panel: NSWindow) {
+        previewPanel = panel
+        if tipBox.opacity > 0 { redrawTip() }
+    }
+
+    /// 停留到期或面板出现时，放大动画可能早已结束。只更新已有的两个名称图层。
+    private func redrawTip() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        updateTip()
+        CATransaction.commit()
+    }
+
     private func updateTip() {
-        guard hoverAmount > 0.01, let k = anchor, k < items.count,
-              items[k].isTile, !items[k].name.isEmpty else {
+        guard let k = tipDwell.ready, pageRange.contains(k),
+              tipMode == .delayed || hoverAmount > 0.01 else {
             tipBox.opacity = 0
             return
         }
+        let padding = HoverNameStyle.padding
         if tipIndex != k {
             tipIndex = k
-            let size = NSAttributedString(string: items[k].name,
-                                          attributes: [.font: NSFont.systemFont(ofSize: 13)]).size()
-            tipSize = CGSize(width: ceil(size.width) + 20, height: ceil(size.height) + 8)
-            let limited = items[k].shelf != nil || pages.overflows
-            tipText.truncationMode = limited ? .middle : .none
-            if limited {
-                let available = metrics.orientation == .bottom ? bounds.width - 8 : metrics.labelRoom - 12
-                tipSize.width = min(tipSize.width, max(0, available))
-            }
+            let font = NSFont.systemFont(ofSize: HoverNameStyle.fontSize)
+            let size = NSAttributedString(string: items[k].name, attributes: [.font: font]).size()
+            tipSize = CGSize(width: ceil(size.width) + 2 * padding.width, height: ceil(size.height) + 2 * padding.height)
             tipText.string = items[k].name
-            tipText.frame = CGRect(x: 0, y: 4, width: tipSize.width, height: ceil(size.height))
         }
-        let r = rects[k]
-        var origin: CGPoint
-        switch metrics.orientation {
-        case .bottom:
-            origin = CGPoint(x: min(max(r.midX - tipSize.width / 2, 4), bounds.width - tipSize.width - 4),
-                             y: r.maxY + 8)
-        case .left:
-            origin = CGPoint(x: r.maxX + 10, y: r.midY - tipSize.height / 2)
-        case .right:
-            origin = CGPoint(x: r.minX - 10 - tipSize.width, y: r.midY - tipSize.height / 2)
+        let area = tipArea.map(bounds.intersection) ?? bounds
+        guard let frame = metrics.orientation.hoverNameFrame(for: rects[k], size: tipSize, in: area) else {
+            tipBox.opacity = 0
+            return
         }
-        tipBox.frame = CGRect(origin: origin, size: tipSize)
-        tipBox.opacity = Float(hoverAmount)
+        if let previewPanel, previewPanel.isVisible, let window,
+           previewPanel.frame.intersects(window.convertToScreen(convert(frame, to: nil))) {
+            tipBox.opacity = 0
+            return
+        }
+        let limited = frame.width < tipSize.width
+        let truncation: CATextLayerTruncationMode = limited ? .middle : .none
+        if tipBox.bounds.size != frame.size || tipText.truncationMode != truncation {
+            tipText.truncationMode = truncation
+            tipText.frame = CGRect(origin: .zero, size: frame.size)
+                .insetBy(dx: limited ? padding.width : 0, dy: padding.height)
+        }
+        tipBox.frame = frame
+        tipBox.opacity = tipMode == .delayed ? 1 : Float(hoverAmount)
     }
 
     private func index(at p: NSPoint) -> Int? {
@@ -754,7 +805,7 @@ final class IconsView: NSView, NSMenuDelegate {
         relayout()
 
         let done = hoverAmount == goal && bounceStart.isEmpty
-        if done && !hovering { anchor = nil }
+        if done && !hovering { tipDwell.cancel() }
         return !done
     }
 
@@ -783,13 +834,15 @@ final class IconsView: NSView, NSMenuDelegate {
             driver.start()
             return
         }
-        trackHover(at: p)
+        // 重排可以恢复图标放大和预览区域；停留计时必须等下一次真实指针输入。
+        trackHover(at: p, resuming: true)
         if !isInActiveZone(p) { endHover() }
     }
 
-    private func trackHover(at p: NSPoint) {
+    private func trackHover(at p: NSPoint, resuming: Bool = false) {
         lastMain = mainCoord(p)
         hoverPoint = p
+        trackingTip = (!resuming || tipMode == .original) && trackingMenu == nil && dragSequence == nil && !copyRetired
         relayout()                       // magnification follows the cursor with no lag
         if hoverAmount < 1 { driver.start() }
     }
@@ -810,7 +863,12 @@ final class IconsView: NSView, NSMenuDelegate {
     /// Ends the hover when the window stops taking the pointer (no mouseExited comes then).
     func endHover() {
         guard hovering else { return }
+        finishHover()
+    }
+
+    private func finishHover() {
         hoverPoint = nil
+        if tipMode != .original { suspendTip() }
         reportHover(nil)
         driver.start()
     }
@@ -830,9 +888,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func mouseExited(with event: NSEvent) {
-        hoverPoint = nil
-        reportHover(nil)
-        driver.start()
+        finishHover()
     }
 
     private func actionItem(at index: Int) -> DockItem? {
@@ -975,6 +1031,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        suspendTip()
         panels.browser?.dismiss()
         return draggingUpdated(sender)
     }
@@ -1049,7 +1106,10 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     // Track this shelf's own menu only; opening a menu on another display must not pin this one.
-    func menuWillOpen(_ menu: NSMenu) { trackingMenu = menu }
+    func menuWillOpen(_ menu: NSMenu) {
+        trackingMenu = menu
+        suspendTip()
+    }
 
     func retireTileMenu() {
         // 控制器移除此副本后，即使旧视图还被持有，也不再签发交换请求。

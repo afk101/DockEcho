@@ -1,5 +1,69 @@
 import SwiftUI
 
+/// 两个固定图标也能在没有副本时试用。点击或按空格可以重试，不循环播放。
+@MainActor
+struct HoverNameSample: View {
+    let mode: HoverNameMode
+    @State private var dwell = HoverNameDwell()
+    @State private var shown: Int?
+    @State private var overSample = false
+    private typealias Style = HoverNameStyle
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("示例").font(.callout).foregroundStyle(.secondary)
+                .padding(.trailing, SettingsWindowLayout.labelGap)
+            HStack(spacing: 0) {
+                sample(0, DockPreviewSample.front, Style.shortSample)
+                sample(1, DockPreviewSample.photos, Style.longSample)
+            }
+            .onHover { inside in
+                if !inside { overSample = false; dwell.cancel(); shown = nil }
+            }
+            if let shown {
+                Text(shown == 0 ? Style.shortSample : Style.longSample)
+                    .lineLimit(1).truncationMode(.middle)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, Style.padding.width)
+                    .padding(.vertical, Style.padding.height)
+                    .background(Color(white: Style.white), in: RoundedRectangle(cornerRadius: Style.radius))
+                    .padding(.leading, SettingsWindowLayout.labelGap)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: SettingsWindowLayout.iconSize + SettingsWindowLayout.iconGap)
+        .onAppear { show(0) }
+        .onChange(of: mode) { _ in dwell.cancel(); show(0) }
+        .onDisappear { dwell.cancel() }
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
+    }
+
+    private func sample(_ index: Int, _ item: DockItem, _ name: String) -> some View {
+        Button {
+            dwell.cancel()
+            show(index)
+        } label: {
+            Image(nsImage: IconCache.image(for: item)).resizable()
+                .frame(width: SettingsWindowLayout.iconSize, height: SettingsWindowLayout.iconSize)
+                .padding(SettingsWindowLayout.labelGap)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("试用悬停名称：\(name)")
+        .accessibilityHint(mode.detail)
+        .onHover { inside in
+            guard inside else { return }
+            if !overSample { dwell.cancel(); overSample = true }
+            show(index)
+        }
+    }
+
+    private func show(_ index: Int) {
+        dwell.move(to: index, mode: mode, visible: shown != nil) { shown = dwell.ready }
+        shown = dwell.ready
+    }
+}
+
 /// 用固定的示意屏幕和色条表达方位，不创建副本，也不读取图标、窗口或桌面。
 struct DockPlacementPreview: View {
     let edge: DockOrientation

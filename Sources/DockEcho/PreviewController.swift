@@ -9,6 +9,7 @@ struct HoverTarget {
     let orientation: DockOrientation
     var hitArea: NSRect? = nil      // copies include the space between drawn icons
     var pinnedItem: DockItem?
+    var onPreviewShown: ((NSWindow) -> Void)?
 
     func sameIcon(as other: HoverTarget?) -> Bool {
         guard let other else { return false }
@@ -291,7 +292,10 @@ final class PreviewController {
         } else {
             panel.orderFrontRegardless()
         }
-        if panel.isVisible { startTracking() }
+        if panel.isVisible {
+            newTarget.onPreviewShown?(panel)
+            startTracking()
+        }
 
         guard !panel.content.isList else { return }
         let candidates = windows.filter { !$0.isMinimized && $0.windowID != 0 }
