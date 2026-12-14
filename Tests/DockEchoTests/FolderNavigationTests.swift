@@ -176,7 +176,12 @@ extension FolderPreviewTests {
             }
             gate.signal()
             wait(for: [released], timeout: 2)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+            if reason == "wrongLevel" || reason == "replacement" {
+                // 门闩放行后才读错层或复核身份，收起要等后台校验返回主线程。
+                untilFileState("核验失败后收起：\(reason)") { !table.ownsKeyboard }
+            } else {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+            }
             XCTAssertEqual(table.items, expected, reason)
             XCTAssertFalse(table.items.contains(stale), reason)
             if expected.isEmpty {
