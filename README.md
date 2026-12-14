@@ -53,6 +53,11 @@ includes only the copy, tray and window-search shortcuts. The pinned-window, foc
 and tools shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
+Under **系统与快捷键 → 全局快捷键**, switch off a recorded shortcut to keep its
+key combination for later, or click **删除** to remove it. If **未能保存** appears
+when recording, switching or deleting a shortcut, the change did not take effect.
+The message tells you whether the previous shortcut is still active.
+
 In **小工具**, enable **启用小工具** and **声音输出** (both off by default). Open **小工具…**
 from the menu bar or the Finder menu on a copy. **当前** marks the default output. Click **切换**
 next to a device, or focus its button and press Space, to change the macOS default output.

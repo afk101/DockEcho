@@ -35,8 +35,8 @@ final class ShortcutFixture {
     let first = ShortcutKey(code: UInt16(kVK_ANSI_D), flags: [.option, .command])!
     let second = ShortcutKey(code: UInt16(kVK_ANSI_T), flags: [.control, .shift])!
 
-    func makeManager() -> DockEchoShortcuts {
-        DockEchoShortcuts(defaults: UserDefaults(suiteName: suite)!, registrar: registrar, notifications: center) {
+    func makeManager(defaults: UserDefaults? = nil) -> DockEchoShortcuts {
+        DockEchoShortcuts(defaults: defaults ?? UserDefaults(suiteName: suite)!, registrar: registrar, notifications: center) {
             [weak self] in self?.display
         }
     }
@@ -47,6 +47,78 @@ final class ShortcutFixture {
 }
 
 final class DockEchoShortcutsTests: XCTestCase {
+    @MainActor func testRejectedRecordingKeepsOriginalTokenAndIgnoresLateCandidate() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let domain = try XCTUnwrap(ReadOnlyShortcutDefaults(suiteName: f.suite))
+        let manager = f.makeManager(defaults: domain)
+        manager.start()
+        defer { manager.stop() }
+        let action = ShortcutAction.toggleCopies
+        func record(_ key: ShortcutKey) {
+            manager.beginRecording(action)
+            manager.finishRecording(key)
+        }
+        record(f.first)
+        let old = try XCTUnwrap(f.registrar.callbacks[f.first])
+        let saved = try XCTUnwrap(domain.data(forKey: action.rawValue))
+        var calls = 0
+        let observer = f.center.publisher(for: .dockEchoToggleCopiesRequested).sink { _ in calls += 1 }
+        defer { observer.cancel() }
+
+        var candidate: (() -> Void)?
+        f.registrar.onRegistration = {
+            candidate = f.registrar.callbacks[f.second]
+            candidate?()
+        }
+        domain.blocked = true
+        let changes = manager.$choices.dropFirst().sink { _ in XCTFail("Published an unverified shortcut") }
+        record(f.second)
+        changes.cancel()
+        f.registrar.onRegistration = nil
+        let rejected = try XCTUnwrap(candidate)
+        XCTAssertEqual(domain.data(forKey: action.rawValue), saved)
+        XCTAssertEqual(manager.choices[action], ShortcutPreference(key: f.first, enabled: true))
+        XCTAssertEqual(Set(f.registrar.callbacks.keys), [f.first])
+        XCTAssertTrue(manager.feedback[action]?.contains("未能保存") == true)
+        rejected()
+        XCTAssertEqual(calls, 0)
+        old()
+        XCTAssertEqual(calls, 1)
+
+        domain.blocked = false
+        record(f.second)
+        record(f.second)
+        XCTAssertEqual(f.registrar.attempts, 3, "Repeating the active chord must reuse its registration.")
+        XCTAssertNil(manager.feedback[action])
+        old()
+        rejected()
+        XCTAssertEqual(calls, 1)
+        try XCTUnwrap(f.registrar.callbacks[f.second])()
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor func testRejectedChangeDoesNotClaimAConflictedKeyIsActive() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let domain = try XCTUnwrap(ReadOnlyShortcutDefaults(suiteName: f.suite))
+        let action = ShortcutAction.toggleCopies
+        let original = ShortcutPreference(key: f.first, enabled: true)
+        let data = try JSONEncoder().encode(original)
+        domain.set(data, forKey: action.rawValue)
+        f.registrar.rejected[f.first] = .conflict
+        let manager = f.makeManager(defaults: domain)
+        manager.start()
+        defer { manager.stop() }
+        domain.blocked = true
+        manager.beginRecording(action)
+        manager.finishRecording(f.second)
+        XCTAssertEqual(manager.feedback[action], ShortcutConstants.saveFailedInactive)
+        XCTAssertEqual(manager.choices[action], original)
+        XCTAssertEqual(domain.data(forKey: action.rawValue), data)
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+    }
+
     @MainActor func testEmptyDefaultsRebindingReopenDisableRestoreAndDelete() {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

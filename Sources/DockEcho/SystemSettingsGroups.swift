@@ -241,6 +241,9 @@ struct ShortcutSettingsGroup: View {
     }
 
     private func detail(_ command: ShortcutAction) -> String? {
+        if shortcuts.recording == command { return "请按组合键，或按 Esc 取消。" }
+        // Even when a feature is paused, the user can still try to delete its shortcut.
+        if let feedback = shortcuts.feedback[command] { return feedback }
         if command == .openFileTray && !shortcuts.trayEnabled {
             return shortcuts.choices[command] == nil ? "请先开启文件暂存。" : "文件暂存已关闭，保留原快捷键。"
         }
@@ -252,8 +255,6 @@ struct ShortcutSettingsGroup: View {
         }
         if command == .moveFocusedWindow && !shortcuts.canRecord(command) { return Move.pausedHelp }
         if command == .openTools && !shortcuts.canRecord(command) { return Tools.pausedHelp }
-        if shortcuts.recording == command { return "请按组合键，或按 Esc 取消。" }
-        if let feedback = shortcuts.feedback[command] { return feedback }
         if command == .moveFocusedWindow { return Move.help }
         if command == .openTools { return Tools.help }
         return command == .openWindowPins ? "在指针所在屏打开列表，按回车在原屏唤起窗口。" : nil

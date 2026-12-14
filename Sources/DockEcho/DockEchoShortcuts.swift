@@ -223,22 +223,24 @@ final class DockEchoShortcuts: ObservableObject {
 
     func delete(_ action: ShortcutAction) {
         cancelRecording()
-        registrations[action] = nil
-        choices[action] = nil
-        feedback[action] = nil
-        defaults.removeObject(forKey: action.rawValue)
+        save(nil, for: action)
     }
 
-    private func save(_ choice: ShortcutPreference, for action: ShortcutAction) {
-        guard let data = try? JSONEncoder().encode(choice) else { return }
-        if choice.enabled {
-            guard canRecord(action), activate(choice.key, for: action) else { return }
-        } else {
-            registrations[action] = nil
+    private func save(_ choice: ShortcutPreference?, for action: ShortcutAction) {
+        var candidate: Registration?
+        if let choice, choice.enabled {
+            guard canRecord(action), let next = prepare(choice.key, for: action) else { return }
+            candidate = next
         }
-        feedback[action] = nil
-        choices[action] = choice
-        defaults.set(data, forKey: action.rawValue)
+        if !commit(choice, for: action, registration: candidate) {
+            feedback[action] = saveFailure(for: action)
+        }
+    }
+
+    private func saveFailure(for action: ShortcutAction) -> String {
+        guard let choice = choices[action] else { return ShortcutConstants.saveFailedUnset }
+        guard choice.enabled else { return ShortcutConstants.saveFailedDisabled }
+        return registrations[action] == nil ? ShortcutConstants.saveFailedInactive : ShortcutConstants.saveFailedActive
     }
 
     private func restore(_ action: ShortcutAction) {
@@ -247,7 +249,7 @@ final class DockEchoShortcuts: ObservableObject {
             registrations[action] = nil
             return
         }
-        _ = activate(choice.key, for: action)
+        registrations[action] = prepare(choice.key, for: action)
     }
 
     // A file must not enable a feature just to make its shortcut available.
@@ -258,7 +260,6 @@ final class DockEchoShortcuts: ObservableObject {
         guard canRecord(action) else { return .inactive }
         if pinRegistrations[choice.key] != nil ||
             choices.contains(where: { $0.key != action && $0.value.key == choice.key }) { return .conflict }
-        guard let data = try? JSONEncoder().encode(choice) else { return .failed }
         let candidate: Registration?
         do {
             candidate = choice.enabled ? try registration(choice.key, for: action) : nil
@@ -266,12 +267,24 @@ final class DockEchoShortcuts: ObservableObject {
             return error as? ShortcutRegistrationError == .conflict ? .conflict : .unavailable
         }
         guard whileCurrent(), !defaults.presentationProtected, canRecord(action) else { return .stale }
-        defaults.set(data, forKey: action.rawValue)
-        guard defaults.data(forKey: action.rawValue) == data else { return .failed }
+        return commit(choice, for: action, registration: candidate) ? .applied : .failed
+    }
+
+    /// Keep the old registration live until readback succeeds. An unpublished candidate
+    /// drops its token on failure and its ID can never match a later press.
+    private func commit(_ choice: ShortcutPreference?, for action: ShortcutAction, registration candidate: Registration?) -> Bool {
+        if let choice {
+            guard let data = try? JSONEncoder().encode(choice) else { return false }
+            defaults.set(data, forKey: action.rawValue)
+            guard defaults.data(forKey: action.rawValue) == data else { return false }
+        } else {
+            defaults.removeObject(forKey: action.rawValue)
+            guard defaults.object(forKey: action.rawValue) == nil else { return false }
+        }
         registrations[action] = candidate
         feedback[action] = nil
         choices[action] = choice
-        return .applied
+        return true
     }
 
     private typealias Registration = (id: UUID, token: AnyCancellable)
@@ -289,14 +302,13 @@ final class DockEchoShortcuts: ObservableObject {
     }
 
     /// Acquire before replacing the old token: a conflict changes neither the working key nor its saved value.
-    private func activate(_ key: ShortcutKey, for action: ShortcutAction) -> Bool {
+    private func prepare(_ key: ShortcutKey, for action: ShortcutAction) -> Registration? {
         do {
-            registrations[action] = try registration(key, for: action)
-            return true
+            return try registration(key, for: action)
         } catch {
             let reason = error as? ShortcutRegistrationError == .conflict ? "快捷键已被占用。" : "无法注册快捷键。"
             feedback[action] = reason + (registrations[action] == nil ? "未生效，请重新录制。" : "仍使用原快捷键。")
-            return false
+            return nil
         }
     }
 

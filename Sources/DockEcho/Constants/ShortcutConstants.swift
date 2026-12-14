@@ -53,6 +53,10 @@ extension ShortcutConstants {
     static let pinIndexKey = "pinIndex"
     static let windowPinShortcutID = "dockecho.settings.window-pin-shortcut"
     static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
+    static let saveFailedUnset = "未能保存，快捷键仍未设置。"
+    static let saveFailedDisabled = "未能保存，原快捷键仍处于停用状态。"
+    static let saveFailedInactive = "未能保存，原快捷键未生效。"
+    static let saveFailedActive = "未能保存，仍使用原快捷键。"
 }
 
 extension Notification.Name {

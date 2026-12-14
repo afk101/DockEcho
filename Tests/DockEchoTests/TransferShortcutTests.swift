@@ -1,10 +1,14 @@
 import XCTest
 @testable import DockEcho
 
-private final class ReadOnlyShortcutDefaults: UserDefaults {
+final class ReadOnlyShortcutDefaults: UserDefaults {
     var blocked = false
     override func set(_ value: Any?, forKey key: String) {
         if !blocked { super.set(value, forKey: key) }
+    }
+
+    override func removeObject(forKey key: String) {
+        if !blocked { super.removeObject(forKey: key) }
     }
 }
 
@@ -14,7 +18,7 @@ final class TransferShortcutTests: XCTestCase {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
         let domain = try XCTUnwrap(ReadOnlyShortcutDefaults(suiteName: f.suite))
-        let manager = DockEchoShortcuts(defaults: domain, registrar: f.registrar, notifications: f.center) { nil }
+        let manager = f.makeManager(defaults: domain)
         manager.start()
         defer { manager.stop() }
         manager.beginRecording(.toggleCopies)
