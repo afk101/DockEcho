@@ -32,6 +32,7 @@ enum FolderPanelMetrics {
     static let width: CGFloat = 332
     static let minimumWidth: CGFloat = 176
     static let header: CGFloat = 54
+    static let filterBar: CGFloat = 36
     static let row: CGFloat = 36
     static let visibleRows = 11
     static let padding: CGFloat = 8
