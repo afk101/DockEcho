@@ -74,6 +74,43 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testRepairSearchExplainsPrerequisitesAndFocusesOnlyFirstMissingPin() throws {
+        let f = ShortcutFixture(), apps = ToolApplications()
+        defer { f.cleanUp(); apps.clean() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let sets = screen.settings.controller.panels.pinSets
+        _ = try screen.find("重新选择", at: "pin-sets", page: .displays, in: f)
+        sets.setEnabled(true)
+        _ = try screen.find("修复", at: "global-pins", page: .displays, in: f)
+        sets.create()
+        let id = try XCTUnwrap(sets.active?.id)
+        for i in 1...3 { sets.add(try apps.make("应用 \(i)", identifier: "test.\(i)"), to: id) }
+        _ = try screen.find("失效应用", at: "pin-apps", page: .displays, in: f)
+        XCTAssertTrue(screen.ui.controls(NSTextField.self).contains {
+            !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.contains("没有失效应用")
+        })
+        let group = try XCTUnwrap(sets.active)
+        for target in group.applications.dropFirst() {
+            try FileManager.default.moveItem(at: target.url, to: target.url.appendingPathExtension("old"))
+        }
+        sets.select(nil)
+        sets.select(id)
+        let row = try screen.find("重新选择", at: PinSetDefaults.repairKey, page: .displays, in: f)
+        let button = try XCTUnwrap(row.control as? NSButton)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertEqual(button.accessibilityLabel(), "重新选择第 2 位的应用")
+        XCTAssertEqual(screen.ui.controls(NSButton.self).filter { $0.title == PinSetDefaults.repairTitle }.count, 2)
+        let retained = try XCTUnwrap((button.target as? SettingsButton.Coordinator)?.action)
+        let generation = sets.repairGeneration
+        screen.settings.privacy.presentationProtected = true
+        screen.ui.settle()
+        XCTAssertNil(button.window)
+        screen.settings.privacy.presentationProtected = false
+        retained()
+        XCTAssertEqual(sets.repairGeneration, generation)
+    }
+
     func testRunningMarkKeyboardSelectionIsLocalAndResettableOnItsOwn() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

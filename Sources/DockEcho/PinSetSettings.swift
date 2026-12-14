@@ -100,31 +100,55 @@ struct PinSetSettings: View {
         let available = group.applications.filter { !store.missing.contains($0.application.identifier) }
         // 首项移回后仍保留原选择，也允许直接取消。搜索定位到第一个可操作的复选框。
         let target = available.first { $0 != available.first || group.separatorBefore.contains($0.application.identifier) }
+        let repair = group.applications.firstIndex { store.missing.contains($0.application.identifier) }
+        let generation = store.repairGeneration
         let request = PresentationRequest(defaults: store.defaults)
         SettingsRow("固定应用", detail: "按列表顺序排在访达之后。" + PinSetDefaults.separatorHint) {
             SettingsButton(title: "添加应用…") { add(to: group.id) }.fixedSize()
         }
         .background {
             if target == nil { SettingsSearchTarget(key: PinSetDefaults.separatorKey).disabled(true) }
+            if repair == nil { SettingsSearchTarget(key: PinSetDefaults.repairKey).disabled(true) }
         }
         if group.applications.isEmpty {
             note("空组不显示其他固定应用。运行项仍按每块屏幕的设置显示。")
         }
-        ForEach(group.applications, id: \.application.identifier) { app in
+        ForEach(Array(group.applications.enumerated()), id: \.element.application.identifier) { index, app in
             Divider()
-            row(app, in: group, first: app == available.first, searchTarget: app == target, request: request)
+            row(app, in: group, first: app == available.first, searchTarget: app == target, request: request) {
+                SettingsButton(title: PinSetDefaults.repairTitle, label: "重新选择第 \(index + 1) 位的应用") {
+                    guard request.isCurrent else { return }
+                    let issue = store.reselect(at: index, in: group, generation: generation, choose: choose) {
+                        confirm($0, at: index, in: group)
+                    }
+                    if let issue, request.isCurrent {
+                        let alert = NSAlert()
+                        alert.messageText = "未能修复固定应用"
+                        alert.informativeText = issue.rawValue
+                        alert.runModal()
+                    }
+                }
+                .fixedSize()
+                .environment(\.settingsSearchPage, nil)
+                .background {
+                    if index == repair { SettingsSearchTarget(key: PinSetDefaults.repairKey) }
+                }
+            }
         }
     }
 
     private func row(_ app: LaunchTarget, in group: PinSet, first: Bool, searchTarget: Bool,
-                     request: PresentationRequest) -> some View {
+                     request: PresentationRequest, repair: () -> some View) -> some View {
         let path = app.url.path
         let name = app.url.deletingPathExtension().lastPathComponent
         let missing = store.missing.contains(app.application.identifier)
         let checked = group.separatorBefore.contains(app.application.identifier)
         let label = "\(name)，\(PinSetDefaults.separatorTitle)"
         return VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
-            application(name: name, path: path, missing: missing)
+            HStack {
+                application(name: name, path: path, missing: missing)
+                if missing { repair() }
+            }
             HStack {
                 SettingsButton(title: PinSetDefaults.separatorTitle, label: label, checked: checked) {
                     guard request.isCurrent else { return }
@@ -161,13 +185,10 @@ struct PinSetSettings: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
-                Text(name).lineLimit(1).truncationMode(.middle)
+                Text(missing ? "\(name) · 已失效" : name).lineLimit(1).truncationMode(.middle)
                 Text(path).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                if missing {
-                    Text("已失效。请移除后重新添加。").font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    .lineLimit(missing ? nil : 1).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .help(path)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -178,6 +199,48 @@ struct PinSetSettings: View {
         let request = PresentationRequest(defaults: store.defaults)
         guard request.isCurrent, let app = choose(), request.isCurrent else { return }
         store.add(app, to: id)
+    }
+
+    private func confirm(_ candidate: LaunchTarget, at index: Int, in group: PinSet) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "修复第 \(index + 1) 位的固定应用？"
+        alert.informativeText = "「\(group.name)」和使用这组的所有副本将同步更新。保留编号和分隔，不会打开应用。"
+        let details = NSHostingView(rootView: VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
+            Text("应用标识：\(candidate.application.identifier)")
+            installation(group.applications[index], title: "原路径")
+            installation(candidate, title: "新路径")
+        }
+        .font(.callout)
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: SettingsWindowLayout.minimumGroupWidth, alignment: .leading))
+        details.setFrameSize(details.fittingSize)
+        alert.accessoryView = repairDetails(details)
+        alert.addButton(withTitle: "确认修复")
+        alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func repairDetails(_ details: NSView) -> NSView {
+        guard details.frame.height > PinSetDefaults.repairDetailHeight else { return details }
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        let size = NSSize(width: details.frame.width, height: PinSetDefaults.repairDetailHeight)
+        // 面板显示后滚动条样式可能变化。按占宽样式预留，避免挡住路径右端。
+        scroll.setFrameSize(NSScrollView.frameSize(forContentSize: size, horizontalScrollerClass: nil,
+            verticalScrollerClass: NSScroller.self, borderType: .noBorder, controlSize: .regular,
+            scrollerStyle: .legacy))
+        scroll.documentView = details
+        return scroll
+    }
+
+    private func installation(_ app: LaunchTarget, title: String) -> some View {
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+            Text(title + (app.executableFileNumber.map { " · 可执行文件编号 \($0)" } ?? ""))
+                .foregroundStyle(.secondary)
+            Text(app.url.path)
+        }
     }
 
     private func note(_ text: String) -> some View {

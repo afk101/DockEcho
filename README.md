@@ -286,6 +286,12 @@ The line follows the app when you move or swap it. It takes no number and never
 appears before the first available pin or at the start of a page. Uncheck the box
 to remove the line from all copies using this set.
 
+After moving or updating an app, press **⌘F** and search for **重新选择**.
+On the **已失效** row, click **重新选择…** and select a local installation with
+the same bundle identifier. Check the old and new paths, then choose **确认修复**.
+This also works after an update at the same path. The slot, shortcut number and
+separator stay in place on every copy using this set. Nothing launches.
+
 DockEcho remembers each display’s choice across restarts and reconnections. Deleting a
 set returns its displays to **跟随全局**. Turning off custom pin sets restores system pins
 on every copy without forgetting the choices. Neither action edits the system Dock,

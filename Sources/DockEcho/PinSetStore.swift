@@ -72,6 +72,7 @@ final class PinSetStore: ObservableObject {
     let changed = PassthroughSubject<Bool, Never>()
     @Published private var catalog = Catalog()
     @Published private(set) var issue: PinSetIssue?
+    @Published private(set) var repairGeneration = 0
     @Published private var missingByGroup = [UUID: Set<String>]()
     private var displayOverrides = Set<UUID>()
     private var saved: Data?
@@ -151,6 +152,34 @@ final class PinSetStore: ObservableObject {
         guard let app = try? LaunchTarget(.application, url: url) else { issue = .application; return }
         guard !group.contains(app) else { issue = .duplicate; return }
         edit(id) { $0.append(app) }
+    }
+
+    /// 两个原生对话框都会运行嵌套事件循环。候选只在本次调用中保留，不能让快捷键提前读到。
+    func reselect(at index: Int, in group: PinSet, generation: Int, choose: () -> URL?,
+                  confirm: (LaunchTarget) -> Bool) -> PinSetIssue? {
+        guard generation == repairGeneration, group.applications.indices.contains(index) else { return .changed }
+        let original = group.applications[index]
+        let request = PresentationRequest(defaults: defaults)
+        repairGeneration &+= 1
+        let ticket = repairGeneration
+        func current() -> Bool {
+            request.isCurrent && ticket == repairGeneration && active == group
+                && defaults.data(forKey: PinSetDefaults.key) == saved
+                && missing.contains(original.application.identifier) && !original.isInstalledApp
+        }
+        guard current() else { return .changed }
+        guard let url = choose() else { return nil }
+        guard current() else { return .changed }
+        guard let candidate = try? LaunchTarget(.application, url: url) else { return .application }
+        guard candidate.application.identifier == original.application.identifier else { return .wrongIdentifier }
+        var updated = group
+        updated.applications[index] = candidate
+        guard updated.valid else { return .duplicate }
+        guard confirm(candidate) else { return nil }
+        // 重新解析用户选中的 URL。即使路径和标识没变，应用包或可执行文件也可能已被替换。
+        guard current(), (try? LaunchTarget(.application, url: url)) == candidate else { return .changed }
+        edit(group.id) { $0[index] = candidate }
+        return issue
     }
 
     /// A menu represents the displayed set (including its order), not the global editor selection.
@@ -290,7 +319,8 @@ final class PinSetStore: ObservableObject {
               data.count <= PinSetDefaults.maximumBytes else { issue = .write; return }
         defaults.set(data, forKey: key)
         guard defaults.synchronize(), defaults.data(forKey: key) == data else {
-            if defaults.data(forKey: key) == data { defaults.set(saved, forKey: key) }
+            // 回读接口本身也可能失败。仅在偏好仍是本次写入时撤销，不覆盖其他写入。
+            if defaults.object(forKey: key) as? Data == data { defaults.set(saved, forKey: key) }
             issue = .write
             return
         }
@@ -299,6 +329,8 @@ final class PinSetStore: ObservableObject {
         let stripChanged = enabled != next.enabled || catalog.selection != next.selection
             || groups.map(\.applications) != next.groups.map(\.applications)
         saved = data
+        // 即使切走后又选回同一组，之前的选择与确认也已过期。
+        repairGeneration &+= 1
         catalog = next
         issue = nil
         if stripChanged { resetInstallationCheck() }

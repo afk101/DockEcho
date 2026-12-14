@@ -10,6 +10,9 @@ enum PinSetDefaults {
     static let separatorTitle = "在此项前分隔"
     static let separatorKey = "pin-separator"
     static let separatorHint = "分隔线跟随应用，不占编号。每页首项前不画线。"
+    static let repairTitle = "重新选择…"
+    static let repairKey = "pin-repair"
+    static let repairDetailHeight: CGFloat = 220
     static let nameLimit = 100
     static let maximumBytes = 1_048_576
 }
@@ -19,5 +22,7 @@ enum PinSetIssue: String {
     case write = "未能保存，仍使用原设置。请检查写入权限后重试。"
     case invalidName = "请用 1 至 100 个字。组名不能重复、换行或使用“跟随系统”。"
     case application = "请选择可用的本机应用。访达已固定，无需添加。"
-    case duplicate = "组内已有这个应用。要更换安装位置，请先移除旧条目。"
+    case duplicate = "组内已有这个应用或安装位置。失效项可在原行重新选择。"
+    case wrongIdentifier = "应用标识不符。请选择原应用的另一份安装。"
+    case changed = "工具集或应用已变化。请核对后重新选择。"
 }
