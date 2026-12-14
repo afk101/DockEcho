@@ -23,6 +23,13 @@ struct DisplayChoice: Identifiable, Equatable {
 @MainActor
 final class DisplaySettingsModel: ObservableObject {
     private let defaults: UserDefaults
+    // 保留上次选择以显示只读项；只有 selected 仍在线时才允许编辑。
+    struct Target {
+        let display: DisplayChoice
+        var canReconnect: Bool
+    }
+    private(set) var target: Target?
+    private(set) var editID = UUID()
     @Published private(set) var displays: [DisplayChoice] = []
     @Published private(set) var selected: DisplayChoice?
     @Published private(set) var profile = DisplayPreferences()
@@ -50,8 +57,9 @@ final class DisplaySettingsModel: ObservableObject {
         }
     }
 
-    init(defaults: UserDefaults, displays: [DisplayChoice]) {
+    init(defaults: UserDefaults, displays: [DisplayChoice], target: Target? = nil) {
         self.defaults = defaults
+        self.target = target
         appearance = DockAppearance.load(defaults: defaults)
         shelfMaterial = DockShelfMaterial.load(defaults: defaults)
         shelfTint = DockShelfTint.load(defaults: defaults)
@@ -61,20 +69,45 @@ final class DisplaySettingsModel: ObservableObject {
     }
 
     func refresh(_ displays: [DisplayChoice]) {
-        self.displays = displays
-        select(displays.first(where: { $0.id == selected?.id }) ?? displays.first)
+        // 两块屏共用同一个偏好键时，也不能凭顺序决定编辑哪一块。
+        let groups = Dictionary(grouping: displays, by: \.id)
+        self.displays = displays.filter { !$0.id.isEmpty && groups[$0.id]?.count == 1 }
+        if let id = target?.display.id {
+            // 一旦重复，即使之后只剩一个同键设备，也需重新确认。
+            if let matches = groups[id], matches.count > 1 { target?.canReconnect = false }
+            setSelection(target?.canReconnect == true ? groups[id]?.first : nil)
+        } else {
+            setSelection(self.displays.first)
+        }
     }
 
-    func select(_ display: DisplayChoice?) {
-        cancelRunningSelection()
+    func select(_ display: DisplayChoice) {
+        guard displays.contains(display), !defaults.presentationProtected else { return }
+        setSelection(display)
+    }
+
+    private func setSelection(_ display: DisplayChoice?) {
+        // 只换顺序或分辨率时保留原生控件和键盘焦点。
+        if selected?.id != display?.id { endEditing() }
+        if let display {
+            // ScreenGeometry 在拿不到 UUID 时返回临时数字 ID。系统可能把它分配给另一块屏。
+            target = Target(display: display, canReconnect: UUID(uuidString: display.id) != nil)
+        }
         selected = display
-        profile = display.map { DisplayPreferences.load(for: $0.id, defaults: defaults) } ?? DisplayPreferences()
+        profile = target.map { DisplayPreferences.load(for: $0.display.id, defaults: defaults) } ?? DisplayPreferences()
+    }
+
+    func endEditing() {
+        // 断开又重连时 UUID 相同，但之前生成的绑定和应用选择请求已经失效。
+        editID = UUID()
+        cancelRunningSelection()
     }
 
     func edit(_ display: DisplayChoice) -> Binding<DisplayPreferences> {
-        Binding(get: { self.profile }, set: { value in
+        Binding(get: { self.profile }, set: { [editID] value in
             // A control from a detached display must never write into the newly selected screen.
-            guard self.selected?.id == display.id, !self.defaults.presentationProtected, value != self.profile else { return }
+            guard self.editID == editID, self.selected?.id == display.id,
+                  !self.defaults.presentationProtected, value != self.profile else { return }
             self.cancelRunningSelection()
             self.profile = value
             value.save(for: display.id, defaults: self.defaults)
@@ -108,6 +141,21 @@ final class DisplaySettingsModel: ObservableObject {
         }
     }
 
+    var pickerStatus: (title: String, detail: String) {
+        if let selected {
+            return (selected.name, "\(Int(selected.frame.width)) × \(Int(selected.frame.height)) 点")
+        }
+        guard let target else { return ("未检测到显示器", "连接后可单独设置副本。") }
+        return (DisplayPreferenceConstants.disconnected,
+                target.canReconnect ? "请重新连接或选择在线显示器。" : "请手动选择在线显示器。")
+    }
+
+    var selectionHint: String? {
+        guard selected == nil else { return nil }
+        let status = pickerStatus
+        return status.title + "。" + status.detail
+    }
+
     var editAppearance: Binding<DockAppearance> {
         Binding(get: { self.appearance }, set: { value in
             guard value != self.appearance else { return }
@@ -139,12 +187,13 @@ struct DisplaySettingsPage: View {
     private let displays: () -> [DisplayChoice]
     private let chooseHiddenApp: RunningExclusionPicker.Choose
 
-    init(controller: DockController, displays: @escaping () -> [DisplayChoice] = DisplayChoice.connected,
+    init(controller: DockController, model: DisplaySettingsModel? = nil,
+         displays: @escaping () -> [DisplayChoice] = DisplayChoice.connected,
          chooseHiddenApp: RunningExclusionPicker.Choose? = nil) {
         self.controller = controller
         self.displays = displays
         self.chooseHiddenApp = chooseHiddenApp ?? RunningExclusionPicker.choose
-        _model = StateObject(wrappedValue: DisplaySettingsModel(defaults: controller.defaults, displays: displays()))
+        _model = StateObject(wrappedValue: model ?? DisplaySettingsModel(defaults: controller.defaults, displays: displays()))
     }
 
     var body: some View {
@@ -152,18 +201,15 @@ struct DisplaySettingsPage: View {
             SettingsGroup {
                 SettingsToggle("暂时隐藏所有副本", detail: "关闭此项或重启 DockEcho 即可恢复。", isOn: $controller.copiesHidden)
                 Divider()
-                if let display = model.selected {
-                    displayPicker(display)
-                } else {
-                    Text("未检测到显示器。连接后可单独设置副本。")
-                        .padding(.vertical, SettingsWindowLayout.rowInset)
-                }
+                displayPicker
             }
             appearanceGroup(model.editAppearance)
-            if let display = model.selected {
-                SettingsGroup("显示器（\(display.label(in: model.displays))）") {
+            if let display = model.target?.display {
+                let label = model.selected == nil ? DisplayPreferenceConstants.disconnected : display.label(in: model.displays)
+                SettingsGroup("显示器（\(label)）") {
                     displayRows(display)
-                        .id(display.id)
+                        .disabled(model.selected == nil)
+                        .id(model.editID)
                 }
             }
             PinSetSettings(store: controller.panels.pinSets)
@@ -173,19 +219,28 @@ struct DisplaySettingsPage: View {
         }
     }
 
-    private func displayPicker(_ display: DisplayChoice) -> some View {
-        let resolution = "\(Int(display.frame.width)) × \(Int(display.frame.height)) 点"
-        return SettingsRow(display.name, detail: resolution) {
-            Picker("选择显示器", selection: Binding(get: { display.id }, set: { id in
-                if let choice = model.displays.first(where: { $0.id == id }) { model.select(choice) }
+    private var displayPicker: some View {
+        let display = model.selected
+        let status = model.pickerStatus
+        let title = DisplayPreferenceConstants.displayPickerTitle
+        let editID = model.editID
+        let disabled = model.displays.isEmpty || (display != nil && model.displays.count == 1)
+        return SettingsRow(status.title, detail: status.detail) {
+            Picker(title, selection: Binding(get: { display?.id }, set: { id in
+                guard model.editID == editID, let choice = model.displays.first(where: { $0.id == id }) else { return }
+                model.select(choice)
             })) {
+                if display == nil { Text(title).tag(String?.none).disabled(true) }
                 ForEach(model.displays) { choice in
-                    Text(choice.label(in: model.displays)).tag(choice.id)
+                    Text(choice.label(in: model.displays)).tag(Optional(choice.id))
                 }
             }
             .labelsHidden()
+            .accessibilityHint(model.selectionHint ?? "")
             .frame(width: DisplayPreferenceConstants.displayPickerWidth)
-            .disabled(model.displays.count == 1)
+            .disabled(disabled)
+            // 不要在 AppKit 仍聚焦时原地禁用弹出菜单，否则会触发 SwiftUI 布局循环。
+            .id(disabled)
         }
         .environment(\.settingsSearchPage, nil)
         .settingsSearchTarget("screen")
@@ -194,6 +249,7 @@ struct DisplaySettingsPage: View {
     @ViewBuilder
     private func displayRows(_ display: DisplayChoice) -> some View {
         let profile = model.edit(display)
+        let editID = model.editID
         let overlap = profile.wrappedValue.hideOnOverlap
         SettingsToggle("在此屏幕显示副本", detail: overlap
             ? "系统程序坞移到这里时，只显示系统程序坞。"
@@ -210,6 +266,7 @@ struct DisplaySettingsPage: View {
             .accessibilityHint("本屏模式只显示在此屏幕有可见窗口的未固定应用。")
         }
         RunningExclusionSettings(profile: profile, issue: model.runningAppIssue) {
+            guard model.editID == editID else { return }
             model.addRunningExclusion(for: display, using: chooseHiddenApp)
         }
         .defaultAppStorage(controller.defaults)

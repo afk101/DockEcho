@@ -78,9 +78,9 @@ final class DisplaySettingsPageTests: XCTestCase {
         }
     }
 
-    private let a = DisplayChoice(id: "UUID-A", name: "Studio Display",
+    private let a = DisplayChoice(id: UUID().uuidString, name: "Studio Display",
                                   frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))
-    private let b = DisplayChoice(id: "UUID-B", name: "Studio Display",
+    private let b = DisplayChoice(id: UUID().uuidString, name: "Studio Display",
                                   frame: NSRect(x: 1920, y: 0, width: 1920, height: 1080))
 
     @MainActor func testMaterialIsLocalAndPreservesOldAppearanceAndDisplayValues() throws {
@@ -135,11 +135,15 @@ final class DisplaySettingsPageTests: XCTestCase {
         model.refresh([a])
         second.tileSize.wrappedValue = 128
         second.runningItems.wrappedValue = .mirror
-        XCTAssertEqual(model.selected, a)
-        XCTAssertEqual(model.profile, DisplayPreferences(isEnabled: false, orientation: .left, tileSize: 32, runningItems: .local))
+        XCTAssertNil(model.selected)
         model.refresh([])
         XCTAssertNil(model.selected)
         model.refresh([a, b])
+        XCTAssertEqual(model.selected, b)
+        second.tileSize.wrappedValue = 128
+        XCTAssertEqual(model.profile.tileSize, 72)
+        model.select(a)
+        XCTAssertEqual(model.profile, DisplayPreferences(isEnabled: false, orientation: .left, tileSize: 32, runningItems: .local))
         model.edit(a).wrappedValue = DisplayPreferences()
         model.select(b)
         XCTAssertEqual(model.profile.tileSize, 72)
@@ -152,6 +156,47 @@ final class DisplaySettingsPageTests: XCTestCase {
         XCTAssertEqual(reopened.profile, DisplayPreferences())
         reopened.editAppearance.wrappedValue = DockAppearance()
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.appearanceKey))
+    }
+
+    @MainActor func testReconnectionNeverGuessesByNamePositionOrTemporaryNumber() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = DisplaySettingsModel(defaults: defaults, displays: [])
+        model.refresh([a, b])
+        XCTAssertEqual(model.selected, a)
+        model.select(b)
+        let third = DisplayChoice(id: UUID().uuidString, name: b.name, frame: b.frame)
+        model.refresh([a, third])
+        XCTAssertNil(model.selected)
+        model.select(b)
+        XCTAssertNil(model.selected)
+        model.edit(a).isEnabled.wrappedValue = false
+        model.refresh([b, a])
+        XCTAssertEqual(model.selected, b)
+        let duplicate = DisplayChoice(id: b.id, name: a.name, frame: a.frame)
+        model.refresh([b, duplicate, a])
+        XCTAssertNil(model.selected)
+        XCTAssertEqual(model.displays, [a])
+        model.refresh([duplicate, a])
+        XCTAssertNil(model.selected)
+        model.refresh([a])
+        model.select(a)
+        model.refresh([b, a])
+        XCTAssertEqual(model.selected, a)
+
+        let temporary = DisplayChoice(id: "42", name: b.name, frame: b.frame)
+        model.refresh([a, temporary])
+        model.select(temporary)
+        XCTAssertEqual(model.selected, temporary)
+        let stale = model.edit(temporary)
+        model.refresh([])
+        model.refresh([temporary])
+        XCTAssertNil(model.selected)
+        model.select(temporary)
+        stale.notificationBadge.wrappedValue = .hidden
+        XCTAssertEqual(model.profile.notificationBadge, .number)
+        XCTAssertTrue(defaults.persistentDomain(forName: suite)?.isEmpty ?? true)
     }
 
     @MainActor func testNarrowLayoutWrapsTheNameAndEmptyTopologyStillExposesAppearance() throws {

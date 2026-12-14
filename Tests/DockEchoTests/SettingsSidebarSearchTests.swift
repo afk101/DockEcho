@@ -74,6 +74,71 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testDisconnectedDisplayPausesEditsAndSearchRevealsTheOnlinePicker() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "Studio Display",
+                              frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))
+        let b = DisplayChoice(id: UUID().uuidString, name: a.name, frame: a.frame.offsetBy(dx: 1920, dy: 0))
+        DisplayPreferences(tileSize: 40).save(for: a.id, defaults: f.defaults)
+        DisplayPreferences(notificationBadge: .hidden).save(for: b.id, defaults: f.defaults)
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        var displays = [a, b]
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        screen.owner.connectedDisplays = { displays }
+        func refresh(_ next: [DisplayChoice]) {
+            displays = next
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+            screen.ui.settle()
+        }
+        func location(_ key: String) throws -> SettingsSearchLocation {
+            let item = try XCTUnwrap(SettingsSearchIndex.item(key))
+            return try XCTUnwrap(SettingsSearchLocation(item, in: screen.content), key)
+        }
+        let badge = NotificationBadgeMode.searchKey
+        _ = try screen.find("选择显示器", at: "screen", page: .displays, in: f)
+        try screen.ui.choose(b.label(in: displays))
+        let focused = try screen.find("通知角标", at: badge, page: .displays, in: f)
+        let original = try XCTUnwrap(focused.control as? NSPopUpButton)
+        XCTAssertTrue(screen.window.firstResponder === original)
+        XCTAssertEqual(original.titleOfSelectedItem, "隐藏")
+        refresh([b, a])
+        XCTAssertTrue(screen.window.firstResponder === original)
+        refresh([a])
+        for key in [badge, "enabled", "position", "icon-size", "running", "running-exclusions", "reset-display"] {
+            XCTAssertFalse(try location(key).enabled, key)
+        }
+        XCTAssertTrue(try location("theme").enabled)
+        let target = try screen.find("通知角标", at: "screen", page: .displays, in: f)
+        let picker = try XCTUnwrap(target.control as? NSPopUpButton)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        XCTAssertTrue(picker.itemTitles.contains(a.label(in: displays)))
+        let notice = try XCTUnwrap(screen.ui.controls(NSTextField.self).first {
+            !$0.isHidden && $0.stringValue.contains("原屏幕已断开")
+        })
+        try capture(screen.content, "display-disconnected")
+        refresh([])
+        XCTAssertFalse(try screen.find("本屏工具集", at: "screen", page: .displays, in: f).enabled)
+        refresh([b, a])
+        XCTAssertTrue(notice.isHidden)
+        XCTAssertNil(original.window)
+        XCTAssertEqual((try location(badge).control as? NSPopUpButton)?.titleOfSelectedItem, "隐藏")
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+        try screen.ui.choose("仅圆点")
+        XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults).notificationBadge, .dot)
+        let keyA = DisplayPreferenceConstants.keyPrefix + a.id
+        XCTAssertEqual(f.defaults.data(forKey: keyA), before?[keyA] as? Data)
+
+        refresh([a])
+        _ = try screen.find("显示窗口预览", at: "general-previews", page: .general, in: f)
+        _ = try screen.find("通知角标", at: "screen", page: .displays, in: f)
+        try screen.ui.choose(a.label(in: displays))
+        refresh([b, a])
+        XCTAssertEqual((try location(badge).control as? NSPopUpButton)?.titleOfSelectedItem, "数字")
+        XCTAssertEqual((try location("screen").control as? NSPopUpButton)?.titleOfSelectedItem, a.label(in: displays))
+    }
+
     func testShelfBorderSearchAndKeyboardSelectionKeepThePreviewVisible() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

@@ -7,8 +7,8 @@ final class RunningExclusionSettingsTests: XCTestCase {
     private let suite = UUID().uuidString
     private lazy var defaults = UserDefaults(suiteName: suite)!
     private let screens = [
-        DisplayChoice(id: "first", name: "主显示器", frame: NSRect(x: 0, y: 0, width: 1728, height: 1117)),
-        DisplayChoice(id: "second", name: "工作显示器", frame: NSRect(x: 1728, y: 0, width: 1920, height: 1080))
+        DisplayChoice(id: UUID().uuidString, name: "主显示器", frame: NSRect(x: 0, y: 0, width: 1728, height: 1117)),
+        DisplayChoice(id: UUID().uuidString, name: "工作显示器", frame: NSRect(x: 1728, y: 0, width: 1920, height: 1080))
     ]
 
     override func tearDown() {
@@ -78,19 +78,23 @@ final class RunningExclusionSettingsTests: XCTestCase {
         let reconnected = try pick()
         model.refresh([b])
         model.refresh(screens)
-        model.select(a)
+        XCTAssertEqual(model.selected, a)
         reconnected(notes)
+        XCTAssertTrue(model.profile.excludedRunningAppIDs.isEmpty)
+        first.hidesRunningApps.wrappedValue = false
+        XCTAssertTrue(model.profile.hidesRunningApps)
+        let current = model.edit(a)
         let protected = try pick()
         privacy.presentationProtected = true
         model.addRunningExclusion(for: a) { _ in XCTFail("保护中不能打开选择器") }
-        first.hidesRunningApps.wrappedValue = false
+        current.hidesRunningApps.wrappedValue = false
         XCTAssertTrue(model.profile.hidesRunningApps)
         privacy.presentationProtected = false
         protected(notes)
         XCTAssertTrue(model.profile.excludedRunningAppIDs.isEmpty)
         let reset = try pick()
-        first.wrappedValue = DisplayPreferences()
-        first.hidesRunningApps.wrappedValue = true
+        current.wrappedValue = DisplayPreferences()
+        current.hidesRunningApps.wrappedValue = true
         reset(notes)
         XCTAssertTrue(model.profile.excludedRunningAppIDs.isEmpty)
         try pick()(TrashMenuConstants.finderURL)

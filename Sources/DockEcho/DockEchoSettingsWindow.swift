@@ -29,6 +29,9 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private let chooseSettingsFile: SettingsTransfer.Choose?
     private var transfer: SettingsTransfer?
     private var presentationObservation: AnyCancellable?
+    var connectedDisplays: () -> [DisplayChoice] = DisplayChoice.connected
+    private var displayModel: DisplaySettingsModel?
+    private var displayObservation: AnyCancellable?
     private let limit = NSPopUpButton(frame: .zero, pullsDown: false)
     private let custom = NSTextField(string: "")
     private let feedback = NSTextField(labelWithString: SettingsWindowText.customHelp)
@@ -88,6 +91,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     func show() {
         if !window.isVisible {
             refreshControls()
+            if categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .displays) { showDetail(.displays) }
             settings.system.login.refresh()
             settings.system.shortcuts.refreshAvailability()
         }
@@ -180,6 +184,11 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         var target = item
         while let page = target.category {
             if SettingsCategory.allCases.firstIndex(of: page) != categories.selectedRow { select(page) }
+            // 逐屏项先要有可编辑的屏幕，优先于工具集、重叠隐藏等各自的前置条件。
+            if page == .displays, displayModel?.selected == nil,
+               let picker = SettingsSearchIndex.item("screen"), target.section == picker.section {
+                target = picker
+            }
             window.contentView?.layoutSubtreeIfNeeded()
             let location = SettingsSearchLocation(target, in: detail)
             if location?.enabled != true, let key = target.parent, let parent = SettingsSearchIndex.item(key) {
@@ -198,6 +207,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func explanation(for item: SettingsSearchItem, at target: SettingsSearchItem, enabled: Bool) -> String {
+        if target.key == "screen", let hint = displayModel?.selectionHint { return hint }
         if target.key == DockShelfMaterial.searchKey {
             guard enabled else { return DockShelfMaterial.reducedHint }
             return item.key == "opacity" ? "要调整不透明度，请将底板材质切回“半透明”。" : ""
@@ -256,6 +266,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private func showDetail(_ category: SettingsCategory) {
         highlight?.removeFromSuperview()
         search.explain()
+        displayObservation = nil
+        displayModel?.endEditing()
         settings.system.shortcuts.cancelRecording()
         // A rejected draft must still explain the retained value when the user comes back.
         if category == .projects && !settings.privacy.presentationProtected { refreshControls(error: showingError) }
@@ -361,7 +373,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         case .privacy:
             PreviewPrivacySettingsPage(privacy: settings.privacy)
         case .displays:
-            DisplaySettingsPage(controller: settings.controller)
+            displayPage()
         case .files:
             VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
                 FileTraySettings()
@@ -375,6 +387,23 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         case .tools:
             ToolSettingsPage(defaults: defaults)
         }
+    }
+
+    private func displayPage() -> DisplaySettingsPage {
+        // 换页后重新读取偏好，只继承本次打开设置时选过的屏幕。
+        let model = DisplaySettingsModel(defaults: defaults, displays: connectedDisplays(), target: displayModel?.target)
+        displayModel = model
+        displayObservation = model.$selected.map { $0 == nil }.removeDuplicates().dropFirst().sink { [weak self] offline in
+            guard let self else { return }
+            self.search.explain()
+            self.highlight?.removeFromSuperview()
+            if offline, !self.settings.privacy.presentationProtected {
+                NSAccessibility.post(element: self.window, notification: .announcementRequested,
+                                     userInfo: [.announcement: DisplayPreferenceConstants.disconnected,
+                                                .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            }
+        }
+        return DisplaySettingsPage(controller: settings.controller, model: model, displays: connectedDisplays)
     }
 
     private func configurePicker() {
@@ -443,6 +472,12 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     func windowWillClose(_ notification: Notification) {
         search.clear()
         highlight?.removeFromSuperview()
+        displayObservation = nil
+        displayModel?.endEditing()
+        displayModel = nil
+        if categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .displays) {
+            detail.subviews.forEach { $0.removeFromSuperview() }
+        }
         transfer?.reset()
         settings.system.shortcuts.cancelRecording()
     }

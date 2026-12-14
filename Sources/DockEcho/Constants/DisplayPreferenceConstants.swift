@@ -34,6 +34,8 @@ enum DisplayPreferenceConstants {
     static let indicatorOpacity: CGFloat = 0.85
     static let controlWidth: CGFloat = 224
     static let displayPickerWidth: CGFloat = 136
+    static let displayPickerTitle = "选择显示器"
+    static let disconnected = "原屏幕已断开"
     static let percentWidth: CGFloat = 46
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
 }

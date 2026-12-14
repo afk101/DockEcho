@@ -85,7 +85,7 @@ enum SettingsSearchIndex {
 
         add("hide", .displays, "", "暂时隐藏所有副本", "恢复显示")
         let display = "显示器"
-        add("screen", .displays, display, "选择显示器", "切换屏幕")
+        add("screen", .displays, display, DisplayPreferenceConstants.displayPickerTitle, "切换屏幕")
         add("enabled", .displays, display, "在此屏幕显示副本", "本屏")
         add("display-pins", .displays, display, PinSetDefaults.displayTitle, "跟随全局", after: "pin-sets")
         add("running", .displays, display, "运行应用", "镜像全部 本屏运行项")
