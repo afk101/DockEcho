@@ -29,6 +29,11 @@ final class DisplaySettingsModel: ObservableObject {
     @Published private(set) var runningAppIssue: String?
     private var pendingRunningApp: PresentationRequest?
     @Published private(set) var appearance: DockAppearance
+    @Published var shelfMaterial: DockShelfMaterial {
+        didSet {
+            if shelfMaterial != oldValue { shelfMaterial.save(defaults: defaults) }
+        }
+    }
     @Published var activeAppMark: ActiveAppMark {
         didSet {
             if activeAppMark != oldValue { activeAppMark.save(defaults: defaults) }
@@ -38,6 +43,7 @@ final class DisplaySettingsModel: ObservableObject {
     init(defaults: UserDefaults, displays: [DisplayChoice]) {
         self.defaults = defaults
         appearance = DockAppearance.load(defaults: defaults)
+        shelfMaterial = DockShelfMaterial.load(defaults: defaults)
         activeAppMark = ActiveAppMark.load(defaults: defaults)
         refresh(displays)
     }
@@ -98,9 +104,12 @@ final class DisplaySettingsModel: ObservableObject {
         })
     }
 
-    var usesDefaultAppearance: Bool { appearance == DockAppearance() && activeAppMark == .dot }
+    var usesDefaultAppearance: Bool {
+        appearance == DockAppearance() && shelfMaterial == .translucent && activeAppMark == .dot
+    }
 
     func resetAppearance() {
+        shelfMaterial = .translucent
         activeAppMark = .dot
         editAppearance.wrappedValue = DockAppearance()
     }
@@ -244,10 +253,11 @@ struct DisplaySettingsPage: View {
     }
 
     private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
-        SettingsGroup("所有副本的外观") {
-            DockAppearancePreview(style: DockStyle(appearance: model.appearance, reduceTransparency: reduceTransparency),
-                                  showIndicators: controller.settings.showIndicators, activeMark: model.activeAppMark,
-                                  badge: model.profile.notificationBadge)
+        let style = DockStyle(appearance: model.appearance, shelfMaterial: model.shelfMaterial,
+                              reduceTransparency: reduceTransparency)
+        return SettingsGroup("所有副本的外观") {
+            DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
+                                  activeMark: model.activeAppMark, badge: model.profile.notificationBadge)
             SettingsRow("主题") {
                 Picker("主题", selection: preferences.theme) {
                     Text("跟随系统").tag(DockAppearance.Theme.system)
@@ -258,7 +268,9 @@ struct DisplaySettingsPage: View {
                 .frame(width: DisplayPreferenceConstants.controlWidth)
             }
             Divider()
-            SettingsRow("背景不透明度", detail: reduceTransparency ? "系统已开启“降低透明度”" : nil) {
+            shelfMaterialRow
+            Divider()
+            SettingsRow("背景不透明度", detail: style.usesSolidShelf ? DockShelfMaterial.opacityHint : "0% 只隐藏底板。") {
                 HStack {
                     Slider(value: preferences.opacity, in: DisplayPreferenceConstants.opacity) {
                         Text("背景不透明度")
@@ -269,7 +281,7 @@ struct DisplaySettingsPage: View {
                         .frame(width: DisplayPreferenceConstants.percentWidth, alignment: .trailing)
                 }
                 .frame(width: DisplayPreferenceConstants.controlWidth)
-                .disabled(reduceTransparency)
+                .disabled(style.usesSolidShelf)
             }
             Divider()
             sizeRow("圆角", value: preferences.cornerRadius, range: DisplayPreferenceConstants.cornerRadii,
@@ -281,6 +293,20 @@ struct DisplaySettingsPage: View {
                            isOn: preferences.showsWindowCounts)
             Divider()
             resetButton("恢复默认外观", disabled: model.usesDefaultAppearance, action: model.resetAppearance)
+        }
+    }
+
+    private var shelfMaterialRow: some View {
+        let detail = reduceTransparency ? DockShelfMaterial.reducedHint : "实色会遮住底板下的背景。"
+        return SettingsRow(DockShelfMaterial.title, detail: detail) {
+            Picker(DockShelfMaterial.title, selection: $model.shelfMaterial) {
+                Text("半透明").tag(DockShelfMaterial.translucent)
+                Text("实色").tag(DockShelfMaterial.solid)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
+            .accessibilityHint(detail)
+            .disabled(reduceTransparency)
         }
     }
 

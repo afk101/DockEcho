@@ -74,6 +74,47 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testShelfMaterialSearchAndDisabledOpacityLeadToTheKeyboardPicker() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        DockAppearance(opacity: 0).save(defaults: f.defaults)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let target = try screen.find("底板材质", at: "shelf-material", page: .displays, in: f)
+        let shelf = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            XCTAssertFalse(target.enabled)
+            XCTAssertEqual(shelf.alphaValue, 1)
+            XCTAssertFalse(try screen.find("背景不透明度", at: "shelf-material", page: .displays, in: f).enabled)
+            XCTAssertTrue(screen.ui.controls(NSTextField.self).contains { $0.stringValue == DockShelfMaterial.reducedHint })
+            return
+        }
+        let picker = try XCTUnwrap(target.control as? NSSegmentedControl)
+        XCTAssertEqual(picker.label(forSegment: 0), "半透明")
+        XCTAssertEqual(picker.label(forSegment: 1), "实色")
+        XCTAssertEqual(picker.selectedSegment, 0)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        XCTAssertEqual(shelf.alphaValue, 0)
+        // 原生分段控件用方向键移焦，空格确认。
+        func selectSegment(_ arrow: String, code: UInt16) throws {
+            screen.window.sendEvent(try screen.event(arrow, code, flags: [.numericPad, .function]))
+            try screen.key(" ", 49)
+        }
+        try selectSegment("\u{f703}", code: 124)
+        XCTAssertEqual(picker.selectedSegment, 1)
+        XCTAssertEqual(shelf.alphaValue, 1)
+        let opacity = try screen.find("背景不透明度", at: "shelf-material", page: .displays, in: f)
+        XCTAssertTrue(opacity.control === picker)
+        XCTAssertTrue(screen.ui.controls(NSTextField.self).contains { $0.stringValue.contains("切回“半透明”") })
+        _ = try screen.find("实色", at: "shelf-material", page: .displays, in: f)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        try selectSegment("\u{f702}", code: 123)
+        XCTAssertEqual(picker.selectedSegment, 0)
+        XCTAssertEqual(shelf.alphaValue, 0)
+        XCTAssertTrue(try screen.find("背景不透明度", at: "opacity", page: .displays, in: f).enabled)
+        XCTAssertFalse(screen.settings.controller.includePrimaryScreen)
+    }
+
     func testAppearancePreviewIsVisibleWithoutCopiesAndBackgroundIsOnlyASample() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

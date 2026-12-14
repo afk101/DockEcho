@@ -127,6 +127,10 @@ final class DockWindow: NSPanel {
 
     func resetHover() { root.icons.resetHover() }
 
+    func updateShelfMaterial(_ style: DockStyle) {
+        root.updateShelfMaterial(style)
+    }
+
     func updateBadges(_ labels: [String: String], mode: NotificationBadgeMode = .number) {
         guard !badgesRetired else { return }
         root.icons.updateBadges(labels, mode: mode)
@@ -422,6 +426,7 @@ final class DockController: ObservableObject {
         let workspace = NSWorkspace.shared
         let oldStyle = style
         style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
+                          shelfMaterial: DockShelfMaterial.load(defaults: defaults),
                           reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
                           reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
         let previous = profiles
@@ -461,7 +466,15 @@ final class DockController: ObservableObject {
         return !changes.isEmpty
     }
 
+    /// 材质切换只重绘已有底板，不重建图标、不启动底图或窗口采样。
+    @objc private func refreshShelfMaterial() {
+        style.shelfMaterial = DockShelfMaterial.load(defaults: defaults)
+        for window in windows.values { window.updateShelfMaterial(style) }
+    }
+
     func observeDisplayPreferences() {
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshShelfMaterial),
+                                               name: DockShelfMaterial.didChange, object: defaults)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences(_:)),
                                                name: DisplayPreferenceConstants.didChange, object: defaults)
         NSWorkspace.shared.notificationCenter.addObserver(

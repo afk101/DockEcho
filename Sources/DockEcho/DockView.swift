@@ -352,13 +352,10 @@ final class IconsView: NSView, NSMenuDelegate {
 
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
 
-        let ink = style.indicatorInk
-        dotColor = ink.withAlphaComponent(DisplayPreferenceConstants.indicatorOpacity).cgColor
         for item in items {
             switch item.kind {
             case .separator:
                 let line = CALayer()
-                line.backgroundColor = ink.withAlphaComponent(0.35).cgColor
                 layer?.insertSublayer(line, below: tipBox)
                 tileLayers.append(line)
                 dotLayers.append(nil)
@@ -377,14 +374,42 @@ final class IconsView: NSView, NSMenuDelegate {
                 updateCountLayer(at: tileLayers.count - 1)
 
                 let dot = CALayer()
-                dot.backgroundColor = dotColor
                 dot.isHidden = !(item.isRunning && metrics.settings.showIndicators)
                 layer?.insertSublayer(dot, below: tipBox)
                 dotLayers.append(dot)
             }
         }
         tipText.contentsScale = scale
+        updateIndicatorInk()
         updateActiveApp()
+    }
+
+    func updateShelfMaterial(_ material: DockShelfMaterial) {
+        style.shelfMaterial = material
+        if style.appearance.theme == .system { updateIndicatorInk() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if style.usesSolidShelf && style.appearance.theme == .system { updateIndicatorInk() }
+    }
+
+    /// 系统主题下，原材质为深色 HUD，实色则可能是浅色。只改对比色，保留图层、标记和点击状态。
+    private func updateIndicatorInk() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let ink = style.indicatorInk
+            dotColor = ink.withAlphaComponent(DisplayPreferenceConstants.indicatorOpacity).cgColor
+            for (index, dot) in dotLayers.enumerated() {
+                if items[index].kind == .separator {
+                    tileLayers[index]?.backgroundColor = ink.withAlphaComponent(0.35).cgColor
+                } else if index != markedIndex || activeMark != .accentLine {
+                    dot?.backgroundColor = dotColor
+                }
+            }
+        }
+        CATransaction.commit()
     }
 
     override func viewDidChangeBackingProperties() {
@@ -1068,8 +1093,8 @@ final class DockShelfView: NSVisualEffectView {
     func configure(style: DockStyle, metrics: DockMetrics) {
         self.style = style
         material = style.appearance.theme == .system ? .hudWindow : .popover
-        state = style.reduceTransparency ? .inactive : .active
-        alphaValue = style.reduceTransparency ? 1 : style.appearance.opacity
+        state = style.usesSolidShelf ? .inactive : .active
+        alphaValue = style.usesSolidShelf ? 1 : style.appearance.opacity
         radius = style.appearance.cornerRadius ?? metrics.cornerRadius
         updateTint()
         needsLayout = true
@@ -1089,12 +1114,12 @@ final class DockShelfView: NSVisualEffectView {
         let opacity = style.appearance.theme == .system ? 0 : DisplayPreferenceConstants.tintOpacity
         effectiveAppearance.performAsCurrentDrawingAppearance {
             tint.layer?.backgroundColor = NSColor.windowBackgroundColor
-                .withAlphaComponent(style.reduceTransparency ? 1 : opacity).cgColor
+                .withAlphaComponent(style.usesSolidShelf ? 1 : opacity).cgColor
         }
     }
 }
 
-/// Window content: blurred shelf with the icons on top.
+/// Window content: translucent or solid shelf with the icons on top.
 final class DockRootView: NSView {
     private let shelf = DockShelfView()
     var shelfFrame: NSRect { shelf.frame.intersection(bounds) }
@@ -1116,6 +1141,11 @@ final class DockRootView: NSView {
         }
         shelf.configure(style: style, metrics: icons.metrics)
         needsLayout = true
+    }
+
+    func updateShelfMaterial(_ style: DockStyle) {
+        shelf.configure(style: style, metrics: icons.metrics)
+        icons.updateShelfMaterial(style.shelfMaterial)
     }
 
     override func layout() {

@@ -33,7 +33,9 @@ final class DisplayRenderingTests: XCTestCase {
             XCTAssertEqual(sample.material, real.material)
             XCTAssertEqual(sample.state, real.state)
             XCTAssertEqual(sample.alphaValue, real.alphaValue)
-            XCTAssertEqual(sample.alphaValue, style.reduceTransparency ? 1 : style.appearance.opacity)
+            let solid = style.reduceTransparency || style.shelfMaterial == .solid
+            XCTAssertEqual(sample.alphaValue, solid ? 1 : style.appearance.opacity)
+            XCTAssertEqual(sample.state, solid ? .inactive : .active)
             XCTAssertEqual(sample.layer?.cornerRadius, real.layer?.cornerRadius)
             XCTAssertEqual(sample.bounds.width, real.bounds.width, accuracy: 1)
             XCTAssertEqual(sample.bounds.height, real.bounds.height, accuracy: 1)
@@ -50,6 +52,15 @@ final class DisplayRenderingTests: XCTestCase {
         _ = try render(reduced, badge: .dot)
         XCTAssertEqual(real.state, .inactive)
         XCTAssertEqual(real.layer?.cornerRadius, 36)
+        _ = try render(clear, badge: .number)
+        XCTAssertEqual(real.alphaValue, 0)
+        for theme in [DockAppearance.Theme.light, .dark] {
+            let appearance = DockAppearance(theme: theme, opacity: 0, cornerRadius: 14, showsWindowCounts: true)
+            let solid = DockStyle(appearance: appearance, shelfMaterial: .solid)
+            _ = try render(solid, badge: .number)
+            // 同一张合成图同时检查底板内部不透底、圆角外透明、通知和计数仍可见。
+            _ = try renderCopy(settings: DockSettings(magnification: true), style: solid, defaults: defaults)
+        }
     }
 
     @MainActor func testLightAndDarkPagesAndCopies() throws {
@@ -72,7 +83,7 @@ final class DisplayRenderingTests: XCTestCase {
             style.save(defaults: defaults)
             let page = try renderPage(defaults: defaults, displays: displays, style: style)
             let copy = try renderCopy(settings: profile.applying(to: DockSettings(magnification: true, largeSize: 128)),
-                                      style: DockStyle(appearance: DockAppearance.load(defaults: defaults)))
+                                      style: DockStyle(appearance: DockAppearance.load(defaults: defaults)), defaults: defaults)
             pages.append(try encode(page, name: "settings-" + style.theme.rawValue))
             copies.append(try encode(copy, name: "copy-" + style.theme.rawValue))
         }
@@ -161,8 +172,8 @@ final class DisplayRenderingTests: XCTestCase {
         return bitmap
     }
 
-    @MainActor private func renderCopy(settings: DockSettings, style: DockStyle) throws -> NSBitmapImageRep {
-        let window = DockWindow()
+    @MainActor private func renderCopy(settings: DockSettings, style: DockStyle, defaults: UserDefaults) throws -> NSBitmapImageRep {
+        let window = DockWindow(defaults: defaults)
         let apps = ["/System/Library/CoreServices/Finder", "/Applications/Safari", "/System/Applications/Messages",
                     "/System/Applications/Notes", "/System/Applications/Photos", "/System/Applications/Mail"]
         let items = apps.map { path in
@@ -198,7 +209,8 @@ final class DisplayRenderingTests: XCTestCase {
         let image = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
         let x = Int((shelf.frame.minX + 8 - crop.minX) * scale)
         let color = try XCTUnwrap(image.colorAt(x: x, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB))
-        XCTAssertEqual(color.alphaComponent, style.appearance.opacity, accuracy: 0.02)
+        let solid = style.reduceTransparency || style.shelfMaterial == .solid
+        XCTAssertEqual(color.alphaComponent, solid ? 1 : style.appearance.opacity, accuracy: 0.02)
         if style.appearance.theme == .light {
             XCTAssertGreaterThan(color.redComponent, 0.65)
         } else {

@@ -32,6 +32,63 @@ final class SampleDock: DockMonitoring, DockCovering {
 }
 
 final class DisplayLifecycleTests: XCTestCase {
+    @MainActor func testMaterialRefreshKeepsTheSameCopyIconBadgeAndPendingClick() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let dock = SampleDock(id: ScreenGeometry.displayID(screen))
+        var shown = [DockWindow]()
+        let host = DockController(realDock: dock, defaults: defaults, cover: dock) { shown.append($0) }
+        host.connectedScreens = { [screen] }
+        host.observeDisplayPreferences()
+        DockAppearance(opacity: 0.67).save(defaults: defaults)
+        let model = DisplaySettingsModel(defaults: defaults, displays: [])
+        model.shelfMaterial = .solid
+        XCTAssertTrue(shown.isEmpty)
+        XCTAssertNil(dock.requested)
+        defaults.set(true, forKey: "includePrimaryScreen")
+        host.applyDockSnapshot(DockSettings(), items: [DockPreviewSample.messages])
+        dock.ready(true)
+        let window = try XCTUnwrap(shown.first)
+        let root = try XCTUnwrap(window.contentView as? DockRootView)
+        let shelf = try XCTUnwrap(root.subviews.compactMap { $0 as? DockShelfView }.first)
+        XCTAssertEqual(shelf.alphaValue, 1)
+        window.appearance = NSAppearance(named: .aqua)
+        window.updateBadges([DockPreviewSample.messages.id: "3"])
+        root.layoutSubtreeIfNeeded()
+        let icons = root.icons
+        let layers = try XCTUnwrap(icons.layer?.sublayers)
+        let tile = try XCTUnwrap(layers.first { $0.contents != nil })
+        let image = try XCTUnwrap(tile.contents) as AnyObject
+        let dot = try XCTUnwrap(layers.first { $0.contents == nil && $0.zPosition == 0 })
+        let ink = dot.backgroundColor
+        var opened: [String] = []
+        icons.mouseShortcuts.actions = MouseActions()
+        icons.mouseShortcuts.actions.activate = { item, _ in opened.append(item.id) }
+        func click(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: tile.frame.midX, y: tile.frame.midY),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        icons.mouseDown(with: try click(.leftMouseDown))
+        model.shelfMaterial = .translucent
+        icons.mouseUp(with: try click(.leftMouseUp))
+        XCTAssertEqual(opened, [DockPreviewSample.messages.id])
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            XCTAssertEqual(shelf.alphaValue, 0.67, accuracy: 0.001)
+            XCTAssertNotEqual(dot.backgroundColor, ink)
+        }
+        model.shelfMaterial = .solid
+        XCTAssertEqual(dot.backgroundColor, ink)
+        XCTAssertEqual(shelf.alphaValue, 1)
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(icons.layer?.sublayers, layers)
+        XCTAssertTrue(tile.contents as AnyObject? === image)
+        XCTAssertNil(host.countRefresh)
+    }
+
     @MainActor func testScreenPrivacyStopsTheBackdropAndRequiresANewFirstFrame() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)

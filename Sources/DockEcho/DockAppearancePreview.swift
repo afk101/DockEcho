@@ -22,7 +22,7 @@ struct DockAppearancePreview: View {
 
     var body: some View {
         let selection = Binding(get: { background ?? scheme }, set: { background = $0 })
-        SettingsRow("外观预览", detail: "横排示例，实际效果随桌面背景变化。") {
+        SettingsRow("外观预览", detail: "横排示例，背景仅用于预览。") {
             Picker("示例背景", selection: selection) {
                 Text("浅色背景").tag(ColorScheme.light)
                 Text("深色背景").tag(ColorScheme.dark)

@@ -113,12 +113,15 @@ struct DockAppearance: Codable, Equatable {
 /// Accessibility overrides are applied at display time, never written to preferences.
 struct DockStyle: Equatable {
     var appearance = DockAppearance()
+    var shelfMaterial = DockShelfMaterial.translucent
     var reduceMotion = false
     var reduceTransparency = false
 
+    var usesSolidShelf: Bool { reduceTransparency || shelfMaterial == .solid }
+
     // The original HUD material is dark. Tinted and opaque shelves follow their appearance.
     var indicatorInk: NSColor {
-        reduceTransparency || appearance.theme != .system ? .labelColor : .white
+        usesSolidShelf || appearance.theme != .system ? .labelColor : .white
     }
 
     func applying(to settings: DockSettings) -> DockSettings {

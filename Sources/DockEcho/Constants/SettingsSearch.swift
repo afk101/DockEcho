@@ -100,7 +100,8 @@ enum SettingsSearchIndex {
         let style = "所有副本的外观"
         add("appearance-preview", .displays, style, "外观预览", "模拟 示例背景")
         add("theme", .displays, style, "主题", "浅色 深色 跟随系统")
-        add("opacity", .displays, style, "背景不透明度", "透明度")
+        add(DockShelfMaterial.searchKey, .displays, style, DockShelfMaterial.title, "半透明 实色 磨砂 降低透明度")
+        add("opacity", .displays, style, "背景不透明度", "透明度", after: DockShelfMaterial.searchKey)
         add("radius", .displays, style, "圆角")
         add("active-mark", .displays, style, ActiveAppMark.title, "前台应用标记 运行点 强调色短线 指示器")
         add("counts", .displays, style, "显示窗口数量", "角标 计数")

@@ -38,6 +38,28 @@ enum DisplayPreferenceConstants {
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
 }
 
+/// 仅保存在本机。迁移 v1 严格校验旧外观属性表，不能向其中追加字段。
+enum DockShelfMaterial: String {
+    case translucent, solid
+
+    static let key = "dockShelfMaterial"
+    static let didChange = Notification.Name("DockEchoShelfMaterialDidChange")
+    static let searchKey = "shelf-material"
+    static let title = "底板材质"
+    static let reducedHint = "系统已开启“降低透明度”，暂用实色底板。"
+    static let opacityHint = "半透明时恢复此值。"
+
+    static func load(defaults: UserDefaults) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .translucent
+    }
+
+    func save(defaults: UserDefaults) {
+        if self == .translucent { defaults.removeObject(forKey: Self.key) }
+        else { defaults.set(rawValue, forKey: Self.key) }
+        NotificationCenter.default.post(name: Self.didChange, object: defaults)
+    }
+}
+
 enum DockPreviewSample {
     static let metrics = DockMetrics(settings: DockSettings(tileSize: 56))
     static let front = app(TrashMenuConstants.finderURL, running: true)

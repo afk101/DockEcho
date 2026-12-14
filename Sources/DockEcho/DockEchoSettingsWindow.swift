@@ -198,6 +198,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func explanation(for item: SettingsSearchItem, at target: SettingsSearchItem, enabled: Bool) -> String {
+        if target.key == DockShelfMaterial.searchKey {
+            guard enabled else { return DockShelfMaterial.reducedHint }
+            return item.key == "opacity" ? "要调整不透明度，请将底板材质切回“半透明”。" : ""
+        }
         guard enabled else { return "“\(target.title)”当前不可用。" }
         guard target.key != item.key else { return "" }
         switch target.key {

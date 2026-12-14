@@ -47,6 +47,7 @@ final class SettingsImportTests: XCTestCase {
             target.set("originalScreen", forKey: "mouseMiddleClickAction")
             target.set(["/Users/Mock/Project"], forKey: "launchGroups.v1")
             target.set("ScreenMarker-127", forKey: "displaySettings.LOCAL")
+            DockShelfMaterial.solid.save(defaults: target)
             DockAppearance(opacity: 0.93, cornerRadius: 3).save(defaults: target)
             let registrar = TestShortcutRegistrar()
             registrar.rejected[blocked] = .conflict
@@ -95,6 +96,7 @@ final class SettingsImportTests: XCTestCase {
         defer { manager.stop() }
         XCTAssertEqual(DockAppearance.load(defaults: reopened),
                        DockAppearance(theme: .dark, opacity: 0.93, cornerRadius: 3, showsWindowCounts: true))
+        XCTAssertEqual(DockShelfMaterial.load(defaults: reopened), .solid)
         XCTAssertEqual(MouseGesture.scrollUp.action(in: reopened), .nextWindow)
         XCTAssertEqual(MouseGesture.middleClick.action(in: reopened), .originalScreen)
         XCTAssertEqual(settings.previews.mode, .list)
