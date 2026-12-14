@@ -161,6 +161,8 @@ struct DisplaySettingsPage: View {
             .frame(width: DisplayPreferenceConstants.displayPickerWidth)
             .disabled(model.displays.count == 1)
         }
+        .environment(\.settingsSearchPage, nil)
+        .settingsSearchTarget("screen")
     }
 
     @ViewBuilder

@@ -40,7 +40,8 @@ struct RunningExclusionSettings: View {
                     }.fixedSize()
                     Spacer()
                     SettingsButton(title: Labels.addTitle, label: Labels.addLabel, action: add)
-                        .fixedSize().disabled(!profile.hidesRunningApps)
+                        .fixedSize().settingsSearchTarget("add-running-exclusion")
+                        .disabled(!profile.hidesRunningApps)
                 }
                 Text(issue ?? detail)
                     .font(.callout).foregroundStyle(.secondary)

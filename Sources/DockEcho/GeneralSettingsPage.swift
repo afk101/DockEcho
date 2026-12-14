@@ -98,7 +98,7 @@ struct FitExceptionSettings: View {
                 SettingsRow("例外应用", detail: "演示保护已开启，名单已隐藏。") { EmptyView() }
             } else if let exceptions {
                 controls(exceptions).disabled(!enabled)
-                if enabled && expanded { rows(exceptions) }
+                if enabled && expanded { rows(exceptions).environment(\.settingsSearchPage, nil) }
             } else {
                 SettingsRow("例外应用", detail: "无法读取名单，已暂停自动留边。原名单未更改。") { EmptyView() }
             }

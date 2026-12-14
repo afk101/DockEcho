@@ -56,6 +56,7 @@ struct ShelfFolderSettings: View {
             SettingsButton(title: C.add) { add(to: shelf) }.fixedSize()
                 .disabled(request != nil || shelf.folders.count >= C.limit)
         }
+        .settingsSearchTarget("shelf-add")
         let titles = shelf.titles
         ForEach(Array(shelf.folders.enumerated()), id: \.element.id) { index, folder in
             let title = titles[folder.url] ?? folder.url.lastPathComponent

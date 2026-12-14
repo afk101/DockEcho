@@ -206,6 +206,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         let pageContent = page(for: category)
         let scroll = ScrollView {
             pageContent
+                .environment(\.settingsSearchPage, category)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, SettingsWindowLayout.margin)
                 .padding(.bottom, SettingsWindowLayout.margin)
@@ -337,6 +338,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 
     private func configureCustomInput() {
         custom.delegate = self
+        custom.identifier = .init(SettingsSearchStyle.customLimitID)
         custom.font = SettingsWindowFont.value
         custom.setAccessibilityLabel(SettingsWindowText.custom)
         custom.setAccessibilityHelp(SettingsWindowText.customHelp)

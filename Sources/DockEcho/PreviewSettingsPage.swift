@@ -96,6 +96,7 @@ struct PreviewSettingsPage: View {
                     Text("悬停显示").tag(PreviewMinimizeVisibility.hover)
                     Text("常显").tag(PreviewMinimizeVisibility.always)
                 }
+                .settingsSearchTarget("minimize-style")
                 .disabled(!preferences.minimizeEnabled)
                 .accessibilityLabel("最小化／还原按钮显示方式")
             }

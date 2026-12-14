@@ -54,6 +54,7 @@ struct ReleaseSettingsGroup: View {
                 }
                 .disabled(updates.checking)
             }
+            .settingsSearchTarget("updates")
             if let page = updates.result?.pageURL {
                 Divider()
                 SettingsRow("GitHub · afk101/DockEcho") {

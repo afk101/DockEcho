@@ -114,6 +114,7 @@ struct LauncherCard: View {
                     selection = PresentationRequest(defaults: defaults)
                     choosing = true
                 }
+                    .settingsSearchTarget("launcher-pins")
                     .disabled(apps.count >= LauncherConstants.limit)
                 Spacer()
                 Text("\(apps.count) / \(LauncherConstants.limit)")

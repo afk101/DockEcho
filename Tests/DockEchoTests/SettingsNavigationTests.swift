@@ -84,7 +84,9 @@ final class SettingsNavigationTests: XCTestCase {
         }
 
         try arrow(NSDownArrowFunctionKey, keyCode: 125)
-        let field = try XCTUnwrap(descendants(content).compactMap { $0 as? NSTextField }.first { $0.isEditable })
+        let field = try XCTUnwrap(descendants(content).compactMap { $0 as? NSTextField }.first {
+            $0.identifier?.rawValue == SettingsSearchStyle.customLimitID
+        })
         let picker = try XCTUnwrap(descendants(content).compactMap { $0 as? NSPopUpButton }.first)
         XCTAssertEqual(picker.selectedTag(), 5)
         XCTAssertTrue(picker.selectItem(withTag: 0))

@@ -73,7 +73,9 @@ struct PreviewPrivacySettingsPage: View {
             SettingsButton(title: "查看应用和显示器限制") { concealedLists = false }
         } else {
             applications.disabled(privacy.rules.invalidLists)
-            displays.disabled(privacy.rules.invalidLists)
+            displays.environment(\.settingsSearchPage, nil)
+                .settingsSearchTarget("exclude-screen")
+                .disabled(privacy.rules.invalidLists)
         }
     }
 
@@ -90,6 +92,7 @@ struct PreviewPrivacySettingsPage: View {
                         privacy.excludeApp(id, false)
                     }.fixedSize()
                 }
+                .environment(\.settingsSearchPage, nil)
             }
         }
     }

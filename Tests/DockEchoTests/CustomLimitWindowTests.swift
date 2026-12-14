@@ -36,7 +36,7 @@ final class CustomLimitWindowTests: XCTestCase {
         let views = descendants(content)
         let picker = try XCTUnwrap(views.compactMap { $0 as? NSPopUpButton }.first)
         let fields = views.compactMap { $0 as? NSTextField }
-        let field = try XCTUnwrap(fields.first { $0.isEditable })
+        let field = try XCTUnwrap(fields.first { $0.identifier?.rawValue == SettingsSearchStyle.customLimitID })
         let feedback = try XCTUnwrap(fields.first { $0.stringValue == SettingsWindowText.customHelp })
         // The content should stay aligned to the top trailing edge as the window grows.
         let initial = field.convert(field.bounds, to: content)
@@ -97,7 +97,9 @@ final class CustomLimitWindowTests: XCTestCase {
         XCTAssertEqual(defaults.vsCodeRecentProjectLimit, 31)
         navigation.selectRowIndexes(IndexSet(integer: projects), byExtendingSelection: false)
         content.layoutSubtreeIfNeeded()
-        let reopened = descendants(content).compactMap { $0 as? NSTextField }.first { $0.isEditable }
+        let reopened = descendants(content).compactMap { $0 as? NSTextField }.first {
+            $0.identifier?.rawValue == SettingsSearchStyle.customLimitID
+        }
         XCTAssertEqual(reopened?.stringValue, "31")
     }
 }

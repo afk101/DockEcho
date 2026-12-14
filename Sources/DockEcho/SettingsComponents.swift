@@ -28,6 +28,7 @@ struct SettingsGroup<Content: View>: View {
 }
 
 struct SettingsRow<Control: View>: View {
+    @Environment(\.settingsSearchPage) private var page
     private let title: String
     private let detail: String?
     private let control: Control
@@ -51,6 +52,11 @@ struct SettingsRow<Control: View>: View {
             control
         }
         .padding(.vertical, SettingsWindowLayout.rowSpacing)
+        .background {
+            if let item = SettingsSearchIndex.item(on: page, titled: title) {
+                SettingsSearchTarget(key: item.key)
+            }
+        }
     }
 }
 
@@ -100,6 +106,8 @@ struct SettingsButton: NSViewRepresentable {
 
     func updateNSView(_ button: NSButton, context: Context) {
         button.title = title
+        button.identifier = SettingsSearchIndex.item(on: context.environment.settingsSearchPage, titled: title)
+            .map { .init($0.id) }
         if let checked { button.state = checked ? .on : .off }
         if isCancel {
             button.keyEquivalentModifierMask = []

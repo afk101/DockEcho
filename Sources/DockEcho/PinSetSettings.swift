@@ -75,12 +75,14 @@ struct PinSetSettings: View {
             SettingsButton(title: "新建工具集", action: store.create).fixedSize()
         }
         .padding(.vertical, SettingsWindowLayout.rowSpacing)
+        .settingsSearchTarget("global-pins")
     }
 
     @ViewBuilder private func editor(_ group: PinSet) -> some View {
         HStack {
             Text("组名")
             GroupNameField(name: group.name) { store.rename(group.id, to: $0) }
+                .settingsSearchTarget("pin-name")
             SettingsButton(title: "删除组…") { deleting = group.id }.fixedSize()
         }
         .padding(.bottom, SettingsWindowLayout.rowSpacing)

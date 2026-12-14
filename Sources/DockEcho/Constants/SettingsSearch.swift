@@ -9,7 +9,7 @@ struct SettingsSearchItem: Identifiable {
     let aliases: String
     let parent: String?
 
-    var id: String { "dockecho.settings." + key }
+    var id: String { SettingsSearchStyle.prefix + key }
     var path: String { [category?.rawValue, section].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " › ") }
     var label: String { title + "，" + path }
 }
@@ -160,6 +160,12 @@ enum SettingsSearchIndex {
 
     static func item(_ key: String) -> SettingsSearchItem? { items.first { $0.key == key } }
 
+    static func item(on page: SettingsCategory?, titled title: String) -> SettingsSearchItem? {
+        guard let page else { return nil }
+        if page == .system && (title == "登录时启动尚未生效" || title == "无法读取登录项") { return item("login") }
+        return items.first { $0.category == page && $0.title == title }
+    }
+
     // Match every term, in any order. Rank exact labels before partial labels and paths.
     static func results(for query: String, in page: SettingsCategory? = nil) -> [SettingsSearchItem] {
         let terms = normalize(query).split(whereSeparator: \.isWhitespace)
@@ -183,4 +189,12 @@ enum SettingsSearchIndex {
     private static func normalize(_ text: String) -> String {
         text.folding(options: [.widthInsensitive, .caseInsensitive], locale: Locale(identifier: "zh_CN"))
     }
+}
+
+enum SettingsSearchStyle {
+    static let prefix = "dockecho.settings."
+    static let customLimitID = "dockecho.input.custom-limit"
+    static let highlightTime: TimeInterval = 1.8
+    static let highlightStroke: CGFloat = 2
+    static let highlightFill: CGFloat = 0.10
 }
