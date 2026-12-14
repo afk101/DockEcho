@@ -1,42 +1,60 @@
 import AppKit
 import Carbon.HIToolbox
 
+extension DockItem {
+    /// 键盘、分页和“更多”都只打开所选安装，不能按标识转交给另一份正在运行的应用。
+    var exactCopyItem: DockItem? {
+        guard kind == .app else { return self }
+        guard !name.isEmpty, let target = LaunchTarget(copyApplication: url),
+              target.application.identifier == id, target.url.path == url.standardizedFileURL.path,
+              pin == nil || pin == target else { return nil }
+        var exact = self
+        exact.pin = target
+        return exact
+    }
+}
+
 /// 只记当前图标，不保留一个可能已经指向别的应用的下标。每次移动只核验经过的候选项。
 @MainActor
 struct CopySelection {
     let item: DockItem
     let frame: NSRect
     private let installation: LaunchTarget
+    private let position: Int
 
-    private init?(in icons: IconsView, at index: Int) {
-        guard let rect = icons.visibleAppFrame(at: index) else { return nil }
+    private init?(in icons: IconsView, at index: Int, reveal: Bool, expected: LaunchTarget? = nil) {
         let item = icons.items[index]
-        guard !item.name.isEmpty, let target = LaunchTarget(copyApplication: item.url),
-              target.application.identifier == item.id, target.url.path == item.url.standardizedFileURL.path,
-              item.pin == nil || item.pin == target else { return nil }
+        guard item.kind == .app, let target = item.exactCopyItem?.pin, expected == nil || expected == target else { return nil }
+        // 先验身份，再翻页，最后核对真实绘制范围。绝不因跳过失效项短暂切到它所在的页。
+        if reveal { icons.revealForBrowsing(index) }
+        guard let rect = icons.visibleAppFrame(at: index) else { return nil }
         self.item = item
+        position = index
         frame = rect
         installation = target
     }
 
     static func first(in icons: IconsView) -> Self? {
-        for i in icons.items.indices {
-            if let selection = Self(in: icons, at: i) { return selection }
+        let start = icons.pageRange.lowerBound
+        for step in icons.items.indices {
+            let i = (start + step) % icons.items.count
+            if let selection = Self(in: icons, at: i, reveal: true) { return selection }
         }
         return nil
     }
 
     private func index(in icons: IconsView) -> Int? {
-        icons.items.firstIndex {
+        // 同一安装可能同时出现在多格。只有这一格的条目没变时才使用原下标。
+        if icons.items.indices.contains(position), icons.items[position] == item { return position }
+        return icons.items.firstIndex {
             $0.kind == .app && $0.id == item.id && $0.url == item.url &&
                 $0.pin == item.pin && $0.runningOnly == item.runningOnly
         }
     }
 
-    func current(in icons: IconsView) -> Self? {
-        guard let i = index(in: icons), let next = Self(in: icons, at: i),
-              next.installation == installation else { return nil }
-        return next
+    func current(in icons: IconsView, reveal: Bool = false) -> Self? {
+        guard let i = index(in: icons) else { return nil }
+        return Self(in: icons, at: i, reveal: reveal, expected: installation)
     }
 
     func moved(in icons: IconsView, forward: Bool) -> Self? {
@@ -44,7 +62,7 @@ struct CopySelection {
         let count = icons.items.count
         for step in 1..<count {
             let i = (start + (forward ? step : count - step)) % count
-            if let next = Self(in: icons, at: i) { return next }
+            if let next = Self(in: icons, at: i, reveal: true) { return next }
         }
         return self
     }
@@ -88,7 +106,7 @@ final class CopyBrowser: DockPopoverPanel {
     }
 
     func refresh() {
-        guard let icons, icons.browser === self, let screen = screenIfCurrent(), let current = selection.current(in: icons),
+        guard let icons, icons.browser === self, let screen = screenIfCurrent(), let current = selection.current(in: icons, reveal: true),
               screen.frame.contains(current.frame) else { return dismiss() }
         display(current, in: icons, on: screen)
     }
@@ -97,6 +115,9 @@ final class CopyBrowser: DockPopoverPanel {
         selection = next
         let focus = CopyFocus(next, orientation: icons.metrics.orientation, bounds: screen.frame,
                               contrast: icons.increasedContrast)
+        if icons.pages.overflows {
+            focus.setAccessibilityValue("已选中，系统焦点色边框，第 \(icons.page + 1) 页，共 \(icons.pages.ranges.count) 页")
+        }
         appearance = icons.effectiveAppearance
         setFrame(focus.frame, display: false)
         (contentView as? CopyFocus)?.retire()

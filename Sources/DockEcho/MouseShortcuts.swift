@@ -33,7 +33,8 @@ struct MouseScrollFilter {
     var actions = MouseActions.shared
 
     private var scroll = MouseScrollFilter()
-    private var pressed: (id: String, url: URL, gesture: MouseGesture, plain: Bool)?
+    private var pressed: (item: DockItem, gesture: MouseGesture, plain: Bool)?
+    var isPressed: Bool { pressed != nil }
     private var pending: (url: URL, choose: Bool, work: DispatchWorkItem)?
     private static weak var waiting: MouseShortcuts?
     static var waitingForChoice: Bool { waiting?.pending?.choose == true }
@@ -56,14 +57,14 @@ struct MouseScrollFilter {
         guard let item else { return }
         if event.type == .otherMouseDown {
             guard item.kind == .app else { return }
-            pressed = (item.id, item.url, .middleClick, false)
+            pressed = (item, .middleClick, false)
         } else if item.kind == .app, let modifier = modifierGesture(event.modifierFlags) {
-            pressed = (item.id, item.url, modifier, false)
+            pressed = (item, modifier, false)
         } else if item.kind == .app, event.clickCount > 1,
                   MouseGesture.doubleClick.action(in: defaults) != .off {
-            if second { pressed = (item.id, item.url, .doubleClick, false) }
+            if second { pressed = (item, .doubleClick, false) }
         } else {
-            pressed = (item.id, item.url, .click, unmodified(event))
+            pressed = (item, .click, unmodified(event))
         }
     }
 
@@ -81,7 +82,7 @@ struct MouseScrollFilter {
              chooseWindow: @escaping (@escaping () -> Void) -> Bool = { _ in false }) {
         guard let press = pressed, (event.type == .otherMouseUp) == (press.gesture == .middleClick) else { return }
         pressed = nil
-        guard let item, press.id == item.id, press.url == item.url else { return }
+        guard let item, press.item.id == item.id, press.item.url == item.url, press.item.pin == item.pin else { return }
         if item.opensPanel { return showPanel(item) }
         guard item.kind == .app else { return actions.activate(item, screen) }
         guard press.gesture == .click else {

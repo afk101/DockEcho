@@ -208,3 +208,11 @@ enum DockPreviewSample {
         return DockItem(id: name, url: url, name: name, isRunning: running, kind: .app)
     }
 }
+
+enum DockPaging {
+    static let button: CGFloat = 24
+    static let label: CGFloat = 36
+    static let length = button * 2 + label
+    static let digit: CGFloat = 11
+    static let more = "更多"
+}

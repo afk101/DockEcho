@@ -97,8 +97,51 @@ final class IconSpacingTests: XCTestCase {
         for length: CGFloat in [1384, 1383] {
             let screen = SampleScreen(0xBA09, NSRect(x: 4000, y: 0, width: length, height: 800))
             window.update(items: tiles(73), settings: DockSettings(iconSpacing: .loose), on: screen)
-            XCTAssertEqual(window.iconLayout?.overflows, length < 1384)
+            let root = try XCTUnwrap(window.contentView as? DockRootView)
+            root.layoutSubtreeIfNeeded()
+            // 1383 点只需收窄非交互留白。仍要有 73 个可点的完整图标。
+            XCTAssertEqual(root.icons.metrics.overflows(root.icons.items, available: length), length < 1384)
+            XCTAssertEqual(window.iconLayout?.overflows, false)
+            XCTAssertEqual((0..<73).compactMap { root.icons.visibleAppFrame(at: $0) }.count, 73)
         }
+    }
+
+    func testPageCannotChangeWhileTrackingAndDragCannotRetargetAfterReflow() throws {
+        _ = NSApplication.shared
+        let window = DockWindow(defaults: defaults)
+        let drag = FileDrag()
+        defer { window.close(); drag.draggingPasteboard.releaseGlobally() }
+        let screen = SampleScreen(28, NSRect(x: 0, y: 0, width: 121, height: 240))
+        let finder = DockItem(id: TrashMenuConstants.finderID, url: TrashMenuConstants.finderURL,
+                              name: "Finder", isRunning: true, kind: .app)
+        var list = Array(repeating: finder, count: 12)
+        window.update(items: list, settings: DockSettings(), on: screen)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let icons = try XCTUnwrap((window.contentView as? DockRootView)?.icons)
+        let rect = try XCTUnwrap(icons.visibleAppFrame(at: 0))
+        let p = window.convertPoint(fromScreen: NSPoint(x: rect.midX, y: rect.midY))
+        let menu = try XCTUnwrap(icons.menu(for: event(.rightMouseDown, in: window, at: p)))
+        icons.menuWillOpen(menu)
+        icons.turnPage(to: 1)
+        XCTAssertEqual(icons.page, 0)
+        icons.menuDidClose(menu)
+        icons.mouseDown(with: try event(.leftMouseDown, in: window, at: p))
+        icons.turnPage(to: 1)
+        XCTAssertEqual(icons.page, 0)
+        icons.mouseShortcuts.cancel()
+        icons.turnPage(to: 1)
+        XCTAssertEqual(icons.page, 1)
+        XCTAssertTrue(menu.items.isEmpty)
+        drag.draggingLocation = p
+        drag.draggingDestinationWindow = window
+        XCTAssertTrue(drag.draggingPasteboard.writeObjects([FileManager.default.temporaryDirectory as NSURL]))
+        XCTAssertEqual(icons.draggingEntered(drag), .copy)
+        icons.turnPage(to: 2)
+        XCTAssertEqual(icons.page, 1)
+        list[icons.pageRange.lowerBound] = DockItem(id: "trash", url: finder.url, name: "Trash", isRunning: false, kind: .trash)
+        window.update(items: list, settings: DockSettings(), on: screen)
+        XCTAssertEqual(icons.draggingUpdated(drag), [])
+        icons.draggingEnded(drag)
     }
 
     func testOnlyChangedCopyRefitsAndOnlyCurrentLayoutIsReported() throws {
@@ -147,20 +190,38 @@ final class IconSpacingTests: XCTestCase {
         host.applyDockSnapshot(system, items: tiles(4))
         XCTAssertEqual(host.iconLayout(for: a)?.size, 64)
         XCTAssertEqual(host.iconLayout(for: b)?.size, 48)
-        let overflow = tiles(80)
+        let apps = ToolApplications()
+        defer { apps.clean() }
+        let fixture = try apps.make("Paging")
+        let overflow = (0..<80).map { i in
+            DockItem(id: "example.synthetic", url: fixture, name: "App \(i)", isRunning: false, kind: .app)
+        }
         host.applyDockSnapshot(system, items: overflow)
         let result = try XCTUnwrap(host.iconLayout(for: a))
         XCTAssertEqual(result.size, 16)
         XCTAssertTrue(result.overflows)
         XCTAssertEqual(icons.items, overflow)
         copy.contentView?.layoutSubtreeIfNeeded()
-        let visible = try XCTUnwrap(icons.layer?.sublayers?.filter { $0.contents != nil })
-        XCTAssertEqual(visible.filter { icons.bounds.contains($0.frame) }.count, 60)
-        for (i, tile) in visible.enumerated() where icons.bounds.contains(tile.frame) {
-            let p = icons.convert(NSPoint(x: tile.frame.midX, y: tile.frame.midY), to: nil)
-            let menu = icons.menu(for: try event(.rightMouseDown, in: copy, at: p))
-            XCTAssertEqual(menu?.items.first?.title, overflow[i].name)
+        XCTAssertEqual(result.pageCount, 2)
+        var visits = [String]()
+        for page in 0..<result.pageCount {
+            if page > 0 {
+                let next = try XCTUnwrap(icons.pageControls.subviews.compactMap { $0 as? NSButton }.first { $0.tag == 1 })
+                XCTAssertEqual(next.accessibilityRole(), .button)
+                XCTAssertTrue(next.accessibilityPerformPress())
+                XCTAssertFalse(next.accessibilityPerformPress())
+            }
+            let visible = try XCTUnwrap(icons.layer?.sublayers?.filter { $0.contents != nil })
+            XCTAssertEqual(visible.count, icons.pageRange.count)
+            for tile in visible {
+                XCTAssertTrue(icons.visibleRect.contains(tile.frame))
+                let p = icons.convert(NSPoint(x: tile.frame.midX, y: tile.frame.midY), to: nil)
+                let menu = icons.menu(for: try event(.rightMouseDown, in: copy, at: p))
+                visits.append(try XCTUnwrap(menu?.items.first?.title))
+            }
         }
+        XCTAssertEqual(visits, overflow.map(\.name))
+        XCTAssertEqual(other.icons.page, 0)
         host.applyDockSnapshot(system, items: long)
         XCTAssertEqual(host.iconLayout(for: a)?.overflows, false)
         XCTAssertEqual(host.iconLayout(for: a)?.size, 22)

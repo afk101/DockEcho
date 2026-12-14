@@ -122,7 +122,7 @@ final class CopyBrowserTests: XCTestCase {
         }
     }
 
-    func testClippedEndsAreNeverSelectedAndLostSelectionDoesNotJumpSlots() throws {
+    func testArrowsPageThroughFullIconsAndLostSelectionDoesNotJumpSlots() throws {
         let f = ShortcutFixture()
         let apps = ToolApplications()
         defer { apps.clean(); f.cleanUp() }
@@ -133,20 +133,56 @@ final class CopyBrowserTests: XCTestCase {
         copy.contentView?.layoutSubtreeIfNeeded()
         let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
         XCTAssertEqual(copy.iconLayout?.overflows, true)
-        let frames = try XCTUnwrap(icons.layer?.sublayers?.filter { $0.contents != nil }.map(\.frame))
-            .sorted { $0.minX < $1.minX }
-        XCTAssertEqual(frames.count, list.count)
-        let full = frames.indices.filter { icons.visibleRect.contains(frames[$0]) }
-        XCTAssertGreaterThan(try XCTUnwrap(full.first), 0)
-        XCTAssertLessThan(try XCTUnwrap(full.last), list.count - 1)
-        XCTAssertEqual(list.indices.filter { icons.visibleAppFrame(at: $0) != nil }, full)
-        let chosen = try XCTUnwrap(CopySelection.first(in: icons))
-        XCTAssertEqual(chosen.item, list[try XCTUnwrap(full.first)])
-        XCTAssertEqual(chosen.moved(in: icons, forward: false)?.item, list[try XCTUnwrap(full.last)])
-        var shifted = list
-        shifted.swapAt(0, try XCTUnwrap(full.first))
-        copy.update(items: shifted, settings: DockSettings(), on: screen)
+        let first = try XCTUnwrap(CopySelection.first(in: icons))
+        XCTAssertEqual(first.item, list[0])
+        var chosen = first
+        for expected in list.dropFirst() {
+            chosen = try XCTUnwrap(chosen.moved(in: icons, forward: true))
+            XCTAssertEqual(chosen.item, expected)
+            XCTAssertTrue(screen.frame.contains(chosen.frame))
+            XCTAssertEqual(chosen.frame, icons.visibleAppFrame(at: try XCTUnwrap(list.firstIndex(of: expected))))
+        }
+        XCTAssertNil(icons.visibleAppFrame(at: 0))
+        XCTAssertEqual(chosen.moved(in: icons, forward: true)?.item, first.item)
+        XCTAssertEqual(first.moved(in: icons, forward: false)?.item, list.last)
+        copy.update(items: Array(list.dropLast()), settings: DockSettings(), on: screen)
         XCTAssertNil(chosen.current(in: icons))
+    }
+
+    func testMoreMenuUsesFilteredModelAndRetiresOldInstallationsAndTitles() throws {
+        let f = ShortcutFixture(), apps = ToolApplications()
+        defer { apps.clean(); f.cleanUp() }
+        let copy = window(f)
+        defer { copy.close() }
+        let screen = SampleScreen(28, NSRect(x: 0, y: 0, width: 52, height: 240))
+        let a = try application(apps, "甲"), b = try application(apps, "乙")
+        func tile(_ kind: DockItem.Kind, _ name: String) -> DockItem {
+            DockItem(id: name, url: apps.root, name: name, isRunning: false, kind: kind)
+        }
+        let list = [a, tile(.separator, ""), tile(.folder, "私人文件"), b, tile(.trash, "Trash")]
+        copy.update(items: list, settings: DockSettings(), on: screen)
+        let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
+        XCTAssertTrue(icons.pages.usesMore)
+        XCTAssertNil(icons.visibleAppFrame(at: 0))
+        let menu = try XCTUnwrap(icons.moreMenu())
+        XCTAssertEqual(menu.items.map(\.title), ["甲", "私人文件", "乙", "Trash"])
+        icons.mouseShortcuts.actions = MouseActions()
+        var activated = [URL]()
+        icons.mouseShortcuts.actions.activate = { item, _ in
+            if let url = item.pin?.url { activated.append(url) }
+        }
+        menu.performActionForItem(at: 2)
+        XCTAssertEqual(activated, [b.url])
+        let old = try XCTUnwrap(icons.moreMenu())
+        let file = try XCTUnwrap(old.item(at: 1))
+        f.defaults.set(true, forKey: PreviewPrivacyKeys.presentation)
+        copy.update(items: list, settings: DockSettings(), on: screen)
+        XCTAssertTrue(old.items.isEmpty)
+        XCTAssertNil(file.representedObject)
+        XCTAssertNil(file.action)
+        XCTAssertTrue(file.title.isEmpty)
+        XCTAssertEqual(icons.moreMenu()?.items.map(\.title), ["应用 1", "应用 2", "Trash"])
+        XCTAssertEqual(activated, [b.url])
     }
 
     func testReorderPreservesInstallationButMatchingIDOrReplacedBinaryIsNotEnough() throws {

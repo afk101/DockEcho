@@ -35,7 +35,8 @@ final class DockWindow: NSPanel {
     struct IconLayout: Equatable {
         let screenFrame: NSRect
         let size: CGFloat
-        let overflows: Bool
+        let pageCount: Int
+        var overflows: Bool { pageCount != 1 }
     }
 
     private(set) var iconLayout: IconLayout?
@@ -97,7 +98,13 @@ final class DockWindow: NSPanel {
 
     override func orderOut(_ sender: Any?) {
         root.icons.browser?.dismiss()
+        root.icons.cancelPagingInteraction()
         super.orderOut(sender)
+    }
+
+    func screenWillChange() {
+        clearOverlap()
+        root.icons.cancelPagingInteraction()
     }
 
     func update(items source: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
@@ -115,6 +122,9 @@ final class DockWindow: NSPanel {
         let magnificationOnly = sameStrip && fitted.tileSize == settings.tileSize
             && fitted.iconSpacing == settings.iconSpacing
 
+        let wasPaged = root.icons.pages.overflows
+        let changedStrip = items != newItems || screenFrame != screen.frame ||
+            settings.orientation != fitted.orientation || settings.iconSpacing != fitted.iconSpacing
         items = newItems
         reduceMotion = style.reduceMotion
         screenFrame = screen.frame
@@ -122,14 +132,14 @@ final class DockWindow: NSPanel {
         let wasAutohide = settings.autohide && overlapShelf == nil
         settings = fitted
         metrics = DockMetrics(settings: fitted)
-        iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: screenFrame, size: metrics.base,
-                                                        overflows: metrics.overflows(newItems, available: available))
         let wasHovering = root.icons.hovering
         if magnificationOnly {
             root.icons.updateMagnification(fitted)
         } else {
-            root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style)
+            root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style, available: available)
         }
+        iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: screenFrame, size: metrics.base,
+                                                        pageCount: root.icons.pages.ranges.count)
 
         let length = min(metrics.windowLength(newItems), available)
         let thickness = min(metrics.thickness, vertical ? screen.frame.width : screen.frame.height)
@@ -150,7 +160,10 @@ final class DockWindow: NSPanel {
 
         configureVisibility(hideOnOverlap: hideOnOverlap, wasAutohide: wasAutohide)
 
-        if wasHovering && isRevealed {
+        if changedStrip && (wasPaged || root.icons.pages.overflows) {
+            // 屏幕或模型变化后，同一点可能已经属于别的项目。等指针重新移动。
+            root.icons.resetHover()
+        } else if wasHovering && isRevealed {
             // Resizing and recentering can move a different slot under a stationary pointer.
             root.layoutSubtreeIfNeeded()
             root.icons.resumeHover(atWindowPoint: convertPoint(fromScreen: mouseLocation()))
@@ -260,7 +273,8 @@ final class DockWindow: NSPanel {
     }
 
     private func zone(depth: CGFloat, extra: CGFloat) -> NSRect {
-        let total = metrics.shelfLength(items) + extra * 2
+        let available = metrics.orientation == .bottom ? shownFrame.width : shownFrame.height
+        let total = min(metrics.shelfLength(items), available) + extra * 2
         switch metrics.orientation {
         case .bottom:
             return NSRect(x: shownFrame.midX - total / 2, y: screenFrame.minY, width: total, height: depth)
@@ -315,7 +329,11 @@ final class DockWindow: NSPanel {
             }
             if root.icons.holdsShelfOpen { leaveSince = nil; return }
         } else if !settings.autohide { return }
-        if root.icons.panels.dragWindows?.owns(self) == true { leaveSince = nil; return }
+        if root.icons.panels.dragWindows?.owns(self) == true ||
+            (root.icons.pages.overflows && (root.icons.browser != nil || root.icons.holdsShelfOpen)) {
+            leaveSince = nil
+            return
+        }
         if isRevealed {
             let active = zone(depth: 4 + metrics.shelfThickness + metrics.overhang + 12, extra: metrics.base)
             // Keep even the ends of the wider reveal zone stable under a stationary pointer.
@@ -656,7 +674,7 @@ final class DockController: ObservableObject {
         panels.browser?.dismiss()
         clearBadges()
         cancelWindowRead()
-        windows.values.forEach { $0.clearOverlap() }
+        windows.values.forEach { $0.screenWillChange() }
         screenWork.forEach { $0.cancel() }
         screenWork = [0.3, 1.5].map { delay in
             let work = DispatchWorkItem { [weak self] in
@@ -845,9 +863,11 @@ final class DockController: ObservableObject {
             guard display.isEnabled, display.pinSetID == profile.preferences.pinSetID else { return nil }
             return screen
         }
-        guard screen() != nil, let first = CopySelection.first(in: icons) else { return }
-        dismissPreviews()
+        guard screen() != nil else { return }
+        if icons.pages.usesMore { return icons.showMore(isCurrent: isCurrent) }
         icons.prepareToBrowse()
+        guard let first = CopySelection.first(in: icons) else { return }
+        dismissPreviews()
         let browser = CopyBrowser(icons: icons, selection: first, screen: screen) { [weak self] item, screen in
             guard let self else { return }
             self.activateItem(item, GeneralPreference.openOnClickedDisplay.value(in: self.defaults) ? screen : nil)
@@ -1000,9 +1020,14 @@ final class DockController: ObservableObject {
         guard change == .all || change == .iconSize || window.items != projected else { return }
         if change == .pins { resetPinHover(in: window) }
         let previous = window.iconLayout
+        let replaced = window.items != projected
         window.update(items: projected, settings: profile.preferences.applying(to: settings), on: screen,
                       centerTiles: cover.coveredDisplay == id, style: profile.preferences.resolvedStyle(style),
                       hideOnOverlap: profile.preferences.hideOnOverlap, resizingIcons: change == .iconSize)
+        if hoverSource === window, replaced || previous != window.iconLayout,
+           previous?.overflows == true || window.iconLayout?.overflows == true {
+            dismissPreviews()
+        }
         if window.iconLayout != previous { objectWillChange.send() }
     }
 

@@ -181,7 +181,11 @@ Select a display and search for **图标间距** (icon spacing). Choose **紧凑
 **标准** (standard, the default) or **宽松** (loose) independently of the shelf style.
 **图标大小** keeps your choice or follows macOS. **实际** shows the resting icon size
 on an existing copy. A long row can shrink to 16 points without changing your setting.
-If it still won't fit, **本屏空间不足** warns that some icons may be clipped.
+If it still won't fit, use the arrows beside the page number at the right of a bottom
+copy or the foot of a side copy. The page belongs to that copy only. Scrolling over
+an app still runs its assigned action, and number shortcuts keep their original slots.
+On a very short edge, **更多** (More) lists the available items instead. The controls
+disappear when the row fits again.
 
 Search for **图标悬停放大** to follow the system Dock (default), turn off icon
 magnification or choose **自定** for this display. **放大倍数** starts at 1.35× and
@@ -245,9 +249,10 @@ To open a pinned app by number, choose modifiers in **系统与快捷键 → 全
 the display under the pointer. Missing apps keep their numbers. System pins and running
 apps outside the set never count. See [examples and limits](docs/settings.md#按数字打开本屏固定应用).
 
-To browse **all visible apps**, including unpinned ones, record **系统与快捷键 → 全局快捷键 → 浏览本屏副本**
+To browse **apps across pages**, including unpinned ones, record **系统与快捷键 → 全局快捷键 → 浏览本屏副本**
 (unassigned by default). Press the shortcut with the pointer on a display that already shows a copy.
-Follow the focus ring and app name: use ←/→ along the bottom or ↑/↓ on either side.
+Start on the current page and follow the focus ring and app name: use ←/→ along the
+bottom or ↑/↓ on either side. If only **更多** fits, the shortcut opens its menu (↑/↓).
 Return opens the selected installation directly. Esc exits without opening anything.
 The selection stays on that display. The shortcut never reveals a hidden copy, takes over the
 macOS Dock or runs during presentation protection. [Details](docs/settings.md#用方向键浏览本屏副本).

@@ -79,6 +79,14 @@ struct DockMetrics {
 final class IconsView: NSView, NSMenuDelegate {
     private(set) var metrics = DockMetrics(settings: DockSettings())
     private(set) var items: [DockItem] = []
+    let pageControls = DockPageControls()
+    private(set) var pages = DockPages([], metrics: DockMetrics(settings: DockSettings()), available: 0)
+    private(set) var page = 0
+    var pageRange: Range<Int> { pages.usesMore ? 0..<0 : pages.ranges[page] }
+    private var pageTiles = [DockItem]()
+    private var generation = 0
+    private var dragSequence: Int?
+    private var retiredDrag: Int?
     let appShortcuts = AppShortcutMenu()
     var projectHistory = ProjectHistory.current
     var projectReceiver = ProjectReceiver()
@@ -128,8 +136,11 @@ final class IconsView: NSView, NSMenuDelegate {
     private weak var pendingSwap: CopyPinSwapMenu?
     private var copyRetired = false
     private weak var tileMenu: NSMenu?
+    private var moreIsCurrent: (() -> Bool)?
     private var dropIndex: Int?
-    var holdsShelfOpen: Bool { trackingMenu != nil || dropIndex != nil }
+    var holdsShelfOpen: Bool {
+        trackingMenu != nil || dropIndex != nil || (pages.overflows && (dragSequence != nil || mouseShortcuts.isPressed))
+    }
     private var dropIdentity: FileDragID?
     private var dropApplication: ApplicationTarget?
     var fileTray: FileTray { panels.fileTray }
@@ -178,7 +189,7 @@ final class IconsView: NSView, NSMenuDelegate {
         bounceObserver = NotificationCenter.default.addObserver(forName: .dockBounce, object: nil, queue: .main) { [weak self] note in
             guard let self, let id = note.object as? String,
                   self.browser == nil, self.metrics.settings.launchAnimation,
-                  self.items.contains(where: { $0.id == id }) else { return }
+                  self.pageTiles.contains(where: { $0.id == id }) else { return }
             self.bounceStart[id] = Date()
             self.driver.start()
         }
@@ -197,13 +208,28 @@ final class IconsView: NSView, NSMenuDelegate {
 
     // MARK: Configuration
 
-    func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
-                   style: DockStyle = DockStyle()) {
+    func cancelPagingInteraction() {
+        guard pages.overflows else { return }
+        retireInteraction()
+        resetHover()
+    }
+
+    private func retireInteraction(willPage: Bool = false) {
+        generation &+= 1
         pendingPin?.retire()
         resetTileMenu()
         mouseShortcuts.cancel()
         if let dock = window as? DockWindow { panels.dragWindows?.removed(dock) }
+        if let dragSequence, pages.overflows || willPage { retiredDrag = dragSequence }
+        dragSequence = nil
         highlightDrop(nil)
+    }
+
+    func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
+                   style: DockStyle = DockStyle(), available: CGFloat = .greatestFiniteMagnitude) {
+        let nextMetrics = DockMetrics(settings: settings)
+        let nextPages = DockPages(newItems, metrics: nextMetrics, available: available)
+        retireInteraction(willPage: nextPages.overflows)
         self.centerTiles = centerTiles
         self.style = style
         updateTipBackground()
@@ -211,9 +237,42 @@ final class IconsView: NSView, NSMenuDelegate {
             hoverAmount = 0
             bounceStart.removeAll()
         }
-        metrics = DockMetrics(settings: settings)
+        metrics = nextMetrics
         items = newItems
-        scales = Array(repeating: 1, count: newItems.count)
+        pages = nextPages
+        page = pages.overflows ? min(page, max(0, pages.ranges.count - 1)) : 0
+        renderPage()
+    }
+
+    private var canNavigate: Bool {
+        !copyRetired && !holdsShelfOpen && panels.dragWindows?.active != true
+    }
+
+    func revealForBrowsing(_ index: Int) {
+        guard !pageRange.contains(index), let next = pages.ranges.firstIndex(where: { $0.contains(index) }) else { return }
+        turnPage(to: next, browsing: true)
+    }
+
+    func turnPage(to next: Int, browsing: Bool = false) {
+        guard canNavigate, next != page, pages.ranges.indices.contains(next) else { return }
+        let previous = generation
+        if !browsing {
+            browser?.dismiss()
+            onPress?()
+        }
+        reportHover(nil)
+        guard generation == previous, canNavigate else { return }
+        retireInteraction()
+        driver.stop()
+        hoverAmount = 0
+        bounceStart.removeAll()
+        page = next
+        renderPage()
+    }
+
+    private func renderPage() {
+        pageTiles = pageRange == items.indices ? items : Array(items[pageRange])
+        scales = Array(repeating: 1, count: pageTiles.count)
         anchor = nil
         tipIndex = nil
         tipText.string = nil
@@ -221,7 +280,9 @@ final class IconsView: NSView, NSMenuDelegate {
         // Keep the last reported index so a pointer now outside can still send .away.
         hoverPoint = nil
         reportedArea = .zero
-        bounceStart = bounceStart.filter { id, _ in newItems.contains { $0.id == id && !$0.isRunning } }
+        bounceStart = bounceStart.filter { id, _ in pageTiles.contains { $0.id == id && !$0.isRunning } }
+        layer?.masksToBounds = pages.overflows
+        pageControls.configure(self)
         rebuildLayers()
         relayout()
         if !bounceStart.isEmpty { driver.start() }
@@ -266,7 +327,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     /// rects 按底栏从左到右、侧栏从上到下排列。用实际绘制区域，不用更宽的鼠标命中区。
     func visibleAppFrame(at index: Int) -> NSRect? {
-        guard items.indices.contains(index), items[index].kind == .app, rects.indices.contains(index),
+        guard pageRange.contains(index), items[index].kind == .app, rects.indices.contains(index),
               let tile = tileLayers[index], tile.contents != nil, !tile.isHidden,
               !rects[index].isEmpty, visibleRect.contains(rects[index]), let window else { return nil }
         return window.convertToScreen(convert(rects[index], to: nil))
@@ -366,7 +427,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// 只在当前副本的图标中找前台应用。运行点可能来自同标识的其他安装，不能只核对 ID。
     private func frontmostIndex() -> Int? {
         guard activeMark != .dot, !items.isEmpty, let app = frontmostApplication(), !app.isHidden else { return nil }
-        return items.firstIndex {
+        return items[pageRange].firstIndex {
             $0.kind == .app && $0.isRunning && MouseWindow.matches(app, $0) &&
                 $0.matchesPin(app.bundleURL, identifier: app.bundleIdentifier)
         }
@@ -405,7 +466,12 @@ final class IconsView: NSView, NSMenuDelegate {
 
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
 
-        for item in items {
+        for (i, item) in items.enumerated() {
+            guard pageRange.contains(i) else {
+                tileLayers.append(nil)
+                dotLayers.append(nil)
+                continue
+            }
             switch item.kind {
             case .separator:
                 let line = CALayer()
@@ -445,6 +511,7 @@ final class IconsView: NSView, NSMenuDelegate {
         let previous = style
         style = next
         browser?.refresh()
+        if previous.increaseContrast != next.increaseContrast { pageControls.configure(self) }
         if previous.reduceTransparency != next.reduceTransparency { updateTipBackground() }
         if previous.appearance.theme != next.appearance.theme || previous.usesSolidShelf != next.usesSolidShelf {
             updateIndicatorInk()
@@ -520,7 +587,7 @@ final class IconsView: NSView, NSMenuDelegate {
     private func computeScales(centers: [CGFloat], originMain: CGFloat) {
         let peak = metrics.maxScale
         let sigma = metrics.base * 1.1
-        for (i, item) in items.enumerated() {
+        for (i, item) in pageTiles.enumerated() {
             guard item.isTile, peak > 1, hoverAmount > 0 else { scales[i] = 1; continue }
             let d = abs(lastMain - (originMain + centers[i]))
             let g = 1 + (peak - 1) * exp(-(d * d) / (2 * sigma * sigma))
@@ -530,11 +597,12 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func currentRects() -> [NSRect] {
         let m = metrics
+        let items = pageTiles
         let (centers, total) = m.baseLayout(items)
         // 普通副本静止时首格贴齐底板起点，覆盖系统 Dock 的副本则居中。
         // 用同一组静止中心计算高斯距离和锚点；进入第一帧不能把整行推到相邻格。
         let cellInset = max(0, m.hPad - m.spacing / 2)
-        let originMain = (mainLength - total) / 2 - (centerTiles || total > mainLength ? 0 : cellInset)
+        let originMain = (mainLength - total) / 2 - (centerTiles || pages.overflows || total > mainLength ? 0 : cellInset)
         computeScales(centers: centers, originMain: originMain)
 
         // Scaled sizes and start positions (unshifted: first item starts at 0)
@@ -592,18 +660,24 @@ final class IconsView: NSView, NSMenuDelegate {
 
     /// Recomputes the geometry and moves the layers (no implicit animations).
     private func relayout() {
-        guard !items.isEmpty, scales.count == items.count, tileLayers.count == items.count else {
-            rects = []
+        guard !pageTiles.isEmpty, scales.count == pageTiles.count, tileLayers.count == items.count else {
+            rects = Array(repeating: .zero, count: items.count)
             tipBox.opacity = 0
             return
         }
-        rects = currentRects()
+        // 非本页没有图层也没有命中；拖放、预览和右键菜单始终传递完整模型的下标。
+        if pageRange != items.indices {
+            rects = Array(repeating: .zero, count: items.count)
+            rects[pageRange] = currentRects()[...]
+        } else {
+            rects = currentRects()
+        }
         let m = metrics
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (i, item) in items.enumerated() {
-            let r = rects[i]
+        for i in pageRange {
+            let item = items[i], r = rects[i]
             switch item.kind {
             case .separator:
                 tileLayers[i]?.frame = makeRect(mainCenter: mainCenter(of: r), mainSize: 1,
@@ -634,8 +708,9 @@ final class IconsView: NSView, NSMenuDelegate {
             let size = NSAttributedString(string: items[k].name,
                                           attributes: [.font: NSFont.systemFont(ofSize: 13)]).size()
             tipSize = CGSize(width: ceil(size.width) + 20, height: ceil(size.height) + 8)
-            tipText.truncationMode = items[k].shelf == nil ? .none : .middle
-            if items[k].shelf != nil {
+            let limited = items[k].shelf != nil || pages.overflows
+            tipText.truncationMode = limited ? .middle : .none
+            if limited {
                 let available = metrics.orientation == .bottom ? bounds.width - 8 : metrics.labelRoom - 12
                 tipSize.width = min(tipSize.width, max(0, available))
             }
@@ -658,8 +733,9 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func index(at p: NSPoint) -> Int? {
-        rects.indices.first { i in
-            i < items.count && items[i].isTile && hitBounds(for: rects[i]).contains(p)
+        guard !pages.overflows || (!copyRetired && bounds.contains(p)) else { return nil }
+        return pageRange.first { i in
+            items[i].isTile && hitBounds(for: rects[i]).contains(p)
         }
     }
 
@@ -676,10 +752,11 @@ final class IconsView: NSView, NSMenuDelegate {
     /// On the shelf the whole tile column can be hovered, even above its ink. Outside
     /// the shelf only an actual (possibly magnified) icon can intercept travel to the panel.
     private func hoverSlot(at point: NSPoint) -> (index: Int, area: NSRect)? {
-        let shelf = makeRect(mainCenter: mainLength / 2, mainSize: metrics.shelfLength(items),
+        guard !pages.overflows || bounds.contains(point) else { return nil }
+        let shelf = makeRect(mainCenter: mainLength / 2, mainSize: pages.overflows ? mainLength : metrics.shelfLength(items),
                              cross: 0, crossSize: metrics.shelfThickness)
         let onShelf = shelf.contains(point)
-        for i in rects.indices where items[i].isTile {
+        for i in pageRange where items[i].isTile {
             let r = rects[i]
             let area = onShelf
                 ? makeRect(mainCenter: mainCenter(of: r), mainSize: (vertical ? r.height : r.width) + metrics.spacing,
@@ -732,7 +809,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// checking whether a point above the new shelf still lies on an actual icon.
     func resumeHover(atWindowPoint point: NSPoint) {
         let p = convert(point, from: nil)
-        guard bounds.contains(p), !items.isEmpty else {
+        guard bounds.contains(p), !pageTiles.isEmpty else {
             reportHover(nil)
             driver.start()
             return
@@ -751,7 +828,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// Like the real Dock: the hover starts on the shelf, then lasts while the pointer stays on
     /// the shelf or on the (magnified) icons.
     private func isInActiveZone(_ p: NSPoint) -> Bool {
-        let total = metrics.shelfLength(items)
+        let total = pages.overflows ? mainLength : metrics.shelfLength(items)
         let originMain = (mainLength - total) / 2
         let main = mainCoord(p)
         let cross: CGFloat
@@ -767,7 +844,8 @@ final class IconsView: NSView, NSMenuDelegate {
     /// Whether the copy takes the pointer at this window point (shelf, or magnified icons while
     /// hovering). Elsewhere its window lets clicks through to the windows below.
     func wantsMouse(atWindowPoint p: NSPoint) -> Bool {
-        isInActiveZone(convert(p, from: nil))
+        if pages.overflows && pageControls.bounds.contains(pageControls.convert(p, from: nil)) { return true }
+        return isInActiveZone(convert(p, from: nil))
     }
 
     /// Ends the hover when the window stops taking the pointer (no mouseExited comes then).
@@ -785,7 +863,7 @@ final class IconsView: NSView, NSMenuDelegate {
             guard reportedIndex != slot.index || !reportedArea.contains(point) else { return }
             reportedIndex = slot.index
             reportedArea = slot.area
-            onHoverItem?(items[slot.index], rects[slot.index], slot.area)
+            onHoverItem?(actionItem(at: slot.index), rects[slot.index], slot.area)
         } else if reportedIndex != nil {
             reportedIndex = nil
             onHoverItem?(nil, .zero, .zero)
@@ -798,8 +876,13 @@ final class IconsView: NSView, NSMenuDelegate {
         driver.start()
     }
 
+    private func actionItem(at index: Int) -> DockItem? {
+        let item = items[index]
+        return pages.overflows ? item.exactCopyItem : item
+    }
+
     private func item(at event: NSEvent) -> DockItem? {
-        index(at: convert(event.locationInWindow, from: nil)).map { items[$0] }
+        index(at: convert(event.locationInWindow, from: nil)).flatMap { actionItem(at: $0) }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -809,12 +892,14 @@ final class IconsView: NSView, NSMenuDelegate {
 
     override func mouseUp(with event: NSEvent) {
         let index = index(at: convert(event.locationInWindow, from: nil))
-        let hit = index.map { items[$0] }
+        let hit = index.flatMap { actionItem(at: $0) }
         mouseShortcuts.end(event, at: hit.flatMap { canUseFolder($0) ? $0 : nil },
-                           on: window?.screen, showPanel: activate) { [weak self] fallback in
-            guard let self, let index, let hit, self.items.indices.contains(index), self.items[index] == hit,
-                  let copy = self.window as? DockWindow else { return false }
-            return copy.chooseWindow(for: hit, icon: self.rects[index], fallback: fallback)
+                           on: window?.screen, showPanel: activate) { [weak self, generation] fallback in
+            guard let self, self.generation == generation, let index, let hit, self.pageRange.contains(index),
+                  self.actionItem(at: index) == hit, let copy = self.window as? DockWindow else { return false }
+            return copy.chooseWindow(for: hit, icon: self.rects[index]) { [weak self] in
+                if self?.generation == generation { fallback() }
+            }
         }
     }
 
@@ -857,7 +942,7 @@ final class IconsView: NSView, NSMenuDelegate {
         guard choosing || panels.selectDockGroup() else {
             // Never present an unrelated group's confirmation button as the configured shortcut.
             panels.launchPanel.close()
-            let rect = rects[index]
+            let rect = pages.usesMore ? pageControls.convert(pageControls.bounds, to: self) : rects[index]
             launchGroupMenu(reminder: true).popUp(positioning: nil, at: NSPoint(x: rect.midX, y: rect.midY), in: self)
             return
         }
@@ -949,6 +1034,8 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !copyRetired, retiredDrag != sender.draggingSequenceNumber else { return [] }
+        dragSequence = sender.draggingSequenceNumber
         let point = convert(sender.draggingLocation, from: nil)
         dragHover(sender, at: point)
         let id = FileDragID(sender)
@@ -965,18 +1052,21 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        dragSequence = nil
         highlightDrop(nil)
         if let dock = window as? DockWindow { panels.dragWindows?.exited(sender, from: dock) }
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
         panels.dragWindows?.ended(sender)
+        if sender.draggingSequenceNumber == retiredDrag { retiredDrag = nil }
+        if sender.draggingSequenceNumber == dragSequence { dragSequence = nil }
         if sender.draggingSequenceNumber == dropIdentity?.sequence { highlightDrop(nil) }
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         panels.dragWindows?.ended(sender)
-        defer { highlightDrop(nil) }
+        defer { dragSequence = nil; highlightDrop(nil) }
         // An app may quit during a drag and shift the Trash under the pointer.
         guard dropIdentity == FileDragID(sender),
               sender.draggingDestinationWindow === window ||
@@ -1005,11 +1095,13 @@ final class IconsView: NSView, NSMenuDelegate {
     func retireTileMenu() {
         // 控制器移除此副本后，即使旧视图还被持有，也不再签发交换请求。
         copyRetired = true
-        resetTileMenu()
+        pageControls.retire()
+        retireInteraction()
     }
 
     private func resetTileMenu() {
         pendingSwap?.retire()
+        moreIsCurrent = nil
         tileMenu?.discardPrivateItems()
         tileMenu = nil
     }
@@ -1019,6 +1111,64 @@ final class IconsView: NSView, NSMenuDelegate {
         guard !defaults.presentationProtected else { return false }
         guard let shelf = item.shelf else { return true }
         return item.url == shelf.url && shelf.selected(in: defaults) && shelf.isCurrent
+    }
+
+    // 极短边只保留一个可通过“浏览本屏副本”打开的原生菜单，不回读系统条目或历史。
+    func showMore(isCurrent: @escaping () -> Bool = { true }) {
+        guard canNavigate, pages.usesMore else { return }
+        onPress?()
+        mouseShortcuts.interrupt()
+        resetHover()
+        guard isCurrent(), let menu = moreMenu() else { return }
+        moreIsCurrent = isCurrent
+        defer { if tileMenu === menu { resetTileMenu() } }
+        let center = NSPoint(x: pageControls.bounds.midX, y: pageControls.bounds.midY)
+        menu.popUp(positioning: nil, at: center, in: pageControls)
+    }
+
+    private func moreItem(at index: Int) -> DockItem? {
+        let item = items[index]
+        guard item.isTile, !defaults.presentationProtected || item.kind == .app || item.kind == .trash else { return nil }
+        switch item.kind {
+        case .folder: guard canUseFolder(item) else { return nil }
+        case .fileTray: guard defaults.fileTrayAvailable else { return nil }
+        case .windowPins: guard defaults.windowPinsEnabled, defaults.windowPinsOnCopies else { return nil }
+        case .launchGroups: guard defaults.launchGroupDockAvailable else { return nil }
+        default: break
+        }
+        return item.exactCopyItem
+    }
+
+    func moreMenu() -> NSMenu? {
+        guard canNavigate, pages.usesMore else { return nil }
+        resetTileMenu()
+        let menu = NSMenu(title: DockPaging.more)
+        menu.delegate = self
+        menu.autoenablesItems = false
+        for i in items.indices {
+            guard let item = moreItem(at: i) else { continue }
+            let title = defaults.presentationProtected && item.kind == .app ? "应用 \(menu.numberOfItems + 1)" : item.name
+            let row = menu.addItem(withTitle: title, action: #selector(openMore(_:)), keyEquivalent: "")
+            row.tag = i
+            row.target = self
+            row.representedObject = item
+            let image = IconCache.image(for: item).copy() as? NSImage
+            image?.size = DisplayPreferenceConstants.runningMenuIcon
+            row.image = image
+        }
+        guard menu.numberOfItems > 0 else { return nil }
+        menu.retireOnPresentation(defaults)
+        tileMenu = menu
+        return menu
+    }
+
+    @objc private func openMore(_ row: NSMenuItem) {
+        guard !copyRetired, pages.usesMore, moreIsCurrent?() != false, let tileMenu, row.menu === tileMenu,
+              items.indices.contains(row.tag), let item = row.representedObject as? DockItem,
+              moreItem(at: row.tag) == item else { return }
+        resetTileMenu()
+        if item.opensPanel { activate(item) }
+        else { mouseShortcuts.actions.activate(item, window?.screen) }
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -1031,12 +1181,12 @@ final class IconsView: NSView, NSMenuDelegate {
         mouseShortcuts.interrupt()
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
-        let item = items[i]
-        guard item.installationCurrent else { return nil }
+        guard let item = actionItem(at: i), item.installationCurrent else { return nil }
         if defaults.presentationProtected, item.kind != .app && item.kind != .trash { return nil }
         if item.kind == .launchGroups { return defaults.launchGroupDockAvailable ? launchGroupMenu() : nil }
         let menu = NSMenu()
         menu.delegate = self
+        if pages.overflows { tileMenu = menu }
         defer { menu.retireOnPresentation(defaults) }
         @discardableResult
         func add(_ t: String, _ sel: Selector) -> NSMenuItem {
@@ -1082,7 +1232,7 @@ final class IconsView: NSView, NSMenuDelegate {
         if item.kind == .app, let action = CopyPinMenu(in: menu, at: i, icons: self) {
             pendingPin = action
         }
-        if !copyRetired, item.pin != nil, let action = CopyPinSwapMenu(in: menu, at: i, icons: self) {
+        if !copyRetired, items[i].pin != nil, let action = CopyPinSwapMenu(in: menu, at: i, icons: self) {
             pendingSwap = action
         }
         if item.kind == .app, item.id == TrashMenuConstants.finderID {
@@ -1239,14 +1389,17 @@ final class DockRootView: NSView {
         wantsLayer = true
         addSubview(shelf)
         addSubview(icons)
+        addSubview(icons.pageControls)
+        icons.pageControls.isHidden = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool, style: DockStyle = DockStyle()) {
+    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool, style: DockStyle = DockStyle(),
+                   available: CGFloat = .greatestFiniteMagnitude) {
         appearance = style.appearance.theme.override
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            icons.configure(items: items, settings: settings, centerTiles: centerTiles, style: style)
+            icons.configure(items: items, settings: settings, centerTiles: centerTiles, style: style, available: available)
         }
         shelf.configure(style: style, metrics: icons.metrics)
         needsLayout = true
@@ -1260,10 +1413,19 @@ final class DockRootView: NSView {
 
     override func layout() {
         super.layout()
-        icons.frame = bounds
         let m = icons.metrics
-        let total = m.shelfLength(icons.items)
+        let length = m.orientation == .bottom ? bounds.width : bounds.height
+        let total = min(length, m.shelfLength(icons.items))
         let t = m.shelfThickness
+        var viewport = bounds
+        if icons.pages.overflows {
+            let end: CGRectEdge = m.orientation == .bottom ? .maxXEdge : .minYEdge
+            let edge: CGRectEdge = m.orientation == .bottom ? .minYEdge : (m.orientation == .left ? .minXEdge : .maxXEdge)
+            let nav = bounds.divided(atDistance: icons.pages.usesMore ? length : DockPaging.length, from: end)
+            icons.pageControls.frame = nav.slice.divided(atDistance: t, from: edge).slice
+            if !icons.pages.usesMore { viewport = nav.remainder }
+        }
+        icons.frame = viewport
         switch m.orientation {
         case .bottom: shelf.frame = NSRect(x: (bounds.width - total) / 2, y: 0, width: total, height: t)
         case .left:   shelf.frame = NSRect(x: 0, y: (bounds.height - total) / 2, width: t, height: total)

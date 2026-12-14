@@ -400,7 +400,7 @@ struct DisplaySettingsPage: View {
                 automatic: "跟随系统", fallback: controller.settings.tileSize, detail: iconSizeDetail(layout))
             .monospacedDigit()
         Divider()
-        spacingRow(profile.iconSpacing, overflows: layout?.overflows == true)
+        spacingRow(profile.iconSpacing, pageCount: layout?.pageCount)
         Divider()
         magnificationRows(profile, layout: layout)
         Divider()
@@ -422,9 +422,14 @@ struct DisplaySettingsPage: View {
         return "\(source) \(requested) 点\(actual)"
     }
 
-    private func spacingRow(_ spacing: Binding<DockIconSpacing>, overflows: Bool) -> some View {
+    private func spacingRow(_ spacing: Binding<DockIconSpacing>, pageCount: Int?) -> some View {
         let minimum = Int(DisplayPreferenceConstants.iconSizes.lowerBound)
-        let detail = overflows ? "本屏空间不足，部分图标可能被裁切。" : "图标过多时自动缩小，最小 \(minimum) 点。"
+        let detail: String
+        switch pageCount {
+        case 0: detail = "本屏空间有限，点“更多”选择项目。"
+        case let count? where count > 1: detail = "本屏分为 \(count) 页，点箭头翻页。"
+        default: detail = "自动缩小至 \(minimum) 点，仍放不下时分页。"
+        }
         return SettingsRow(DockIconSpacing.title, detail: detail) {
             Picker(DockIconSpacing.title, selection: spacing) {
                 ForEach(DockIconSpacing.allCases, id: \.self) { Text($0.label) }
