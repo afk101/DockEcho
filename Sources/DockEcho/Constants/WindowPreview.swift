@@ -31,6 +31,25 @@ enum PreviewMinimizeVisibility: String {
     case hover, always
 }
 
+extension PairSide {
+    var label: String {
+        switch self {
+        case .left: return "左侧"
+        case .right: return "右侧"
+        case .top: return "上半"
+        case .bottom: return "下半"
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .left, .right: return PreviewDefaults.pairMenuTitle
+        case .top: return "与当前窗口上下排列（所选在上）"
+        case .bottom: return "与当前窗口上下排列（所选在下）"
+        }
+    }
+}
+
 enum PreviewDefaults {
     static let enabled = GeneralPreference.showWindowPreviews.key       // Keep the original menu preference.
     static let delay = "windowPreviewDelay"
@@ -47,6 +66,7 @@ enum PreviewDefaults {
     static let pairSide = "windowPreviewSelectedSide"
     static let defaultPairSide = PairSide.right
     static let pairMenuTitle = "与当前窗口并排"
+    static let pairSideTitle = "所选窗口的位置"
     static let pairBottomClearance: CGFloat = 1
 
     static let enabledByDefault = GeneralPreference.showWindowPreviews.defaultValue

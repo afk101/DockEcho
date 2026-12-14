@@ -49,12 +49,14 @@ final class PreviewSettingsTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertTrue(side.isEnabled)
         let directions = try XCTUnwrap(side.menu)
-        for title in ["左侧", "右侧", "左侧"] {
+        XCTAssertEqual(directions.items.map(\.title), ["左侧", "右侧", "上半", "下半"])
+        for (title, value) in [("左侧", PairSide.left), ("右侧", .right), ("上半", .top), ("下半", .bottom), ("左侧", .left)] {
             let item = try XCTUnwrap(directions.item(withTitle: title))
             directions.performActionForItem(at: directions.index(of: item))
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             XCTAssertEqual(side.titleOfSelectedItem, title)
-            XCTAssertEqual(controller.preferences.pairSide, title == "左侧" ? .left : .right)
+            XCTAssertEqual(controller.preferences.pairSide, value)
+            XCTAssertEqual(PreviewPreferences(defaults: defaults).pairSide, value)
         }
         pair.performClick(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
@@ -98,9 +100,15 @@ final class PreviewSettingsTests: XCTestCase {
         func size(_ width: CGFloat) -> NSSize {
             NSHostingView(rootView: PreviewSettingsPage(preferences: preferences).frame(width: width)).fittingSize
         }
-        let narrow = size(340), wide = size(560)
-        XCTAssertEqual(narrow.width, 340)
+        preferences.pairEnabled = true
+        let narrow = size(320), wide = size(560)
+        XCTAssertEqual(narrow.width, 320)
         XCTAssertGreaterThan(narrow.height, wide.height)
         XCTAssertGreaterThan(wide.height, 300)
+        for side in PairSide.allCases {
+            preferences.pairSide = side
+            XCTAssertEqual(size(320), narrow)
+            XCTAssertEqual(size(560), wide)
+        }
     }
 }

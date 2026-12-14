@@ -6,7 +6,12 @@ final class WindowPairController {
     struct Command {
         let run: (WindowInfo) -> Void
     }
-    typealias Prepare = (WindowInfo) -> Command?
+
+    /// The label and placement share one snapshot, even for a disabled menu item.
+    struct Prepare {
+        let side: PairSide
+        let command: (WindowInfo) -> Command?
+    }
 
     private let preferences: PreviewPreferences
     private let privacy: PreviewPrivacy
@@ -49,18 +54,19 @@ final class WindowPairController {
               dismiss: @escaping (WindowInfo) -> Bool) -> Prepare? {
         guard preferences.enabled, preferences.pairEnabled, !privacy.rules.blocksPreviews else { return nil }
         let saved = revision
+        let side = preferences.pairSide
         guard !busy, let owner, let front = frontmost(), front.pid != getpid(),
               let area = area(on: id, key: key), permitted(owner, front, in: area),
-              let focused = access.focused(front.pid) else { return { _ in nil } }
+              let focused = access.focused(front.pid) else { return Prepare(side: side) { _ in nil } }
         let target = MoveTarget(element: focused, pid: front.pid, windowID: windowID(focused))
         let current = PairWindow(owner: front, target: target)
         // Query resize/move capabilities only for the tile whose menu is opened.
-        return { [weak self] info in
+        return Prepare(side: side) { [weak self] info in
             guard let self, !self.busy, self.revision == saved, !info.isMinimized,
                   info.pid == owner.pid, self.valid(owner, front, in: area) else { return nil }
             let target = MoveTarget(element: info.element, pid: info.pid, windowID: info.windowID)
             let selected = PairWindow(owner: owner, target: target)
-            guard let pair = WindowPair(selected: selected, current: current, side: self.preferences.pairSide,
+            guard let pair = WindowPair(selected: selected, current: current, side: side,
                                         area: area, access: self.access) else { return nil }
             return Command { [weak self] tile in
                 guard let self, !self.busy, self.revision == saved, tile.pid == target.pid,

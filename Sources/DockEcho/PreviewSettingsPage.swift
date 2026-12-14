@@ -38,15 +38,17 @@ struct PreviewSettingsPage: View {
             }
             SettingsGroup("双窗并排") {
                 SettingsToggle("启用双窗并排",
-                    detail: "在预览中右键选“\(PreviewDefaults.pairMenuTitle)”。两扇窗口都要在本屏，且能移动和调整大小。",
+                    detail: "右键点按预览，将所选窗口与当前窗口左右或上下排列。两扇窗口都要在本屏，且能移动和调整大小。",
                     isOn: $preferences.pairEnabled)
                 Divider()
-                SettingsRow("所选窗口的位置") {
-                    Picker("所选窗口的位置", selection: $preferences.pairSide) {
-                        Text("左侧").tag(PairSide.left)
-                        Text("右侧").tag(PairSide.right)
+                SettingsRow(PreviewDefaults.pairSideTitle) {
+                    Picker(PreviewDefaults.pairSideTitle, selection: $preferences.pairSide) {
+                        ForEach(PairSide.allCases, id: \.self) { side in
+                            Text(side.label).tag(side)
+                        }
                     }
                     .disabled(!preferences.pairEnabled)
+                    .accessibilityLabel(PreviewDefaults.pairSideTitle)
                 }
             }
             .disabled(!preferences.enabled)
