@@ -106,7 +106,7 @@ final class IconsView: NSView, NSMenuDelegate {
     private var anchor: Int?
     private weak var trackingMenu: NSMenu?
     private weak var pendingPin: CopyPinMenu?
-    private weak var folderMenu: NSMenu?
+    private weak var tileMenu: NSMenu?
     private var dropIndex: Int?
     var holdsShelfOpen: Bool { trackingMenu != nil || dropIndex != nil }
     private var dropIdentity: FileDragID?
@@ -179,7 +179,7 @@ final class IconsView: NSView, NSMenuDelegate {
     func configure(items newItems: [DockItem], settings: DockSettings, centerTiles: Bool = false,
                    style: DockStyle = DockStyle()) {
         pendingPin?.retire()
-        retireFolderMenu()
+        retireTileMenu()
         mouseShortcuts.cancel()
         if let dock = window as? DockWindow { panels.dragWindows?.removed(dock) }
         highlightDrop(nil)
@@ -349,7 +349,7 @@ final class IconsView: NSView, NSMenuDelegate {
             case .spacer:
                 tileLayers.append(nil)
                 dotLayers.append(nil)
-            case .app, .folder, .windowPins, .fileTray, .trash:
+            case .app, .folder, .launchGroups, .windowPins, .fileTray, .trash:
                 let icon = CALayer()
                 icon.contentsGravity = .resize
                 icon.minificationFilter = .trilinear
@@ -733,10 +733,45 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func activate(_ item: DockItem) {
-        if item.kind == .windowPins {
+        if item.kind == .launchGroups {
+            showDockGroup(choosing: false)
+        } else if item.kind == .windowPins {
             if let screen = window?.screen { panels.windowPins?.show(on: screen, fromCopy: true) }
         } else if item.kind == .fileTray { fileTray.show(on: window?.screen) }
         else { DockActions.activate(item, on: window?.screen) }
+    }
+
+    private func showDockGroup(choosing: Bool) {
+        guard defaults.launchGroupDockAvailable, let dock = window as? DockWindow,
+              let screen = ScreenGeometry.screen(withID: dock.displayID),
+              let index = items.firstIndex(where: { $0.kind == .launchGroups }) else { return }
+        guard choosing || panels.selectDockGroup() else {
+            // Never present an unrelated group's confirmation button as the configured shortcut.
+            panels.launchPanel.close()
+            let rect = rects[index]
+            launchGroupMenu(reminder: true).popUp(positioning: nil, at: NSPoint(x: rect.midX, y: rect.midY), in: self)
+            return
+        }
+        panels.launchPanel.show(on: screen)
+    }
+
+    private func launchGroupMenu(reminder: Bool = false) -> NSMenu {
+        retireTileMenu()
+        let menu = NSMenu()
+        menu.delegate = self
+        if reminder {
+            menu.addItem(withTitle: LaunchGroupDock.reminder, action: nil, keyEquivalent: "").isEnabled = false
+            menu.addItem(.separator())
+        }
+        menu.addItem(withTitle: LaunchGroupDock.change, action: #selector(chooseDockGroup(_:)), keyEquivalent: "").target = self
+        menu.retireOnPresentation(defaults)
+        tileMenu = menu
+        return menu
+    }
+
+    @objc private func chooseDockGroup(_ sender: NSMenuItem) {
+        guard let tileMenu, sender.menu === tileMenu else { return }
+        showDockGroup(choosing: true)
     }
 
     // MARK: Drag and drop
@@ -857,9 +892,9 @@ final class IconsView: NSView, NSMenuDelegate {
     // Track this shelf's own menu only; opening a menu on another display must not pin this one.
     func menuWillOpen(_ menu: NSMenu) { trackingMenu = menu }
 
-    func retireFolderMenu() {
-        folderMenu?.discardPrivateItems()
-        folderMenu = nil
+    func retireTileMenu() {
+        tileMenu?.discardPrivateItems()
+        tileMenu = nil
     }
 
     private func canUseFolder(_ item: DockItem) -> Bool {
@@ -875,13 +910,14 @@ final class IconsView: NSView, NSMenuDelegate {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         pendingPin?.retire()
-        retireFolderMenu()
+        retireTileMenu()
         mouseShortcuts.interrupt()
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
         let item = items[i]
         guard item.installationCurrent else { return nil }
         if defaults.presentationProtected, item.kind != .app && item.kind != .trash { return nil }
+        if item.kind == .launchGroups { return defaults.launchGroupDockAvailable ? launchGroupMenu() : nil }
         let menu = NSMenu()
         menu.delegate = self
         defer { menu.retireOnPresentation(defaults) }
@@ -911,7 +947,7 @@ final class IconsView: NSView, NSMenuDelegate {
         menu.addItem(title)
         menu.addItem(.separator())
         if item.kind == .folder {
-            folderMenu = menu
+            tileMenu = menu
             guard canUseFolder(item) else {
                 menu.addItem(withTitle: ShelfFolderDefaults.unavailable, action: nil, keyEquivalent: "").isEnabled = false
                 return menu
@@ -951,7 +987,7 @@ final class IconsView: NSView, NSMenuDelegate {
     @objc private func menuOpen(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
         if item.kind == .folder {
-            guard let folderMenu, s.menu === folderMenu, canUseFolder(item) else { return }
+            guard let tileMenu, s.menu === tileMenu, canUseFolder(item) else { return }
             return mouseShortcuts.actions.activate(item, window?.screen)
         }
         activate(item)
@@ -964,7 +1000,7 @@ final class IconsView: NSView, NSMenuDelegate {
     @objc private func menuReveal(_ s: NSMenuItem) {
         guard let item = s.representedObject as? DockItem else { return }
         if item.kind == .folder {
-            guard let folderMenu, s.menu === folderMenu, canUseFolder(item) else { return }
+            guard let tileMenu, s.menu === tileMenu, canUseFolder(item) else { return }
             return mouseShortcuts.actions.reveal(item.url)
         }
         guard item.installationCurrent else { return }

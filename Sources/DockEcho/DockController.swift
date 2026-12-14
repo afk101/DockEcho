@@ -17,6 +17,17 @@ final class DockPanels {
     lazy var launchPanel = LaunchGroupPanel(store: launchGroups)
 
     init(defaults: UserDefaults) { self.defaults = defaults }
+
+    /// A deleted target is not “last selected”, even if the replacement has the same name.
+    func selectDockGroup() -> Bool {
+        guard defaults.launchGroupDockAvailable else { return false }
+        guard let raw = defaults.object(forKey: LaunchGroupDock.targetKey) else { return true }
+        guard let key = raw as? String else { return false }
+        if key.isEmpty || launchGroups.unreadable { return true } // The panel explains a damaged catalog.
+        guard let group = launchGroups.groups.first(where: { $0.id.uuidString == key }) else { return false }
+        if launchGroups.selected?.id != group.id { launchGroups.select(group.id) }
+        return launchGroups.selected?.id == group.id
+    }
 }
 
 final class DockWindow: NSPanel {
@@ -71,7 +82,7 @@ final class DockWindow: NSPanel {
                 centerTiles: Bool = false, style: DockStyle = DockStyle(), hideOnOverlap: Bool = false) {
         // A pinned file can disclose its contents through the icon alone. Keep the source intact.
         let newItems = root.icons.defaults.presentationProtected
-            ? source.filter { $0.kind != .folder && $0.kind != .fileTray && $0.kind != .windowPins } : source
+            ? source.filter { $0.kind != .folder && !$0.opensPanel } : source
         items = newItems
         reduceMotion = style.reduceMotion
         screenFrame = screen.frame
@@ -623,6 +634,7 @@ final class DockController: ObservableObject {
         for index in itemsByGroup.values.indices {
             if DockModel.syncFileTray(in: &itemsByGroup.values[index], defaults: defaults) { changed = true }
             if DockModel.syncWindowPins(in: &itemsByGroup.values[index], defaults: defaults) { changed = true }
+            if DockModel.syncLaunchGroups(in: &itemsByGroup.values[index], defaults: defaults) { changed = true }
         }
         if changed { layoutWindows() }
     }
@@ -712,7 +724,10 @@ final class DockController: ObservableObject {
         panels.dragWindows?.removed(window)
         window.onHover = nil
         window.onIconClick = nil
-        (window.contentView as? DockRootView)?.icons.retireFolderMenu()
+        if let icons = (window.contentView as? DockRootView)?.icons {
+            icons.retireTileMenu()
+            icons.mouseShortcuts.cancel()
+        }
         if hoverSource === window { dismissPreviews() }
         window.orderOut(nil)
         window.close()

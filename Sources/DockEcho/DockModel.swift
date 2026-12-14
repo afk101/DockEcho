@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 struct DockItem: Equatable {
-    enum Kind { case app, folder, windowPins, fileTray, trash, separator, spacer }
+    enum Kind { case app, folder, launchGroups, windowPins, fileTray, trash, separator, spacer }
     let id: String
     let url: URL
     let name: String
@@ -21,7 +21,8 @@ struct DockItem: Equatable {
         return identifier == id && url?.standardizedFileURL.path == pin.url.path && pin.isInstalledApp
     }
 
-    var isTile: Bool { kind == .app || kind == .folder || kind == .windowPins || kind == .fileTray || kind == .trash }
+    var opensPanel: Bool { kind == .launchGroups || kind == .windowPins || kind == .fileTray }
+    var isTile: Bool { kind == .app || kind == .folder || opensPanel || kind == .trash }
 }
 
 extension Notification.Name {
@@ -104,6 +105,21 @@ enum DockModel {
             guard visible, let index = items.firstIndex(where: { $0.kind == .fileTray || $0.kind == .trash }) else { return false }
             items.insert(DockItem(id: WindowPinDefaults.itemID, url: Bundle.main.bundleURL, name: WindowPinDefaults.title,
                                   isRunning: false, kind: .windowPins), at: index)
+        }
+        return true
+    }
+
+    /// The icon holds no group name, resource or selection. Resolve the live UUID only on click.
+    @discardableResult
+    static func syncLaunchGroups(in items: inout [DockItem], defaults: UserDefaults) -> Bool {
+        if let index = items.firstIndex(where: { $0.kind == .launchGroups }) {
+            guard !defaults.launchGroupDockAvailable else { return false }
+            items.remove(at: index)
+        } else {
+            guard defaults.launchGroupDockAvailable,
+                  let index = items.firstIndex(where: { $0.opensPanel || $0.kind == .trash }) else { return false }
+            items.insert(DockItem(id: LaunchGroupDock.itemID, url: Bundle.main.bundleURL,
+                                  name: LaunchGroupDefaults.title, isRunning: false, kind: .launchGroups), at: index)
         }
         return true
     }
@@ -202,6 +218,7 @@ enum DockModel {
                                name: "Trash", isRunning: false, kind: .trash))
         syncFileTray(in: &result, defaults: defaults)
         syncWindowPins(in: &result, defaults: defaults)
+        syncLaunchGroups(in: &result, defaults: defaults)
         return result
     }
 
@@ -236,8 +253,7 @@ enum DockModel {
             DockItem(id: $0.url.path, url: $0.url, name: titles[$0.url] ?? $0.url.lastPathComponent,
                      isRunning: false, kind: .folder, shelf: $0)
         }
-        let index = result.firstIndex { $0.kind == .folder || $0.kind == .windowPins ||
-            $0.kind == .fileTray || $0.kind == .trash }
+        let index = result.firstIndex { $0.kind == .folder || $0.opensPanel || $0.kind == .trash }
         result.insert(contentsOf: folders, at: index ?? result.endIndex)
         return result
     }
@@ -250,7 +266,7 @@ enum IconCache {
 
     private static func key(_ item: DockItem) -> String {
         if item.shelf != nil { return ShelfFolderDefaults.key }
-        if item.kind == .fileTray || item.kind == .windowPins { return item.id }
+        if item.opensPanel { return item.id }
         if let number = item.pin?.executableFileNumber { return "\(item.url.path)#\(number)" }
         return item.kind == .trash ? (TrashState.isFull ? "trash-full" : "trash-empty") : item.url.path
     }
@@ -267,6 +283,7 @@ enum IconCache {
         // A custom icon must not follow a replaced path or cache private artwork.
         if item.shelf != nil { return NSWorkspace.shared.icon(for: .folder) }
         if item.kind == .fileTray { return accessoryImage(FileTrayConstants.symbol, color: .systemBlue) }
+        if item.kind == .launchGroups { return accessoryImage(LaunchGroupDock.symbol, color: .systemPurple) }
         if item.kind == .windowPins { return accessoryImage(WindowPinDefaults.symbol, color: .systemIndigo) }
         guard item.kind == .trash else { return NSWorkspace.shared.icon(forFile: item.url.path) }
         // The real Trash icons shipped with macOS; fall back to the named system images.
@@ -389,8 +406,8 @@ enum DockActions {
                 NotificationCenter.default.post(name: .dockBounce, object: item.id)
                 open(thenBringWindow: target != nil)
             }
-        case .windowPins, .fileTray, .separator, .spacer:
-            // The tray and pinned-window list belong to the copy, not LaunchServices.
+        case .launchGroups, .windowPins, .fileTray, .separator, .spacer:
+            // The tray, pinned-window list and launch groups belong to the copy, not LaunchServices.
             break
         }
     }
