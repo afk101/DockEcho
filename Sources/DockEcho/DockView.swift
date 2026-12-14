@@ -13,6 +13,8 @@ struct DockMetrics {
     var shelfThickness: CGFloat { base * 1.42 }
     var iconEdge: CGFloat { base * 0.27 }
     var dotEdge: CGFloat { base * 0.08 }
+    var dotDiameter: CGFloat { max(3, base * 0.085) }
+    var markLength: CGFloat { base * ActiveAppMark.lengthFraction }
     var overhang: CGFloat { base * (maxScale - 1) }
     var bounceRoom: CGFloat { base * 0.5 }
     var labelRoom: CGFloat { orientation == .bottom ? 40 : 230 }
@@ -350,10 +352,8 @@ final class IconsView: NSView, NSMenuDelegate {
 
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
 
-        // The original HUD material is dark. Tinted and opaque shelves follow their appearance.
-        let useLabel = style.reduceTransparency || style.appearance.theme != .system
-        let ink = useLabel ? NSColor.labelColor : NSColor.white
-        dotColor = ink.withAlphaComponent(0.85).cgColor
+        let ink = style.indicatorInk
+        dotColor = ink.withAlphaComponent(DisplayPreferenceConstants.indicatorOpacity).cgColor
         for item in items {
             switch item.kind {
             case .separator:
@@ -495,8 +495,8 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func layoutDot(at index: Int) {
         guard let dot = dotLayers[index], rects.indices.contains(index) else { return }
-        let diameter = max(3, metrics.base * 0.085)
-        let length = index == markedIndex ? metrics.base * ActiveAppMark.lengthFraction : diameter
+        let diameter = metrics.dotDiameter
+        let length = index == markedIndex ? metrics.markLength : diameter
         dot.cornerRadius = diameter / 2
         dot.frame = makeRect(mainCenter: mainCenter(of: rects[index]), mainSize: length,
                              cross: metrics.dotEdge, crossSize: diameter)
@@ -1042,45 +1042,42 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 }
 
-/// Window content: blurred shelf with the icons on top.
-final class DockRootView: NSView {
-    private let shelf = NSVisualEffectView()
-    var shelfFrame: NSRect { shelf.frame.intersection(bounds) }
+/// 副本和设置示例共用底板。示例只混合设置窗口内的背景，不透到桌面。
+final class DockShelfView: NSVisualEffectView {
     private let tint = NSView()
     private var style = DockStyle()
-    let icons = IconsView()
+    private var radius: CGFloat = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        material = .hudWindow
+        blendingMode = .behindWindow
+        state = .active
         wantsLayer = true
-        shelf.material = .hudWindow
-        shelf.blendingMode = .behindWindow
-        shelf.state = .active
-        shelf.wantsLayer = true
-        shelf.layer?.masksToBounds = true
-        shelf.layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.cornerCurve = .continuous
         tint.wantsLayer = true
         tint.autoresizingMask = [.width, .height]
-        shelf.addSubview(tint)
-        shelf.layer?.borderWidth = 0.5
-        shelf.layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
-        addSubview(shelf)
-        addSubview(icons)
+        addSubview(tint)
+        layer?.borderWidth = 0.5
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool, style: DockStyle = DockStyle()) {
+    func configure(style: DockStyle, metrics: DockMetrics) {
         self.style = style
-        appearance = style.appearance.theme.override
-        shelf.material = style.appearance.theme == .system ? .hudWindow : .popover
-        shelf.state = style.reduceTransparency ? .inactive : .active
-        shelf.alphaValue = style.reduceTransparency ? 1 : style.appearance.opacity
+        material = style.appearance.theme == .system ? .hudWindow : .popover
+        state = style.reduceTransparency ? .inactive : .active
+        alphaValue = style.reduceTransparency ? 1 : style.appearance.opacity
+        radius = style.appearance.cornerRadius ?? metrics.cornerRadius
         updateTint()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            icons.configure(items: items, settings: settings, centerTiles: centerTiles, style: style)
-        }
         needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = min(radius, min(bounds.width, bounds.height) / 2)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1095,6 +1092,31 @@ final class DockRootView: NSView {
                 .withAlphaComponent(style.reduceTransparency ? 1 : opacity).cgColor
         }
     }
+}
+
+/// Window content: blurred shelf with the icons on top.
+final class DockRootView: NSView {
+    private let shelf = DockShelfView()
+    var shelfFrame: NSRect { shelf.frame.intersection(bounds) }
+    let icons = IconsView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        addSubview(shelf)
+        addSubview(icons)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(items: [DockItem], settings: DockSettings, centerTiles: Bool, style: DockStyle = DockStyle()) {
+        appearance = style.appearance.theme.override
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            icons.configure(items: items, settings: settings, centerTiles: centerTiles, style: style)
+        }
+        shelf.configure(style: style, metrics: icons.metrics)
+        needsLayout = true
+    }
 
     override func layout() {
         super.layout()
@@ -1107,6 +1129,5 @@ final class DockRootView: NSView {
         case .left:   shelf.frame = NSRect(x: 0, y: (bounds.height - total) / 2, width: t, height: total)
         case .right:  shelf.frame = NSRect(x: bounds.width - t, y: (bounds.height - total) / 2, width: t, height: total)
         }
-        shelf.layer?.cornerRadius = min(style.appearance.cornerRadius ?? m.cornerRadius, min(t, total) / 2)
     }
 }

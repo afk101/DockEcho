@@ -127,19 +127,21 @@ struct DisplaySettingsPage: View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
             SettingsGroup {
                 SettingsToggle("暂时隐藏所有副本", detail: "关闭此项或重启 DockEcho 即可恢复。", isOn: $controller.copiesHidden)
-            }
-            SettingsGroup("显示器") {
+                Divider()
                 if let display = model.selected {
                     displayPicker(display)
-                    Divider()
-                    displayRows(display)
-                        .id(display.id)
                 } else {
                     Text("未检测到显示器。连接后可单独设置副本。")
                         .padding(.vertical, SettingsWindowLayout.rowInset)
                 }
             }
             appearanceGroup(model.editAppearance)
+            if let display = model.selected {
+                SettingsGroup("显示器（\(display.label(in: model.displays))）") {
+                    displayRows(display)
+                        .id(display.id)
+                }
+            }
             PinSetSettings(store: controller.panels.pinSets)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
@@ -243,6 +245,9 @@ struct DisplaySettingsPage: View {
 
     private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
         SettingsGroup("所有副本的外观") {
+            DockAppearancePreview(style: DockStyle(appearance: model.appearance, reduceTransparency: reduceTransparency),
+                                  showIndicators: controller.settings.showIndicators, activeMark: model.activeAppMark,
+                                  badge: model.profile.notificationBadge)
             SettingsRow("主题") {
                 Picker("主题", selection: preferences.theme) {
                     Text("跟随系统").tag(DockAppearance.Theme.system)
@@ -290,7 +295,6 @@ struct DisplaySettingsPage: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .frame(width: DisplayPreferenceConstants.displayPickerWidth)
-            .accessibilityLabel(ActiveAppMark.title)
             .accessibilityHint(detail)
         }
     }

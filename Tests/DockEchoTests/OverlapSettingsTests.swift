@@ -52,6 +52,7 @@ extension OverlapSettingsTests {
         let view = NSHostingView(rootView: VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
             Text("显示器与外观").font(.title.bold())
             DisplaySettingsPage(controller: f.host, displays: { displays })
+                .environment(\.settingsSearchPage, .displays)
         }
         .frame(width: width).padding(24)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -69,11 +70,10 @@ extension OverlapSettingsTests {
     }
 
     private func overlap(_ ui: LaunchGroupUI) throws -> NSSwitch {
-        let controls = ui.controls(NSSwitch.self).sorted {
-            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
-        }
-        XCTAssertEqual(controls.count, 5)
-        return try XCTUnwrap(controls.dropFirst(2).first)
+        XCTAssertEqual(ui.controls(NSSwitch.self).count, 5)
+        let item = try XCTUnwrap(SettingsSearchIndex.item("overlap"))
+        let content = try XCTUnwrap(ui.window.contentView)
+        return try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch)
     }
 
     private func automatic(_ ui: LaunchGroupUI) throws -> NSSegmentedControl {

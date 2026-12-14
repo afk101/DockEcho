@@ -4,6 +4,54 @@ import XCTest
 
 /// Capture only this test's unshown panels. No desktop pixels, running app list, AX or capture permissions.
 final class DisplayRenderingTests: XCTestCase {
+    @MainActor func testPreviewSharesCopyStyleAndKeepsIconsWhenOnlyTheShelfIsHidden() throws {
+        _ = NSApplication.shared
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let copy = DockWindow(defaults: defaults)
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let root = try XCTUnwrap(copy.contentView as? DockRootView)
+        let real = try XCTUnwrap(root.subviews.compactMap { $0 as? DockShelfView }.first)
+        let clear = DockStyle(appearance: DockAppearance(theme: .light, opacity: 0, cornerRadius: 0))
+
+        func render(_ style: DockStyle, badge: NotificationBadgeMode) throws -> Data {
+            copy.update(items: DockPreviewSample.items, settings: DockPreviewSample.metrics.settings,
+                        on: screen, centerTiles: true, style: style)
+            root.layoutSubtreeIfNeeded()
+            XCTAssertFalse(copy.isVisible)
+            let preview = DockAppearancePreview(style: style, showIndicators: true, activeMark: .line, badge: badge)
+            let host = NSHostingView(rootView: VStack { preview }.frame(width: 431))
+            let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.contentView = host
+            let ui = LaunchGroupUI(window: panel)
+            ui.settle()
+            let sample = try XCTUnwrap(ui.controls(DockShelfView.self).first)
+            XCTAssertEqual(real.blendingMode, .behindWindow)
+            XCTAssertEqual(sample.blendingMode, .withinWindow)
+            XCTAssertEqual(sample.material, real.material)
+            XCTAssertEqual(sample.state, real.state)
+            XCTAssertEqual(sample.alphaValue, real.alphaValue)
+            XCTAssertEqual(sample.alphaValue, style.reduceTransparency ? 1 : style.appearance.opacity)
+            XCTAssertEqual(sample.layer?.cornerRadius, real.layer?.cornerRadius)
+            XCTAssertEqual(sample.bounds.width, real.bounds.width, accuracy: 1)
+            XCTAssertEqual(sample.bounds.height, real.bounds.height, accuracy: 1)
+            let rect = sample.convert(sample.bounds, to: host)
+            let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: rect))
+            host.cacheDisplay(in: rect, to: image)
+            return try XCTUnwrap(image.representation(using: .png, properties: [:]))
+        }
+
+        // Even at 0% opacity the badge is painted on the icon, not flattened into the shelf.
+        XCTAssertNotEqual(try render(clear, badge: .number), try render(clear, badge: .hidden))
+        let reduced = DockStyle(appearance: DockAppearance(theme: .dark, opacity: 0, cornerRadius: 36),
+                                reduceMotion: true, reduceTransparency: true)
+        _ = try render(reduced, badge: .dot)
+        XCTAssertEqual(real.state, .inactive)
+        XCTAssertEqual(real.layer?.cornerRadius, 36)
+    }
+
     @MainActor func testLightAndDarkPagesAndCopies() throws {
         _ = NSApplication.shared
         let name = "DockEcho.DisplayRendering." + UUID().uuidString

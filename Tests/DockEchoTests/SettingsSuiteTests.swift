@@ -134,7 +134,9 @@ final class SettingsSuiteTests: XCTestCase {
                 try edit(3)
                 XCTAssertEqual(settings.privacy.rules.excludedDisplays, ["SAMPLE"])
             case .displays:
-                try edit(1, initiallyOn: true)
+                let item = try XCTUnwrap(SettingsSearchIndex.item("enabled"))
+                let toggle = try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch)
+                try edit(XCTUnwrap(toggles.firstIndex(of: toggle)), initiallyOn: true)
                 let key = try XCTUnwrap(DisplayChoice.connected().first?.id)
                 XCTAssertFalse(DisplayPreferences.load(for: key, defaults: reader).isEnabled)
             case .files:

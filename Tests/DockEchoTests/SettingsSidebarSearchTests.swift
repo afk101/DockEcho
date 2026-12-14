@@ -74,6 +74,45 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testAppearancePreviewIsVisibleWithoutCopiesAndBackgroundIsOnlyASample() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        screen.window.appearance = NSAppearance(named: .aqua)
+        screen.categories.selectRowIndexes([try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .displays))],
+                                            byExtendingSelection: false)
+        screen.ui.settle()
+        let shelf = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        XCTAssertFalse(shelf.bounds.isEmpty)
+        XCTAssertTrue(shelf.visibleRect.contains(shelf.bounds))
+        XCTAssertEqual(shelf.blendingMode, .withinWindow)
+        XCTAssertTrue(screen.ui.controls(IconsView.self).isEmpty)
+        let background = try XCTUnwrap(screen.ui.controls(NSSegmentedControl.self).first {
+            $0.label(forSegment: 0) == "浅色背景"
+        })
+        XCTAssertEqual(background.label(forSegment: 1), "深色背景")
+        XCTAssertEqual(background.selectedSegment, 0)
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        XCTAssertTrue(screen.window.makeFirstResponder(background))
+        background.selectedSegment = 1
+        XCTAssertTrue(background.sendAction(background.action, to: background.target))
+        screen.ui.settle()
+        XCTAssertTrue(screen.window.firstResponder === background)
+        XCTAssertEqual(background.selectedSegment, 1)
+        XCTAssertTrue(screen.ui.controls(DockShelfView.self).first === shelf)
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+        XCTAssertFalse(screen.settings.controller.includePrimaryScreen)
+        for (query, key) in [("外观预览", "appearance-preview"), ("主题", "theme"),
+                             ("背景不透明度", "opacity"), ("圆角", "radius"),
+                             ("强调色短线", "active-mark"), ("显示窗口数量", "counts")] {
+            _ = try screen.find(query, at: key, page: .displays, in: f)
+        }
+        screen.settings.privacy.presentationProtected = true
+        XCTAssertNil(background.window)
+        XCTAssertNil(shelf.window)
+    }
+
     func testPreviewScopeSearchFindsTheLiveControlAndRestoresItsSelection() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

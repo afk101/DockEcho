@@ -145,6 +145,10 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 - If a display still gets no copy, use **Copy Diagnostics** in the menu and paste the result
   into a bug report: it lists the displays, the copies and their frames.
 
+In **显示器与外观 → 外观预览**, try the theme, opacity and corner radius even
+when no copy is visible. The fixed sample uses local icons, not a desktop capture.
+Switching its light or dark backdrop affects only the preview and isn't saved.
+
 In **显示器与外观 → 运行应用**, each display defaults to **镜像全部**. Choose **本屏运行项**
 to show unpinned running apps only when they have visible windows on that display. Pinned
 icons stay in place. Optional counts follow the display mode; notification badges do not.

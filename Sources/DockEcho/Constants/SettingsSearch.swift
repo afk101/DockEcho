@@ -98,6 +98,7 @@ enum SettingsSearchIndex {
         add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸")
         add("reset-display", .displays, display, "恢复此屏默认设置", "重置")
         let style = "所有副本的外观"
+        add("appearance-preview", .displays, style, "外观预览", "模拟 示例背景")
         add("theme", .displays, style, "主题", "浅色 深色 跟随系统")
         add("opacity", .displays, style, "背景不透明度", "透明度")
         add("radius", .displays, style, "圆角")

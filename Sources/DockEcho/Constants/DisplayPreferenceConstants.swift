@@ -31,8 +31,28 @@ enum DisplayPreferenceConstants {
     static let defaultOpacity: CGFloat = 1
     static let cornerRadii: ClosedRange<CGFloat> = 0...36
     static let tintOpacity: CGFloat = 0.72
+    static let indicatorOpacity: CGFloat = 0.85
     static let controlWidth: CGFloat = 224
     static let displayPickerWidth: CGFloat = 136
     static let percentWidth: CGFloat = 46
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
+}
+
+enum DockPreviewSample {
+    static let metrics = DockMetrics(settings: DockSettings(tileSize: 56))
+    static let front = app(TrashMenuConstants.finderURL, running: true)
+    static let messages = app(URL(fileURLWithPath: "/System/Applications/Messages.app"), running: true)
+    static let items = [
+        front, app(URL(fileURLWithPath: "/System/Applications/Photos.app")), messages,
+        app(URL(fileURLWithPath: "/System/Applications/Notes.app"), running: true),
+        app(URL(fileURLWithPath: "/System/Applications/Music.app"))
+    ]
+    static let notifications = "3"
+    static let windowCount = WindowCountBadge.image(count: 2, pixels: metrics.base * 2)
+    static let backdropOpacity = 0.48
+
+    private static func app(_ url: URL, running: Bool = false) -> DockItem {
+        let name = url.deletingPathExtension().lastPathComponent
+        return DockItem(id: name, url: url, name: name, isRunning: running, kind: .app)
+    }
 }

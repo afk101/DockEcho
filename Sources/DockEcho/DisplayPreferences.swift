@@ -116,6 +116,11 @@ struct DockStyle: Equatable {
     var reduceMotion = false
     var reduceTransparency = false
 
+    // The original HUD material is dark. Tinted and opaque shelves follow their appearance.
+    var indicatorInk: NSColor {
+        reduceTransparency || appearance.theme != .system ? .labelColor : .white
+    }
+
     func applying(to settings: DockSettings) -> DockSettings {
         guard reduceMotion else { return settings }
         var result = settings
