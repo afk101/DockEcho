@@ -352,6 +352,8 @@ struct DisplaySettingsPage: View {
         Divider()
         spacingRow(profile.iconSpacing, overflows: layout?.overflows == true)
         Divider()
+        magnificationRows(profile, layout: layout)
+        Divider()
         SettingsRow("重置本屏", detail: "重置这块屏幕的所有设置，包括保留的自定底板。") {
             let isDefault = profile.wrappedValue == DisplayPreferences()
             SettingsButton(title: "恢复此屏默认设置") {
@@ -381,6 +383,61 @@ struct DisplaySettingsPage: View {
             .fixedSize()
             .accessibilityHint(detail)
         }
+    }
+
+    private var factorText: String {
+        String(format: "%.2f×", model.profile.magnificationFactor)
+    }
+
+    private func magnificationDetail(_ layout: DockWindow.IconLayout?) -> String {
+        let mode = model.profile.hoverMagnification
+        if controller.reduceMotion, mode == .custom || (mode == .system && controller.settings.magnification) {
+            return "“减少动态效果”已暂停放大，设置保留。"
+        }
+        switch mode {
+        case .system:
+            return controller.settings.magnification ? "系统程序坞已开启放大。" : "系统程序坞已关闭放大。"
+        case .off:
+            return "仍可显示名称和窗口预览。"
+        case .custom:
+            let cap = DisplayPreferenceConstants.iconSizes.upperBound
+            guard let layout else { return "按实际图标大小放大，最高 \(Int(cap)) 点。" }
+            let peak = layout.size * model.profile.magnificationFactor
+            return peak > cap ? "上限 \(Int(cap)) 点，倍数已保留。" : "放大后最大 \(peak.formatted()) 点。"
+        }
+    }
+
+    @ViewBuilder
+    private func magnificationRows(_ profile: Binding<DisplayPreferences>, layout: DockWindow.IconLayout?) -> some View {
+        let detail = magnificationDetail(layout)
+        SettingsRow(DockMagnification.title, detail: detail) {
+            Picker("本屏图标悬停放大", selection: profile.hoverMagnification) {
+                ForEach(DockMagnification.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityHint(detail)
+        }
+        Divider()
+        let range = DockMagnification.percents
+        let percent = Binding(get: { Double(profile.wrappedValue.magnificationPercent) }, set: { value in
+            guard profile.wrappedValue.hoverMagnification == .custom else { return }
+            profile.wrappedValue.magnificationPercent = Int(value.rounded())
+        })
+        let custom = model.profile.hoverMagnification == .custom
+        SettingsRow(DockMagnification.factorTitle) {
+            HStack {
+                Slider(value: percent, in: Double(range.lowerBound)...Double(range.upperBound),
+                       step: Double(DockMagnification.step)) { Text("本屏图标放大倍数") }
+                    .labelsHidden()
+                    .accessibilityValue(factorText)
+                Text(factorText).monospacedDigit().fixedSize()
+                    .accessibilityHidden(true)
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+        }
+        .foregroundColor(custom ? .primary : .secondary)
+        .disabled(!custom)
     }
 
     private func notificationBadgeRow(_ selection: Binding<NotificationBadgeMode>) -> some View {
@@ -429,6 +486,8 @@ struct DisplaySettingsPage: View {
     private func shelfGroup(_ editor: Binding<DockStyle>) -> some View {
         let local = model.editsDisplayShelf
         let custom = model.customShelf.wrappedValue
+        let mode = model.profile.hoverMagnification
+        let magnification = mode == .custom ? mode.label + " " + factorText : mode.label
         var style = editor.wrappedValue
         style.reduceTransparency = reduceTransparency
         style.increaseContrast = controller.increaseContrast
@@ -445,6 +504,7 @@ struct DisplaySettingsPage: View {
                 DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
                                       activeMark: model.activeAppMark, badge: model.profile.notificationBadge,
                                       iconSpacing: local ? model.profile.iconSpacing : .standard,
+                                      magnification: local ? magnification : nil,
                                       scope: local ? (custom ? ShelfEditor.custom : ShelfEditor.follow) : ShelfEditor.global)
                 shelfRows(editor, style: style)
                     .disabled(local && (!model.canCustomize || !custom))

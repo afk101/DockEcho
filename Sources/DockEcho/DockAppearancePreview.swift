@@ -7,6 +7,7 @@ struct DockAppearancePreview: View {
     let activeMark: ActiveAppMark
     let badge: NotificationBadgeMode
     var iconSpacing = DockIconSpacing.standard
+    var magnification: String?
     var scope = ShelfEditor.global
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -27,7 +28,8 @@ struct DockAppearancePreview: View {
         let material = style.usesSolidShelf ? "实色" : "半透明 \(Int((style.shelfOpacity * 100).rounded()))%"
         let border = style.shelfOpacity == 0 ? "底板已隐藏" : style.effectiveShelfBorder.label
         let sample = "\(iconSpacing.label)间距 · 固定 \(Int(metrics.base)) 点示例，非实际尺寸"
-        return "\(scope) · \(theme) · \(material) · \(border)\n\(sample)"
+        let hover = magnification.map { "\n本屏悬停放大：\($0)" } ?? ""
+        return "\(scope) · \(theme) · \(material) · \(border)\n\(sample)\(hover)"
     }
 
     var body: some View {

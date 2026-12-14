@@ -10,6 +10,7 @@ struct DockSettings: Equatable {
     var iconSpacing = DockIconSpacing.standard // 仅副本使用，不读写系统程序坞
     var magnification = false                  // magnification
     var largeSize: CGFloat = 128               // largesize
+    var customMagnification: CGFloat?          // 仅副本使用，保留倍数直到长栏适配结束
     var orientation: DockOrientation = .bottom // orientation
     var autohide = false                       // autohide
     var autohideDelay: Double = 0.5            // autohide-delay
@@ -20,7 +21,11 @@ struct DockSettings: Equatable {
     var launchAnimation = true                 // launchanim
 
     var maxScale: CGFloat {
-        magnification ? min(3, max(1, largeSize / tileSize)) : 1
+        guard magnification else { return 1 }
+        if let customMagnification {
+            return min(customMagnification, DisplayPreferenceConstants.iconSizes.upperBound / tileSize)
+        }
+        return min(3, max(1, largeSize / tileSize))
     }
 
     // MARK: Reading the preferences

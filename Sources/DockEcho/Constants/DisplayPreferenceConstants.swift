@@ -44,6 +44,26 @@ enum DisplayPreferenceConstants {
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
 }
 
+enum DockMagnification: String, CaseIterable, Codable {
+    case system, off, custom
+
+    static let title = "悬停放大"
+    static let factorTitle = "放大倍数"
+    static let searchKey = "icon-magnification"
+    static let factorKey = "magnification-factor"
+    static let percents = 110...200
+    static let step = 5
+    static let defaultPercent = 135
+
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .off: return "关闭"
+        case .custom: return "自定"
+        }
+    }
+}
+
 enum DockIconSpacing: String, CaseIterable, Codable {
     case compact, standard, loose
 

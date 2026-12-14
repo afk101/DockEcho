@@ -74,6 +74,41 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testIconMagnificationKeyboardSearchDoesNotEnableCustomOrChangeWindowPreviews() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let display = DisplayChoice(id: UUID().uuidString, name: "Studio", frame: .zero)
+        screen.owner.connectedDisplays = { [display] }
+        func profile() -> DisplayPreferences { DisplayPreferences.load(for: display.id, defaults: f.defaults) }
+        let previews = PreviewPreferences(defaults: f.defaults)
+        XCTAssertEqual(SettingsSearchIndex.results(for: "悬停放大", in: .previews).map(\.key), ["magnify"])
+        let start = try screen.find("放大倍数", at: "icon-magnification", page: .displays, in: f)
+        let control = try XCTUnwrap(start.control as? NSSegmentedControl)
+        XCTAssertEqual((0..<control.segmentCount).map { control.label(forSegment: $0) }, ["跟随系统", "关闭", "自定"])
+        XCTAssertEqual(profile(), DisplayPreferences())
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        XCTAssertEqual(profile().hoverMagnification, .off)
+        let mode = try screen.find("图标悬停放大", at: "icon-magnification", page: .displays, in: f)
+        XCTAssertTrue(mode.control === control)
+        XCTAssertTrue(screen.window.firstResponder === control)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        let factor = try screen.find("放大倍数", at: "magnification-factor", page: .displays, in: f)
+        XCTAssertTrue(factor.control is NSSlider)
+        XCTAssertTrue(screen.window.firstResponder === factor.control)
+        XCTAssertEqual(profile(), DisplayPreferences(hoverMagnification: .custom))
+        try screen.key("\u{f703}", 124)
+        XCTAssertEqual(profile().magnificationPercent, 140)
+        try screen.key("\u{f702}", 123)
+        XCTAssertEqual(profile().magnificationPercent, 135)
+        let reopened = PreviewPreferences(defaults: f.defaults)
+        XCTAssertEqual(reopened.magnify, previews.magnify)
+        XCTAssertEqual(reopened.delay, previews.delay)
+    }
+
     func testShelfSearchRespectsScopeModeAndScreenWithoutSelectingOrEnablingThem() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
@@ -161,10 +196,12 @@ final class SettingsSidebarSearchTests: XCTestCase {
         refresh([b, a])
         XCTAssertTrue(screen.window.firstResponder === original)
         refresh([a])
-        for key in [badge, "enabled", "position", "icon-size", "icon-spacing", "running", "running-exclusions", "reset-display"] {
+        for key in [badge, "enabled", "position", "icon-size", "icon-spacing", "icon-magnification",
+                    "magnification-factor", "running", "running-exclusions", "reset-display"] {
             XCTAssertFalse(try location(key).enabled, key)
         }
         _ = try screen.find("图标间距", at: "screen", page: .displays, in: f)
+        _ = try screen.find("放大倍数", at: "screen", page: .displays, in: f)
         XCTAssertTrue(try location("theme").enabled)
         let target = try screen.find("通知角标", at: "screen", page: .displays, in: f)
         let picker = try XCTUnwrap(target.control as? NSPopUpButton)

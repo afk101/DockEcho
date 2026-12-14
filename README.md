@@ -166,6 +166,13 @@ Select a display and search for **图标间距** (icon spacing). Choose **紧凑
 on an existing copy. A long row can shrink to 16 points without changing your setting.
 If it still won't fit, **本屏空间不足** warns that some icons may be clipped.
 
+Search for **图标悬停放大** to follow the system Dock (default), turn off icon
+magnification or choose **自定** for this display. **放大倍数** starts at 1.35× and
+ranges from 1.10× to 2.00× in 0.05× steps. It multiplies the actual resting size
+after the row fits, up to 128 points. Switching modes or turning on Reduce Motion
+keeps the saved factor. Turning off icon magnification doesn't turn off names or
+window previews.
+
 Under **底板材质**, choose **实色** to block the backdrop. Switch back to **半透明**
 (default) to restore the saved opacity, including 0%. Reduce Transparency on macOS
 forces a solid shelf without changing either setting. The material stays on this Mac.
@@ -378,9 +385,9 @@ See [native views, readbacks and limits](.scratch/dockecho-suite/window-pair/REA
 ## Staying in sync with the main Dock
 The `com.apple.dock` preferences are watched continuously (notification + a check every second):
 any change made in System Settings > Desktop & Dock, or to the pinned apps of the real Dock,
-is applied to every copy within about a second. Per-display overrides of size, position and
-auto-hide take precedence until reset. A selected custom pin set replaces only the system
-app pins and their spacers on copies, even in “show only open applications” mode.
+is applied to every copy within about a second. Per-display overrides of size, magnification,
+position and auto-hide take precedence until reset. A selected custom pin set replaces only
+the system app pins and their spacers on copies, even in “show only open applications” mode.
 
 Supported settings:
 - Icon size (`tilesize`), magnification (`magnification`, `largesize`)

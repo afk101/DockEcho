@@ -11,6 +11,8 @@ struct DisplayPreferences: Codable, Equatable {
     var autohide: Bool?
     var tileSize: CGFloat?
     var iconSpacing = DockIconSpacing.standard
+    var hoverMagnification = DockMagnification.system
+    var magnificationPercent = DockMagnification.defaultPercent
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
     var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
     var pinSetID: UUID? // nil follows the global choice, including the system Dock.
@@ -18,6 +20,8 @@ struct DisplayPreferences: Codable, Equatable {
     var excludedRunningAppIDs = Set<String>()
     var notificationBadge = NotificationBadgeMode.defaultValue
     var shelf: DisplayShelf?
+
+    var magnificationFactor: CGFloat { CGFloat(magnificationPercent) / 100 }
 
     func resolvedStyle(_ global: DockStyle) -> DockStyle {
         guard let shelf, shelf.isCustom else { return global }
@@ -59,6 +63,8 @@ struct DisplayPreferences: Codable, Equatable {
     func applying(to system: DockSettings) -> DockSettings {
         var settings = system
         settings.iconSpacing = iconSpacing
+        if hoverMagnification != .system { settings.magnification = hoverMagnification == .custom }
+        settings.customMagnification = hoverMagnification == .custom ? magnificationFactor : nil
         if let orientation { settings.orientation = orientation }
         if let autohide { settings.autohide = autohide }
         if let tileSize, DisplayPreferenceConstants.iconSizes.contains(tileSize) {
@@ -82,6 +88,11 @@ extension DisplayPreferences {
         autohide = try? values.decode(Bool.self, forKey: .autohide)
         tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
         iconSpacing = (try? values.decode(DockIconSpacing.self, forKey: .iconSpacing)) ?? .standard
+        hoverMagnification = (try? values.decode(DockMagnification.self, forKey: .hoverMagnification)) ?? .system
+        if let percent = try? values.decode(Int.self, forKey: .magnificationPercent),
+           DockMagnification.percents.contains(percent), percent.isMultiple(of: DockMagnification.step) {
+            magnificationPercent = percent
+        }
         runningItems = (try? values.decode(RunningItemMode.self, forKey: .runningItems))
             ?? DisplayPreferenceConstants.defaultRunningItems
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))

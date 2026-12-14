@@ -227,6 +227,25 @@ final class IconsView: NSView, NSMenuDelegate {
         if !bounceStart.isEmpty { driver.start() }
     }
 
+    /// 倍数只改变峰值位图和窗口留白。保留图层、点击和正在进行的动画；
+    /// 窗口调整完毕后由 resumeHover 用当前屏幕坐标重算命中，不发布旧区域。
+    func updateMagnification(_ settings: DockSettings) {
+        let oldScale = metrics.maxScale
+        metrics = DockMetrics(settings: settings)
+        guard oldScale != metrics.maxScale else { return }
+        hoverPoint = nil
+        reportedArea = .zero
+        anchor = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, item) in items.enumerated() where item.isTile {
+            if let icon = tileLayers[i] { setImage(of: icon, for: item) }
+            if countLayers[i] != nil { updateCountLayer(at: i) }
+        }
+        CATransaction.commit()
+        relayout()
+    }
+
     func resetHover() {
         hoverPoint = nil
         reportHover(nil)
@@ -480,15 +499,13 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     /// Gaussian magnification around the cursor, eased in and out with `hoverAmount`.
-    private func computeScales() {
-        let m = metrics
-        let (centers, total) = m.baseLayout(items)
-        let originMain = (mainLength - total) / 2
-        let sigma = m.base * 1.1
+    private func computeScales(centers: [CGFloat], originMain: CGFloat) {
+        let peak = metrics.maxScale
+        let sigma = metrics.base * 1.1
         for (i, item) in items.enumerated() {
-            guard item.isTile else { scales[i] = 1; continue }
+            guard item.isTile, peak > 1, hoverAmount > 0 else { scales[i] = 1; continue }
             let d = abs(lastMain - (originMain + centers[i]))
-            let g = 1 + (m.maxScale - 1) * exp(-(d * d) / (2 * sigma * sigma))
+            let g = 1 + (peak - 1) * exp(-(d * d) / (2 * sigma * sigma))
             scales[i] = 1 + (g - 1) * hoverAmount
         }
     }
@@ -496,7 +513,11 @@ final class IconsView: NSView, NSMenuDelegate {
     private func currentRects() -> [NSRect] {
         let m = metrics
         let (centers, total) = m.baseLayout(items)
-        let originMain = (mainLength - total) / 2
+        // 普通副本静止时首格贴齐底板起点，覆盖系统 Dock 的副本则居中。
+        // 用同一组静止中心计算高斯距离和锚点；进入第一帧不能把整行推到相邻格。
+        let cellInset = max(0, m.hPad - m.spacing / 2)
+        let originMain = (mainLength - total) / 2 - (centerTiles || total > mainLength ? 0 : cellInset)
+        computeScales(centers: centers, originMain: originMain)
 
         // Scaled sizes and start positions (unshifted: first item starts at 0)
         var sizes: [CGFloat] = []
@@ -512,7 +533,6 @@ final class IconsView: NSView, NSMenuDelegate {
         // Continuous anchoring: the point of the dock under the cursor stays under the cursor,
         // so icons never jump when the cursor crosses from one icon to the next.
         // The blank ends must not shift the trial's tile row out of its centered shelf.
-        let cellInset = centerTiles ? max(0, m.hPad - m.spacing / 2) : 0
         let u = min(max(lastMain, originMain + cellInset), originMain + total - cellInset)
         var k = items.count - 1
         for i in items.indices {
@@ -559,7 +579,6 @@ final class IconsView: NSView, NSMenuDelegate {
             tipBox.opacity = 0
             return
         }
-        computeScales()
         rects = currentRects()
         let m = metrics
 

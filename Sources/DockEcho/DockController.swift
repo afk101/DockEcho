@@ -96,7 +96,10 @@ final class DockWindow: NSPanel {
         let available = vertical ? screen.frame.height : screen.frame.width
         let fitted = DockMetrics.fitted(style.applying(to: newSettings), items: newItems, available: available)
         // 在长栏上拖动滑块时，多个设定值可能得到同一实际尺寸。保留图层和正在进行的交互。
-        if resizingIcons, fitted == settings, newItems == items, screen.frame == screenFrame { return }
+        let sameStrip = resizingIcons && newItems == items && screen.frame == screenFrame
+        if sameStrip && fitted == settings { return }
+        let magnificationOnly = sameStrip && fitted.tileSize == settings.tileSize
+            && fitted.iconSpacing == settings.iconSpacing
 
         items = newItems
         reduceMotion = style.reduceMotion
@@ -108,7 +111,11 @@ final class DockWindow: NSPanel {
         iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: screenFrame, size: metrics.base,
                                                         overflows: metrics.overflows(newItems, available: available))
         let wasHovering = root.icons.hovering
-        root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style)
+        if magnificationOnly {
+            root.icons.updateMagnification(fitted)
+        } else {
+            root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style)
+        }
 
         let length = min(metrics.windowLength(newItems), available)
         let thickness = min(metrics.thickness, vertical ? screen.frame.width : screen.frame.height)
@@ -335,6 +342,8 @@ final class DockController: ObservableObject {
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
     @Published private(set) var settings = DockSettings()
     private var style = DockStyle()
+    var reduceMotion: Bool { style.reduceMotion }
+    var readReduceMotion = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     var increaseContrast: Bool { style.increaseContrast }
     var reduceTransparency: Bool { style.reduceTransparency }
     var readReduceTransparency = { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
@@ -439,16 +448,18 @@ final class DockController: ObservableObject {
     }
 
     @objc private func refreshDisplayPreferences(_ notification: Notification? = nil) {
-        let workspace = NSWorkspace.shared
+        let motion = readReduceMotion()
         let contrast = readIncreaseContrast()
         let reduced = readReduceTransparency()
-        if contrast != increaseContrast || reduced != reduceTransparency { objectWillChange.send() }
+        if contrast != increaseContrast || reduced != reduceTransparency || motion != reduceMotion {
+            objectWillChange.send()
+        }
         let oldStyle = style
         style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
                           shelfMaterial: DockShelfMaterial.load(defaults: defaults),
                           shelfTint: DockShelfTint.load(defaults: defaults),
                           shelfBorder: DockShelfBorder.load(defaults: defaults),
-                          reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
+                          reduceMotion: motion,
                           reduceTransparency: reduced,
                           increaseContrast: contrast)
         let previous = profiles
@@ -477,7 +488,7 @@ final class DockController: ObservableObject {
         syncMirrors(refreshExisting: true)
     }
 
-    /// 角标或底板变化时保留图层与进行中的点击。大小、间距变化只重排对应的已有副本。
+    /// 角标或底板变化时保留图层与进行中的点击。大小、间距或放大变化只重排对应的已有副本。
     private func updateInPlace(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) -> Bool {
         guard previous.count == profiles.count else { return false }
         var resizing = Set<CGDirectDisplayID>()
@@ -488,6 +499,8 @@ final class DockController: ObservableObject {
             if old.preferences != profile.preferences {
                 old.preferences.tileSize = profile.preferences.tileSize
                 old.preferences.iconSpacing = profile.preferences.iconSpacing
+                old.preferences.hoverMagnification = profile.preferences.hoverMagnification
+                old.preferences.magnificationPercent = profile.preferences.magnificationPercent
                 guard old.preferences == profile.preferences else { return false }
                 resizing.insert(id)
             }
@@ -830,6 +843,7 @@ final class DockController: ObservableObject {
         panels.dragWindows?.removed(window)
         window.onHover = nil
         window.onIconClick = nil
+        window.resetHover()
         if let icons = (window.contentView as? DockRootView)?.icons {
             icons.retireTileMenu()
             icons.mouseShortcuts.cancel()

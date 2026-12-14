@@ -98,6 +98,10 @@ enum SettingsSearchIndex {
         add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")
         add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸 设定 实际 自动缩小 空间不足")
         add("icon-spacing", .displays, display, DockIconSpacing.title, "本屏 紧凑 标准 宽松 间隔")
+        add(DockMagnification.searchKey, .displays, display, DockMagnification.title,
+            "本屏 图标悬停放大 跟随系统 关闭 自定 模式 减少动态效果")
+        add(DockMagnification.factorKey, .displays, display, DockMagnification.factorTitle,
+            "本屏 图标 悬停放大倍数 比例", after: DockMagnification.searchKey)
         add("reset-display", .displays, display, "恢复此屏默认设置", "重置")
         add(ShelfEditor.scopeKey, .displays, "底板样式", ShelfEditor.scope, "作用域 编辑样式")
         add(ShelfEditor.modeKey, .displays, ShelfEditor.display, ShelfEditor.mode, "本屏自定 跟随全局 恢复继承 逐屏")
