@@ -48,6 +48,7 @@ final class SettingsImportTests: XCTestCase {
             target.set(["/Users/Mock/Project"], forKey: "launchGroups.v1")
             target.set("ScreenMarker-127", forKey: "displaySettings.LOCAL")
             DockShelfMaterial.solid.save(defaults: target)
+            DockShelfBorder.thin.save(defaults: target)
             DockShelfTint(mode: .accent, strength: 23).save(defaults: target)
             DockAppearance(opacity: 0.93, cornerRadius: 3).save(defaults: target)
             let registrar = TestShortcutRegistrar()
@@ -98,6 +99,7 @@ final class SettingsImportTests: XCTestCase {
         XCTAssertEqual(DockAppearance.load(defaults: reopened),
                        DockAppearance(theme: .dark, opacity: 0.93, cornerRadius: 3, showsWindowCounts: true))
         XCTAssertEqual(DockShelfMaterial.load(defaults: reopened), .solid)
+        XCTAssertEqual(DockShelfBorder.load(defaults: reopened), .thin)
         XCTAssertEqual(DockShelfTint.load(defaults: reopened), DockShelfTint(mode: .accent, strength: 23))
         XCTAssertEqual(MouseGesture.scrollUp.action(in: reopened), .nextWindow)
         XCTAssertEqual(MouseGesture.middleClick.action(in: reopened), .originalScreen)

@@ -39,6 +39,11 @@ final class DisplaySettingsModel: ObservableObject {
             if shelfTint != oldValue { shelfTint.save(defaults: defaults) }
         }
     }
+    @Published var shelfBorder: DockShelfBorder {
+        didSet {
+            if shelfBorder != oldValue { shelfBorder.save(defaults: defaults) }
+        }
+    }
     @Published var activeAppMark: ActiveAppMark {
         didSet {
             if activeAppMark != oldValue { activeAppMark.save(defaults: defaults) }
@@ -50,6 +55,7 @@ final class DisplaySettingsModel: ObservableObject {
         appearance = DockAppearance.load(defaults: defaults)
         shelfMaterial = DockShelfMaterial.load(defaults: defaults)
         shelfTint = DockShelfTint.load(defaults: defaults)
+        shelfBorder = DockShelfBorder.load(defaults: defaults)
         activeAppMark = ActiveAppMark.load(defaults: defaults)
         refresh(displays)
     }
@@ -111,12 +117,14 @@ final class DisplaySettingsModel: ObservableObject {
     }
 
     var usesDefaultAppearance: Bool {
-        appearance == DockAppearance() && shelfMaterial == .translucent && shelfTint == DockShelfTint() && activeAppMark == .dot
+        appearance == DockAppearance() && shelfMaterial == .translucent && shelfTint == DockShelfTint()
+            && shelfBorder == .original && activeAppMark == .dot
     }
 
     func resetAppearance() {
         shelfMaterial = .translucent
         shelfTint = DockShelfTint()
+        shelfBorder = .original
         activeAppMark = .dot
         editAppearance.wrappedValue = DockAppearance()
     }
@@ -261,7 +269,8 @@ struct DisplaySettingsPage: View {
 
     private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
         let style = DockStyle(appearance: model.appearance, shelfMaterial: model.shelfMaterial, shelfTint: model.shelfTint,
-                              reduceTransparency: reduceTransparency)
+                              shelfBorder: model.shelfBorder, reduceTransparency: reduceTransparency,
+                              increaseContrast: controller.increaseContrast)
         return SettingsGroup("所有副本的外观") {
             DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
                                   activeMark: model.activeAppMark, badge: model.profile.notificationBadge)
@@ -276,6 +285,8 @@ struct DisplaySettingsPage: View {
             }
             Divider()
             shelfMaterialRow
+            Divider()
+            shelfBorderRow(style)
             Divider()
             shelfTintRows
             Divider()
@@ -316,6 +327,25 @@ struct DisplaySettingsPage: View {
             .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
             .accessibilityHint(detail)
             .disabled(reduceTransparency)
+        }
+    }
+
+    private func shelfBorderRow(_ style: DockStyle) -> some View {
+        let detail: String
+        if style.shelfOpacity == 0 {
+            detail = "不透明度为 0%，边线随底板隐藏。"
+        } else if style.increaseContrast {
+            detail = "已开启“提高对比度”，暂用清晰边线。关闭后恢复所选边线。"
+        } else {
+            detail = "细边线 1 像素，清晰边线 1 点。"
+        }
+        return SettingsRow(DockShelfBorder.title, detail: detail) {
+            Picker(DockShelfBorder.title, selection: $model.shelfBorder) {
+                ForEach(DockShelfBorder.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
+            .accessibilityHint(detail)
         }
     }
 

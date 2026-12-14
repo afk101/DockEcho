@@ -28,6 +28,7 @@ final class SettingsArchiveTests: XCTestCase {
         for key in privateKeys { defaults.set([path, "Profile 681", "SCREEN-681"], forKey: key) }
         defaults.set(false, forKey: "presentationProtection")
         DockShelfMaterial.solid.save(defaults: defaults)
+        DockShelfBorder.prominent.save(defaults: defaults)
         DockShelfTint(mode: .custom, strength: 21).save(defaults: defaults)
         DockAppearance(theme: .dark, opacity: 0.75, cornerRadius: 18, showsWindowCounts: true).save(defaults: defaults)
         defaults.set("nextWindow", forKey: "mouseScrollDownAction")
@@ -45,7 +46,7 @@ final class SettingsArchiveTests: XCTestCase {
         let bytes = try Data(contentsOf: url)
         let text = String(decoding: bytes, as: UTF8.self)
         for canary in privateKeys + ["Aster-681", "私人项目", "681", "Profile", "presentationProtection",
-                                     "dockShelfMaterial", "solid", "dockShelfTint", "custom"] {
+                                     "dockShelfMaterial", "solid", "dockShelfTint", "custom", "dockShelfBorder", "prominent"] {
             XCTAssertFalse(text.contains(canary), canary)
         }
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [Any])
@@ -86,6 +87,7 @@ final class SettingsArchiveTests: XCTestCase {
                            #"["cornerRadius",-1]"#, #"["cornerRadius",37]"#, #"["cornerRadius"]"#,
                            #"["showsWindowCounts",1]"#, #"["theme","red"]"#, #"["mouseClickAction","shell"]"#,
                            #"["dockShelfMaterial","solid"]"#, #"["dockShelfTint","accent"]"#,
+                           #"["dockShelfBorder","thin"]"#,
                            #"["folderPreviewSort","path"]"#, #"["windowPreviewSize",220.5]"#,
                            #"["windowPreviewDelay",0.31]"#, #"["dragHoverWindowDelay",0]"#,
                            #"["shortcutToggleCopies",2,256,true]"#, #"["shortcutToggleCopies",2,2304,1]"#,

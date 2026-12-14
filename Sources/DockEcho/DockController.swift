@@ -324,6 +324,8 @@ final class DockController: ObservableObject {
     private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
     @Published private(set) var settings = DockSettings()
     private var style = DockStyle()
+    var increaseContrast: Bool { style.increaseContrast }
+    var readIncreaseContrast = { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     private typealias Profile = (key: String, preferences: DisplayPreferences)
     private var profiles: [CGDirectDisplayID: Profile] = [:]
     private var lastRaw: NSDictionary = [:]
@@ -424,12 +426,21 @@ final class DockController: ObservableObject {
 
     @objc private func refreshDisplayPreferences(_ notification: Notification? = nil) {
         let workspace = NSWorkspace.shared
-        let oldStyle = style
+        let contrast = readIncreaseContrast()
+        if contrast != increaseContrast { objectWillChange.send() }
+        var oldStyle = style
         style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
                           shelfMaterial: DockShelfMaterial.load(defaults: defaults),
                           shelfTint: DockShelfTint.load(defaults: defaults),
+                          shelfBorder: DockShelfBorder.load(defaults: defaults),
                           reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
-                          reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
+                          reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+                          increaseContrast: contrast)
+        if notification?.name == NSWorkspace.accessibilityDisplayOptionsDidChangeNotification {
+            // 只切换对比度时，预览和现有底板同步更新，不干扰图标交互或重新申请底图。
+            oldStyle.increaseContrast = contrast
+            if oldStyle == style { return updateShelves() }
+        }
         let previous = profiles
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
@@ -467,15 +478,20 @@ final class DockController: ObservableObject {
         return !changes.isEmpty
     }
 
-    /// 材质和着色只重绘已有底板，不重建图标、不启动底图或窗口采样。
+    /// 材质、着色和边线只重绘已有底板，不重建图标、不启动底图或窗口采样。
     @objc private func refreshShelfStyle() {
         style.shelfMaterial = DockShelfMaterial.load(defaults: defaults)
         style.shelfTint = DockShelfTint.load(defaults: defaults)
+        style.shelfBorder = DockShelfBorder.load(defaults: defaults)
+        updateShelves()
+    }
+
+    private func updateShelves() {
         for window in windows.values { window.updateShelfStyle(style) }
     }
 
     func observeDisplayPreferences() {
-        for name in [DockShelfMaterial.didChange, ShelfTintDefaults.didChange] {
+        for name in [DockShelfMaterial.didChange, ShelfTintDefaults.didChange, DockShelfBorder.didChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(refreshShelfStyle), name: name, object: defaults)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(refreshDisplayPreferences(_:)),

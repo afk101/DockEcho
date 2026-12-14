@@ -150,10 +150,18 @@ struct DockStyle: Equatable {
     var appearance = DockAppearance()
     var shelfMaterial = DockShelfMaterial.translucent
     var shelfTint = DockShelfTint()
+    var shelfBorder = DockShelfBorder.original
     var reduceMotion = false
     var reduceTransparency = false
+    var increaseContrast = false
 
     var usesSolidShelf: Bool { reduceTransparency || shelfMaterial == .solid }
+    var shelfOpacity: CGFloat { usesSolidShelf ? 1 : appearance.opacity }
+
+    var effectiveShelfBorder: DockShelfBorder {
+        guard shelfOpacity > 0 else { return .none }
+        return increaseContrast ? .prominent : shelfBorder
+    }
 
     // The original HUD material is dark. Tinted and opaque shelves follow their appearance.
     var indicatorInk: NSColor {

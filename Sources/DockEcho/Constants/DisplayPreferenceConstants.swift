@@ -74,6 +74,39 @@ enum ShelfTintDefaults {
     static let strengthKey = "tint-strength"
 }
 
+/// 边线只保存在本机，独立于 v1 的外观字段和每屏配置。
+enum DockShelfBorder: String, CaseIterable {
+    case original, none, thin, prominent
+
+    static let key = "dockShelfBorder"
+    static let didChange = Notification.Name("DockEchoShelfBorderDidChange")
+    static let searchKey = "shelf-border"
+    static let title = "底板边线"
+    static let originalWidth: CGFloat = 0.5
+    static let originalOpacity: CGFloat = 0.3
+    static let thinOpacity: CGFloat = 0.5
+    static let prominentOpacity: CGFloat = 0.85
+
+    var label: String {
+        switch self {
+        case .original: return "原样"
+        case .none: return "无边线"
+        case .thin: return "细边线"
+        case .prominent: return "清晰边线"
+        }
+    }
+
+    static func load(defaults: UserDefaults) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .original
+    }
+
+    func save(defaults: UserDefaults) {
+        if self == .original { defaults.removeObject(forKey: Self.key) }
+        else { defaults.set(rawValue, forKey: Self.key) }
+        NotificationCenter.default.post(name: Self.didChange, object: defaults)
+    }
+}
+
 enum DockPreviewSample {
     static let metrics = DockMetrics(settings: DockSettings(tileSize: 56))
     static let front = app(TrashMenuConstants.finderURL, running: true)

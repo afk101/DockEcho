@@ -74,6 +74,46 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testShelfBorderSearchAndKeyboardSelectionKeepThePreviewVisible() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let controller = screen.settings.controller
+        var increased = false
+        controller.connectedScreens = { [] }
+        controller.readIncreaseContrast = { increased }
+        controller.observeDisplayPreferences()
+        let target = try screen.find("底板边线", at: "shelf-border", page: .displays, in: f)
+        let picker = try XCTUnwrap(target.control as? NSSegmentedControl)
+        let sample = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        XCTAssertEqual((0..<picker.segmentCount).map { picker.label(forSegment: $0) }, ["原样", "无边线", "细边线", "清晰边线"])
+        XCTAssertEqual(picker.selectedSegment, 0)
+        let widths: [CGFloat] = [0, 1 / screen.window.backingScaleFactor, 1]
+        for (index, value) in ["none", "thin", "prominent"].enumerated() {
+            XCTAssertTrue(screen.window.firstResponder === picker)
+            screen.window.sendEvent(try screen.event("\u{f703}", 124, flags: [.numericPad, .function]))
+            try screen.key(" ", 49)
+            XCTAssertEqual(picker.selectedSegment, index + 1)
+            XCTAssertEqual(f.defaults.string(forKey: "dockShelfBorder"), value)
+            XCTAssertEqual(sample.layer?.borderWidth, widths[index])
+            XCTAssertTrue(screen.ui.controls(DockShelfView.self).first === sample)
+            XCTAssertTrue(sample.visibleRect.contains(sample.bounds))
+            if value == "none" {
+                for enabled in [true, false] {
+                    increased = enabled
+                    NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+                                                              object: nil)
+                    screen.ui.settle()
+                    XCTAssertEqual(sample.layer?.borderWidth, enabled ? 1 : 0)
+                    XCTAssertEqual(picker.selectedSegment, 1)
+                    XCTAssertEqual(f.defaults.string(forKey: "dockShelfBorder"), "none")
+                }
+            }
+        }
+        XCTAssertTrue(try screen.find("提高对比度", at: "shelf-border", page: .displays, in: f).control === picker)
+    }
+
     func testTintSearchFollowsTheModeWithoutEnablingIt() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

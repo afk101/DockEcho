@@ -2,8 +2,71 @@ import SwiftUI
 import XCTest
 @testable import DockEcho
 
+private final class ShelfScalePanel: NSPanel {
+    var scale: CGFloat = 1
+    override var backingScaleFactor: CGFloat { scale }
+}
+
 /// Capture only this test's unshown panels. No desktop pixels, running app list, AX or capture permissions.
 final class DisplayRenderingTests: XCTestCase {
+    @MainActor func testBorderFollowsBackingScaleThemeAndEffectiveShelfVisibility() throws {
+        _ = NSApplication.shared
+        let rect = NSRect(x: 0, y: 0, width: 320, height: 80)
+        let panel = ShelfScalePanel(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let shelf = DockShelfView(frame: rect)
+        panel.contentView = shelf
+        let layer = try XCTUnwrap(shelf.layer)
+        var style = DockStyle()
+        func apply() { shelf.configure(style: style, metrics: DockPreviewSample.metrics) }
+        apply()
+        XCTAssertEqual(layer.borderWidth, 0.5)
+        XCTAssertEqual(layer.borderColor, NSColor.white.withAlphaComponent(0.3).cgColor)
+        // 跟随系统时，同一底板应随窗口的局部外观改变对比色，无需改动偏好。
+        style.shelfBorder = .prominent
+        panel.appearance = NSAppearance(named: .aqua)
+        apply()
+        let light = try XCTUnwrap(layer.borderColor)
+        panel.appearance = NSAppearance(named: .darkAqua)
+        shelf.viewDidChangeEffectiveAppearance()
+        XCTAssertNotEqual(layer.borderColor, light)
+        for theme in [DockAppearance.Theme.light, .dark] {
+            style.appearance.theme = theme
+            for material in [DockShelfMaterial.translucent, .solid] {
+                style.shelfMaterial = material
+                style.shelfBorder = .thin
+                apply()
+                for scale: CGFloat in [2, 1, 2] {
+                    panel.scale = scale
+                    shelf.viewDidChangeBackingProperties()
+                    XCTAssertEqual(layer.borderWidth * scale, 1)
+                }
+                let thin = try XCTUnwrap(layer.borderColor)
+                style.shelfBorder = .prominent
+                apply()
+                XCTAssertEqual(layer.borderWidth, 1)
+                let color = try XCTUnwrap(layer.borderColor)
+                XCTAssertGreaterThan(color.alpha, thin.alpha)
+                let rgb = try XCTUnwrap(NSColor(cgColor: color)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(rgb.redComponent > 0.5, theme == .dark)
+                style.shelfBorder = .none
+                apply()
+                XCTAssertEqual(layer.borderWidth, 0)
+                XCTAssertNil(layer.borderColor)
+            }
+        }
+        style = DockStyle(appearance: DockAppearance(opacity: 0), shelfBorder: .none, increaseContrast: true)
+        apply()
+        XCTAssertEqual(shelf.alphaValue, 0)
+        XCTAssertEqual(layer.borderWidth, 0)
+        style.reduceTransparency = true
+        apply()
+        XCTAssertEqual(shelf.alphaValue, 1)
+        XCTAssertEqual(layer.borderWidth, 1)
+        style.increaseContrast = false
+        apply()
+        XCTAssertEqual(layer.borderWidth, 0)
+    }
+
     @MainActor func testTintResolvesInShelfAppearanceAndTracksOnlyTheLiveAccent() throws {
         _ = NSApplication.shared
         let shelf = DockShelfView()
@@ -79,6 +142,8 @@ final class DisplayRenderingTests: XCTestCase {
             XCTAssertEqual(sample.alphaValue, solid ? 1 : style.appearance.opacity)
             XCTAssertEqual(sample.state, solid ? .inactive : .active)
             XCTAssertEqual(sample.layer?.cornerRadius, real.layer?.cornerRadius)
+            XCTAssertEqual(sample.layer?.borderColor, real.layer?.borderColor)
+            XCTAssertEqual(sample.layer?.borderWidth, real.layer?.borderWidth)
             XCTAssertEqual(sample.bounds.width, real.bounds.width, accuracy: 1)
             XCTAssertEqual(sample.bounds.height, real.bounds.height, accuracy: 1)
             let rect = sample.convert(sample.bounds, to: host)
@@ -100,6 +165,7 @@ final class DisplayRenderingTests: XCTestCase {
             let appearance = DockAppearance(theme: theme, opacity: 0, cornerRadius: 14, showsWindowCounts: true)
             let solid = DockStyle(appearance: appearance, shelfMaterial: .solid)
             _ = try render(solid, badge: .number)
+            _ = try render(DockStyle(appearance: appearance, shelfMaterial: .solid, shelfBorder: .prominent), badge: .number)
             _ = try render(DockStyle(appearance: appearance, shelfTint: DockShelfTint(mode: .accent)), badge: .number)
             // 同一张合成图同时检查底板内部不透底、圆角外透明、通知和计数仍可见。
             _ = try renderCopy(settings: DockSettings(magnification: true), style: solid, defaults: defaults)

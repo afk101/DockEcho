@@ -1086,9 +1086,7 @@ final class DockShelfView: NSVisualEffectView {
         tint.wantsLayer = true
         tint.autoresizingMask = [.width, .height]
         addSubview(tint)
-        layer?.borderWidth = 0.5
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
-        NotificationCenter.default.addObserver(self, selector: #selector(updateTint),
+        NotificationCenter.default.addObserver(self, selector: #selector(updateColors),
                                                name: NSColor.systemColorsDidChangeNotification, object: nil)
     }
 
@@ -1098,9 +1096,9 @@ final class DockShelfView: NSVisualEffectView {
         self.style = style
         material = style.appearance.theme == .system ? .hudWindow : .popover
         state = style.usesSolidShelf ? .inactive : .active
-        alphaValue = style.usesSolidShelf ? 1 : style.appearance.opacity
+        alphaValue = style.shelfOpacity
         radius = style.appearance.cornerRadius ?? metrics.cornerRadius
-        updateTint()
+        updateColors()
         needsLayout = true
     }
 
@@ -1111,18 +1109,42 @@ final class DockShelfView: NSVisualEffectView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        updateTint()
+        updateColors()
     }
 
-    @objc private func updateTint() {
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateColors()
+    }
+
+    @objc private func updateColors() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // 指定主题时，副本会继承 Vibrant 外观，而预览是普通外观。用同一主题解析语义色。
         let colors = style.appearance.theme.override ?? effectiveAppearance
         colors.performAsCurrentDrawingAppearance {
             tint.layer?.backgroundColor = shelfColor().cgColor
+            updateBorder()
         }
         CATransaction.commit()
+    }
+
+    private func updateBorder() {
+        guard let layer else { return }
+        switch style.effectiveShelfBorder {
+        case .original:
+            layer.borderWidth = DockShelfBorder.originalWidth
+            layer.borderColor = NSColor.white.withAlphaComponent(DockShelfBorder.originalOpacity).cgColor
+        case .none:
+            layer.borderWidth = 0
+            layer.borderColor = nil
+        case .thin:
+            layer.borderWidth = 1 / (window?.backingScaleFactor ?? layer.contentsScale)
+            layer.borderColor = NSColor.labelColor.withAlphaComponent(DockShelfBorder.thinOpacity).cgColor
+        case .prominent:
+            layer.borderWidth = 1
+            layer.borderColor = NSColor.labelColor.withAlphaComponent(DockShelfBorder.prominentOpacity).cgColor
+        }
     }
 
     private func shelfColor() -> NSColor {

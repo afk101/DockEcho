@@ -42,6 +42,8 @@ final class DisplayLifecycleTests: XCTestCase {
         var shown = [DockWindow]()
         let host = DockController(realDock: dock, defaults: defaults, cover: dock) { shown.append($0) }
         host.connectedScreens = { [screen] }
+        var increased = false
+        host.readIncreaseContrast = { increased }
         host.observeDisplayPreferences()
         DockAppearance(opacity: 0.67).save(defaults: defaults)
         let model = DisplaySettingsModel(defaults: defaults, displays: [])
@@ -73,6 +75,26 @@ final class DisplayLifecycleTests: XCTestCase {
                 eventNumber: 0, clickCount: 1, pressure: 1))
         }
         icons.mouseDown(with: try click(.leftMouseDown))
+        let bounds = root.shelfFrame
+        let hit = NSPoint(x: tile.frame.midX, y: tile.frame.midY)
+        XCTAssertTrue(icons.wantsMouse(atWindowPoint: hit))
+        model.shelfBorder = .none
+        XCTAssertEqual(shelf.layer?.borderWidth, 0)
+        let workspace = NSWorkspace.shared.notificationCenter
+        increased = true
+        workspace.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        XCTAssertTrue(host.increaseContrast)
+        XCTAssertEqual(shelf.layer?.borderWidth, 1)
+        XCTAssertEqual(DockShelfBorder.load(defaults: defaults), .none)
+        model.shelfBorder = .thin
+        XCTAssertEqual(shelf.layer?.borderWidth, 1)
+        increased = false
+        workspace.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        XCTAssertFalse(host.increaseContrast)
+        XCTAssertEqual(shelf.layer?.borderWidth, 1 / window.backingScaleFactor)
+        XCTAssertEqual(DockShelfBorder.load(defaults: defaults), .thin)
+        XCTAssertEqual(root.shelfFrame, bounds)
+        XCTAssertTrue(icons.wantsMouse(atWindowPoint: hit))
         let untinted = try XCTUnwrap(shelf.subviews.last?.layer?.backgroundColor)
         model.shelfTint.mode = .custom
         XCTAssertNotEqual(shelf.subviews.last?.layer?.backgroundColor, untinted)
