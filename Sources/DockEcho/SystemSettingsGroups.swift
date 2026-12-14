@@ -12,6 +12,7 @@ struct SystemSettingsGroups: View {
             LoginItemSettingsGroup(login: login)
             ReleaseSettingsGroup(updates: updates)
             WindowSearchSettingsGroup()
+            IdleSleepSettingsGroup()
             ShortcutSettingsGroup(shortcuts: shortcuts)
         }
     }
@@ -31,6 +32,32 @@ private struct WindowSearchSettingsGroup: View {
                     Text("全部应用").tag(false)
                     Text("仅前台应用").tag(true)
                 }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!enabled)
+            }
+        }
+    }
+}
+
+struct IdleSleepSettingsGroup: View {
+    @AppStorage(IdleSleepDefaults.enabled) private var enabled = IdleSleepDefaults.enabledByDefault
+    @AppStorage(IdleSleepDefaults.duration) private var minutes = IdleSleepDefaults.defaultMinutes
+
+    var body: some View {
+        SettingsGroup("睡眠") {
+            SettingsToggle("在菜单栏显示“\(IdleSleepDefaults.title)”",
+                           detail: "从菜单栏手动开始，防止 Mac 因空闲而睡眠。屏幕仍可熄灭和锁定。关闭入口会立即结束。",
+                           isOn: $enabled)
+            Divider()
+            SettingsRow("保持唤醒时长", detail: "更改对下次生效。") {
+                Picker("保持唤醒时长", selection: Binding(get: { IdleSleepDefaults.validated(minutes) },
+                                                       set: { minutes = $0 })) {
+                    ForEach(IdleSleepDefaults.minutes, id: \.self) { value in
+                        Text("\(value) 分钟").tag(value)
+                    }
+                }
+                .pickerStyle(.menu)
                 .labelsHidden()
                 .fixedSize()
                 .disabled(!enabled)
