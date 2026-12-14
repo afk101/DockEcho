@@ -4,6 +4,7 @@ enum FocusedWindowMoveDefaults {
     static let target = "focusedWindowMoveTarget"
     static let shrink = "focusedWindowMoveShrink"
     static let shrinkByDefault = false
+    static let selectionLifetime: TimeInterval = 1
 }
 
 enum FocusedWindowTarget: String {

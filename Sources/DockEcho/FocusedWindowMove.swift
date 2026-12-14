@@ -41,3 +41,35 @@ struct FocusedWindowMove: Equatable {
         goal = frame
     }
 }
+
+extension FocusedWindowMove {
+    /// 只在串行移窗队列执行。每次写入前后都核验同一焦点，不能改选同名窗口。
+    func apply(_ window: PairWindow, using access: WindowPairAccess, allowed: () -> Bool) -> WindowTransfer? {
+        let element = window.target.element
+        let shrink = before.size != goal.size
+        let intermediate = CGRect(origin: before.origin, size: goal.size)
+        func matches(_ frame: CGRect, resizing: Bool) -> Bool {
+            allowed() && access.read(window, requiresResize: resizing) == frame &&
+                access.hasFocus(window) && allowed()
+        }
+        func failed() -> WindowTransfer? {
+            // 只能恢复本次缩小的精确中间帧，系统限制或手动调整后的未知帧不再写入。
+            if shrink && matches(intermediate, resizing: true) {
+                _ = access.windows.size(element, before.size)
+                _ = matches(before, resizing: false)
+            }
+            return nil
+        }
+
+        guard matches(before, resizing: shrink) else { return nil }
+        if shrink {
+            guard access.windows.size(element, goal.size),
+                  matches(intermediate, resizing: false) else { return failed() }
+        }
+        let accepted = access.windows.position(element, goal.origin)
+        guard allowed(), let actual = access.read(window, requiresResize: false),
+              accepted, actual == goal, access.hasFocus(window), allowed() else { return failed() }
+        return WindowTransfer(target: window.target, before: before, after: actual,
+                              destination: destination, displays: [source, destination])
+    }
+}
