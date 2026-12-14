@@ -112,6 +112,7 @@ enum SettingsSearchIndex {
                 after: parent.map { prefix + $0 })
         }
         shelf("appearance-preview", "外观预览", "模拟 示例背景")
+        shelf(ShelfPreset.searchKey, ShelfPreset.title, "底板预设 原样 暖纸 夜雾 试用 撤销预设")
         shelf("theme", "主题", "浅色 深色 跟随系统")
         shelf(DockShelfMaterial.searchKey, DockShelfMaterial.title, "半透明 实色 磨砂 降低透明度")
         shelf(DockShelfBorder.searchKey, DockShelfBorder.title, "原样 无边线 细边线 清晰边线 边框 描边 提高对比度")

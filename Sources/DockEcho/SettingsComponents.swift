@@ -89,6 +89,7 @@ struct SettingsButton: NSViewRepresentable {
     var prominent = false
     var checked: Bool?
     var isCancel = false
+    var commandKey: String?
     let action: () -> Void
 
     final class Coordinator: NSObject {
@@ -110,9 +111,10 @@ struct SettingsButton: NSViewRepresentable {
         button.identifier = SettingsSearchIndex.item(on: context.environment.settingsSearchPage, titled: title)
             .map { .init($0.id) }
         if let checked { button.state = checked ? .on : .off }
-        if isCancel {
-            button.keyEquivalentModifierMask = []
-            button.keyEquivalent = "\u{1b}"
+        let key = isCancel ? "\u{1b}" : commandKey ?? ""
+        if button.keyEquivalent != key {
+            button.keyEquivalentModifierMask = isCancel ? [] : .command
+            button.keyEquivalent = key
         }
         button.bezelColor = prominent ? .controlAccentColor : nil
         button.isEnabled = context.environment.isEnabled

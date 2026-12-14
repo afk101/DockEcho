@@ -25,14 +25,7 @@ struct DisplayPreferences: Codable, Equatable {
 
     func resolvedStyle(_ global: DockStyle) -> DockStyle {
         guard let shelf, shelf.isCustom else { return global }
-        var style = global
-        style.appearance.theme = shelf.theme
-        style.appearance.opacity = shelf.opacity
-        style.appearance.cornerRadius = shelf.cornerRadius
-        style.shelfMaterial = shelf.material
-        style.shelfTint = shelf.tint
-        style.shelfBorder = shelf.border
-        return style
+        return shelf.applying(to: global)
     }
 
     var hiddenRunningIDs: Set<String> { hidesRunningApps ? excludedRunningAppIDs : [] }
@@ -58,6 +51,24 @@ struct DisplayPreferences: Codable, Equatable {
         if UUID(uuidString: display) == nil { value.shelf = nil }
         value.excludedRunningAppIDs = excludedRunningAppIDs.filter(Self.canExcludeRunningApp)
         defaults.saveDisplayPreference(value, forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
+    }
+
+    /// 预设不重编码整份逐屏偏好，否则可能把其他选项的读取回退值写回，或丢掉新版字段。
+    static func replaceShelf(_ previous: DisplayShelf, with next: DisplayShelf, for display: String,
+                             defaults: UserDefaults) -> Bool {
+        let key = DisplayPreferenceConstants.keyPrefix + display
+        guard UUID(uuidString: display) != nil, previous.isCustom, next.isCustom,
+              let data = defaults.data(forKey: key),
+              (try? PropertyListDecoder().decode(Self.self, from: data))?.shelf == previous,
+              var record = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let encoded = try? PropertyListEncoder().encode(next),
+              let shelf = try? PropertyListSerialization.propertyList(from: encoded, format: nil) else { return false }
+        record[CodingKeys.shelf.stringValue] = shelf
+        guard let updated = try? PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
+        else { return false }
+        defaults.set(updated, forKey: key)
+        NotificationCenter.default.post(name: DisplayPreferenceConstants.didChange, object: defaults)
+        return true
     }
 
     func applying(to system: DockSettings) -> DockSettings {
@@ -176,9 +187,9 @@ struct DockShelfTint: Codable, Equatable {
         ShelfTintDefaults.strengths.contains(strength) ? self : Self()
     }
 
-    func save(defaults: UserDefaults) {
+    func save(defaults: UserDefaults, notify: Bool = true) {
         defaults.saveDisplayPreference(self, forKey: ShelfTintDefaults.key, fallback: Self(),
-                                       notification: ShelfTintDefaults.didChange)
+                                       notification: notify ? ShelfTintDefaults.didChange : nil)
     }
 }
 
@@ -200,6 +211,18 @@ struct DisplayShelf: Codable, Equatable {
         material = style.shelfMaterial
         tint = style.shelfTint
         border = style.shelfBorder
+    }
+
+    /// 预览和副本只替换同样的六项，不带入计数或辅助功能状态。
+    func applying(to base: DockStyle) -> DockStyle {
+        var style = base
+        style.appearance.theme = theme
+        style.appearance.opacity = opacity
+        style.appearance.cornerRadius = cornerRadius
+        style.shelfMaterial = material
+        style.shelfTint = tint
+        style.shelfBorder = border
+        return style
     }
 
     init(from decoder: Decoder) throws {
@@ -231,6 +254,24 @@ struct DockStyle: Equatable {
     var reduceTransparency = false
     var increaseContrast = false
 
+    static func load(defaults: UserDefaults) -> Self {
+        Self(appearance: DockAppearance.load(defaults: defaults), shelfMaterial: DockShelfMaterial.load(defaults: defaults),
+             shelfTint: DockShelfTint.load(defaults: defaults), shelfBorder: DockShelfBorder.load(defaults: defaults))
+    }
+
+    /// 沿用各自的存储格式。最后一次通知才让副本读取整套样式，不显示过渡组合。
+    func saveChanges(from old: Self, defaults: UserDefaults) {
+        let appearanceChanged = appearance != old.appearance
+        let tintChanged = shelfTint != old.shelfTint
+        let borderChanged = shelfBorder != old.shelfBorder
+        if shelfMaterial != old.shelfMaterial {
+            shelfMaterial.save(defaults: defaults, notify: !appearanceChanged && !tintChanged && !borderChanged)
+        }
+        if tintChanged { shelfTint.save(defaults: defaults, notify: !appearanceChanged && !borderChanged) }
+        if borderChanged { shelfBorder.save(defaults: defaults, notify: !appearanceChanged) }
+        if appearanceChanged { appearance.save(defaults: defaults) }
+    }
+
     var usesSolidShelf: Bool { reduceTransparency || shelfMaterial == .solid }
     var shelfOpacity: CGFloat { usesSolidShelf ? 1 : appearance.opacity }
 
@@ -260,7 +301,7 @@ private extension UserDefaults {
     }
 
     func saveDisplayPreference<Value: Encodable & Equatable>(_ value: Value, forKey key: String, fallback: Value,
-                                                            notification: Notification.Name = DisplayPreferenceConstants.didChange) {
+                                                            notification: Notification.Name? = DisplayPreferenceConstants.didChange) {
         if value == fallback {
             removeObject(forKey: key)
         } else if let data = try? PropertyListEncoder().encode(value) {
@@ -268,6 +309,6 @@ private extension UserDefaults {
         } else {
             return
         }
-        NotificationCenter.default.post(name: notification, object: self)
+        if let notification { NotificationCenter.default.post(name: notification, object: self) }
     }
 }

@@ -103,10 +103,10 @@ enum DockShelfMaterial: String, Codable {
         defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .translucent
     }
 
-    func save(defaults: UserDefaults) {
+    func save(defaults: UserDefaults, notify: Bool = true) {
         if self == .translucent { defaults.removeObject(forKey: Self.key) }
         else { defaults.set(rawValue, forKey: Self.key) }
-        NotificationCenter.default.post(name: Self.didChange, object: defaults)
+        if notify { NotificationCenter.default.post(name: Self.didChange, object: defaults) }
     }
 }
 
@@ -150,10 +150,30 @@ enum DockShelfBorder: String, CaseIterable, Codable {
         defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .original
     }
 
-    func save(defaults: UserDefaults) {
+    func save(defaults: UserDefaults, notify: Bool = true) {
         if self == .original { defaults.removeObject(forKey: Self.key) }
         else { defaults.set(rawValue, forKey: Self.key) }
-        NotificationCenter.default.post(name: Self.didChange, object: defaults)
+        if notify { NotificationCenter.default.post(name: Self.didChange, object: defaults) }
+    }
+}
+
+enum ShelfPreset: String, CaseIterable {
+    case original = "原样", paper = "暖纸", mist = "夜雾"
+
+    static let title = "外观预设"
+    static let searchKey = "shelf-preset"
+
+    var shelf: DisplayShelf {
+        switch self {
+        case .original:
+            return DisplayShelf(DockStyle())
+        case .paper:
+            let tint = DockShelfTint(mode: .custom, strength: 8, custom: .init(red: 224, green: 135, blue: 44))
+            return DisplayShelf(DockStyle(appearance: DockAppearance(theme: .light), shelfMaterial: .solid,
+                                          shelfTint: tint, shelfBorder: .thin))
+        case .mist:
+            return DisplayShelf(DockStyle(appearance: DockAppearance(theme: .dark, opacity: 0.9)))
+        }
     }
 }
 

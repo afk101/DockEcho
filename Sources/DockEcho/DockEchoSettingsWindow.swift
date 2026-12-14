@@ -197,6 +197,13 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             guard let location else { search.explain("当前无法显示“\(item.title)”。"); return }
             let message = explanation(for: item, at: target, enabled: location.enabled)
             search.explain(message)
+            // 先滚到预览下方第一行，再定位上方菜单。窄窗也能同时看见菜单和整张示例。
+            let prefix = target.section == ShelfEditor.display ? ShelfEditor.displayPrefix : ""
+            if target.key == prefix + ShelfPreset.searchKey,
+               let theme = SettingsSearchIndex.item(prefix + "theme"),
+               let row = SettingsSearchLocation(theme, in: detail)?.row {
+                row.scrollToVisible(row.bounds)
+            }
             highlight = location.reveal()
             NSAccessibility.post(element: window, notification: .announcementRequested,
                                  userInfo: [.announcement: message.isEmpty ? item.label : message,

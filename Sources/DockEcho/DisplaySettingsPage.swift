@@ -30,7 +30,11 @@ final class DisplaySettingsModel: ObservableObject {
     }
     private(set) var target: Target?
     private(set) var editID = UUID()
-    @Published private(set) var shelfEditID = UUID()
+    @Published private(set) var shelfEditID = UUID() {
+        didSet { discardPresets() }
+    }
+    @Published private(set) var candidate: ShelfPreset?
+    @Published private(set) var undoShelf: DisplayShelf?
     @Published var editsDisplayShelf = false {
         didSet {
             if oldValue != editsDisplayShelf { shelfEditID = UUID() }
@@ -41,20 +45,9 @@ final class DisplaySettingsModel: ObservableObject {
     @Published private(set) var profile = DisplayPreferences()
     @Published private(set) var runningAppIssue: String?
     private var pendingRunningApp: PresentationRequest?
-    @Published private(set) var appearance: DockAppearance
-    @Published var shelfMaterial: DockShelfMaterial {
+    @Published private var globalStyle: DockStyle {
         didSet {
-            if shelfMaterial != oldValue { shelfMaterial.save(defaults: defaults) }
-        }
-    }
-    @Published var shelfTint: DockShelfTint {
-        didSet {
-            if shelfTint != oldValue { shelfTint.save(defaults: defaults) }
-        }
-    }
-    @Published var shelfBorder: DockShelfBorder {
-        didSet {
-            if shelfBorder != oldValue { shelfBorder.save(defaults: defaults) }
+            if !editsDisplayShelf, DisplayShelf(oldValue) != DisplayShelf(globalStyle) { discardPresets() }
         }
     }
     @Published var activeAppMark: ActiveAppMark {
@@ -66,10 +59,7 @@ final class DisplaySettingsModel: ObservableObject {
     init(defaults: UserDefaults, displays: [DisplayChoice], target: Target? = nil) {
         self.defaults = defaults
         self.target = target
-        appearance = DockAppearance.load(defaults: defaults)
-        shelfMaterial = DockShelfMaterial.load(defaults: defaults)
-        shelfTint = DockShelfTint.load(defaults: defaults)
-        shelfBorder = DockShelfBorder.load(defaults: defaults)
+        globalStyle = DockStyle.load(defaults: defaults)
         activeAppMark = ActiveAppMark.load(defaults: defaults)
         refresh(displays)
     }
@@ -100,7 +90,9 @@ final class DisplaySettingsModel: ObservableObject {
             target = Target(display: display, canReconnect: UUID(uuidString: display.id) != nil)
         }
         selected = display
-        profile = target.map { DisplayPreferences.load(for: $0.display.id, defaults: defaults) } ?? DisplayPreferences()
+        let latest = target.map { DisplayPreferences.load(for: $0.display.id, defaults: defaults) } ?? DisplayPreferences()
+        if editsDisplayShelf, latest.shelf != profile.shelf { shelfEditID = UUID() }
+        profile = latest
     }
 
     func endEditing() {
@@ -117,6 +109,7 @@ final class DisplaySettingsModel: ObservableObject {
                   !self.defaults.presentationProtected, value != self.profile else { return }
             self.cancelRunningSelection()
             if self.profile.shelf?.isCustom != value.shelf?.isCustom { self.shelfEditID = UUID() }
+            if self.editsDisplayShelf, self.profile.shelf != value.shelf { self.discardPresets() }
             self.profile = value
             value.save(for: display.id, defaults: self.defaults)
         })
@@ -164,16 +157,28 @@ final class DisplaySettingsModel: ObservableObject {
         return status.title + "。" + status.detail
     }
 
-    var editAppearance: Binding<DockAppearance> {
-        Binding(get: { self.appearance }, set: { value in
-            guard value != self.appearance else { return }
-            self.appearance = value
-            value.save(defaults: self.defaults)
+    private var editGlobal: Binding<DockStyle> {
+        Binding(get: { self.globalStyle }, set: { value in
+            let old = self.globalStyle
+            guard value != old else { return }
+            self.globalStyle = value
+            value.saveChanges(from: old, defaults: self.defaults)
         })
     }
 
-    private var globalStyle: DockStyle {
-        DockStyle(appearance: appearance, shelfMaterial: shelfMaterial, shelfTint: shelfTint, shelfBorder: shelfBorder)
+    var appearance: DockAppearance { globalStyle.appearance }
+    var editAppearance: Binding<DockAppearance> { editGlobal.appearance }
+    var shelfMaterial: DockShelfMaterial {
+        get { globalStyle.shelfMaterial }
+        set { editGlobal.shelfMaterial.wrappedValue = newValue }
+    }
+    var shelfTint: DockShelfTint {
+        get { globalStyle.shelfTint }
+        set { editGlobal.shelfTint.wrappedValue = newValue }
+    }
+    var shelfBorder: DockShelfBorder {
+        get { globalStyle.shelfBorder }
+        set { editGlobal.shelfBorder.wrappedValue = newValue }
     }
 
     var canCustomize: Bool { selected != nil && target?.canReconnect == true }
@@ -199,28 +204,72 @@ final class DisplaySettingsModel: ObservableObject {
                 guard self.canCustomize, let display = self.selected, self.profile.shelf?.isCustom == true else { return }
                 self.edit(display).shelf.wrappedValue = DisplayShelf(value)
             } else {
-                var appearance = value.appearance
-                appearance.showsWindowCounts = self.appearance.showsWindowCounts
-                self.editAppearance.wrappedValue = appearance
-                if value.shelfMaterial != self.shelfMaterial { self.shelfMaterial = value.shelfMaterial }
-                if value.shelfTint != self.shelfTint { self.shelfTint = value.shelfTint }
-                if value.shelfBorder != self.shelfBorder { self.shelfBorder = value.shelfBorder }
+                self.editGlobal.wrappedValue = DisplayShelf(value).applying(to: self.globalStyle)
             }
         })
     }
 
+    private func discardPresets() {
+        if candidate != nil { candidate = nil }
+        if undoShelf != nil { undoShelf = nil }
+    }
+
+    var canUsePresets: Bool {
+        !defaults.presentationProtected && (!editsDisplayShelf || (canCustomize && profile.shelf?.isCustom == true))
+    }
+
+    var appliedPreset: ShelfPreset? {
+        let shelf = DisplayShelf(editShelf.wrappedValue)
+        return ShelfPreset.allCases.first { $0.shelf == shelf }
+    }
+
+    var presetChoice: Binding<ShelfPreset?> {
+        Binding(get: { self.candidate ?? self.appliedPreset }, set: { [shelfEditID] choice in
+            guard self.shelfEditID == shelfEditID, self.canUsePresets else { return }
+            self.candidate = choice == self.appliedPreset ? nil : choice
+        })
+    }
+
+    /// 按下按钮时重读当前作用域。只保留六项供撤销，不回放旧的整屏配置或窗口计数。
+    private func replaceShelf(with shelf: DisplayShelf, for id: UUID, online: [DisplayChoice]) -> DisplayShelf? {
+        guard id == shelfEditID, canUsePresets else { return nil }
+        // 菜单跟踪期间，屏幕变化通知可能还没到。失去唯一匹配时不改选。
+        if let selected, online.filter({ $0.id == selected.id }).count != 1 {
+            refresh(online)
+            return nil
+        }
+        let before = DisplayShelf(editShelf.wrappedValue)
+        if let display = selected, editsDisplayShelf {
+            let saved = DisplayPreferences.replaceShelf(before, with: shelf, for: display.id, defaults: defaults)
+            profile = DisplayPreferences.load(for: display.id, defaults: defaults)
+            guard saved, profile.shelf == shelf else { shelfEditID = UUID(); return nil }
+            discardPresets()
+        } else {
+            globalStyle = DockStyle.load(defaults: defaults)
+            guard DisplayShelf(globalStyle) == before else { return nil }
+            editGlobal.wrappedValue = shelf.applying(to: globalStyle)
+        }
+        return before
+    }
+
+    func applyPreset(_ preset: ShelfPreset, for id: UUID, online: [DisplayChoice]) {
+        guard candidate == preset, let before = replaceShelf(with: preset.shelf, for: id, online: online) else { return }
+        undoShelf = before
+    }
+
+    func undoPreset(for id: UUID, online: [DisplayChoice]) {
+        guard candidate == nil, let undoShelf else { return }
+        _ = replaceShelf(with: undoShelf, for: id, online: online)
+    }
+
     var usesDefaultAppearance: Bool {
-        appearance == DockAppearance() && shelfMaterial == .translucent && shelfTint == DockShelfTint()
-            && shelfBorder == .original && activeAppMark == .dot
+        globalStyle == DockStyle() && activeAppMark == .dot
     }
 
     func resetAppearance() {
         if !editsDisplayShelf { shelfEditID = UUID() }
-        shelfMaterial = .translucent
-        shelfTint = DockShelfTint()
-        shelfBorder = .original
         activeAppMark = .dot
-        editAppearance.wrappedValue = DockAppearance()
+        editGlobal.wrappedValue = DockStyle()
     }
 }
 
@@ -229,6 +278,7 @@ final class DisplaySettingsModel: ObservableObject {
 struct DisplaySettingsPage: View {
     @ObservedObject private var controller: DockController
     @StateObject private var model: DisplaySettingsModel
+    @FocusState private var presetFocused: Bool
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
     private var reduceTransparency: Bool { systemReduceTransparency || controller.reduceTransparency }
     private let displays: () -> [DisplayChoice]
@@ -483,6 +533,52 @@ struct DisplaySettingsPage: View {
         }
     }
 
+    private var presetRow: some View {
+        let id = model.shelfEditID
+        let choice = model.presetChoice
+        let applied = model.appliedPreset?.rawValue ?? "自定"
+        let status = model.candidate.map { "正在预览：\($0.rawValue)" } ?? "已应用：\(applied)"
+        let prerequisite = model.canCustomize ? "请先选择“本屏自定”。" : "请选择可自定的屏幕。"
+        let hint = model.canUsePresets ? status : prerequisite
+        let help = model.canUsePresets ? "选择后仅预览。⌘回车应用，Esc 取消，⌘Z 撤销。" : prerequisite
+        // 把状态放在标题旁，最小窗口打开时也要看得见完整的预览底板。
+        return HStack(spacing: SettingsWindowLayout.iconGap) {
+            Text(ShelfPreset.title).fixedSize()
+            Text(hint).font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: SettingsWindowLayout.iconGap)
+            HStack(spacing: SettingsWindowLayout.iconGap) {
+                if let candidate = model.candidate {
+                    SettingsButton(title: "取消", label: "取消预览", isCancel: presetFocused) {
+                        choice.wrappedValue = nil
+                    }
+                    SettingsButton(title: "应用", label: model.editsDisplayShelf ? "应用到本屏" : "应用到全局",
+                                   prominent: true, commandKey: presetFocused ? "\r" : nil) {
+                        model.applyPreset(candidate, for: id, online: displays())
+                    }
+                } else if model.undoShelf != nil {
+                    SettingsButton(title: "撤销", label: "撤销上次应用的预设", commandKey: presetFocused ? "z" : nil) {
+                        model.undoPreset(for: id, online: displays())
+                    }
+                }
+                Picker(ShelfPreset.title, selection: choice) {
+                    if model.appliedPreset == nil { Text("自定").tag(ShelfPreset?.none).disabled(true) }
+                    ForEach(ShelfPreset.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                }
+                .labelsHidden().pickerStyle(.menu)
+                .focused($presetFocused)
+                .accessibilityHint(model.canUsePresets ? status + "。" + help : help)
+                .help(help)
+                .background(SettingsSearchTarget(key: ShelfPreset.searchKey).padding(-SettingsWindowLayout.iconGap))
+            }
+            .fixedSize()
+        }
+        .padding(.vertical, SettingsWindowLayout.iconGap)
+        .environment(\.settingsSearchPage, nil)
+        .disabled(!model.canUsePresets)
+        .id(id)
+    }
+
     private func shelfGroup(_ editor: Binding<DockStyle>) -> some View {
         let local = model.editsDisplayShelf
         let custom = model.customShelf.wrappedValue
@@ -491,6 +587,7 @@ struct DisplaySettingsPage: View {
         var style = editor.wrappedValue
         style.reduceTransparency = reduceTransparency
         style.increaseContrast = controller.increaseContrast
+        let preview = model.candidate?.shelf.applying(to: style) ?? style
         return SettingsGroup {
             displayPicker
             Divider()
@@ -501,7 +598,9 @@ struct DisplaySettingsPage: View {
             }
             Divider()
             VStack(spacing: 0) {
-                DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
+                presetRow
+                Divider()
+                DockAppearancePreview(style: preview, showIndicators: controller.settings.showIndicators,
                                       activeMark: model.activeAppMark, badge: model.profile.notificationBadge,
                                       iconSpacing: local ? model.profile.iconSpacing : .standard,
                                       magnification: local ? magnification : nil,

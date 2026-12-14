@@ -74,6 +74,66 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testShelfPresetMenuChangesOnlyTheSampleUntilApplied() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let found = try screen.find("外观预设", at: "shelf-preset", page: .displays, in: f)
+        let picker = try XCTUnwrap(found.control as? NSPopUpButton)
+        let sample = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        func previewPaper() throws {
+            let menu = try XCTUnwrap(picker.menu)
+            menu.update()
+            let index = try XCTUnwrap(menu.items.firstIndex { $0.title == "暖纸" })
+            menu.performActionForItem(at: index)
+            screen.ui.settle()
+            XCTAssertEqual(sample.appearance?.name, .aqua)
+            XCTAssertEqual(sample.state, .inactive)
+            XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+        }
+        try previewPaper()
+        try screen.ui.click("取消")
+        XCTAssertNil(sample.appearance)
+        try previewPaper()
+        try screen.ui.click("应用")
+        XCTAssertEqual(DisplayShelf(DockStyle.load(defaults: f.defaults)), ShelfPreset.paper.shelf)
+        try screen.ui.click("撤销")
+        XCTAssertEqual(DockStyle.load(defaults: f.defaults), DockStyle())
+        XCTAssertEqual(picker.title, "原样")
+    }
+
+    func testShelfPresetSearchDoesNotSelectScopeOrEnableCustomization() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "Studio", frame: .zero)
+        screen.owner.connectedDisplays = { [a] }
+        let preset = try screen.find("外观预设", at: "shelf-preset", page: .displays, in: f)
+        let picker = try XCTUnwrap(preset.control as? NSPopUpButton)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        let sample = try XCTUnwrap(screen.ui.controls(DockShelfView.self).first)
+        XCTAssertTrue(sample.visibleRect.contains(sample.bounds))
+        _ = try screen.find("恢复此屏默认设置", at: "reset-display", page: .displays, in: f)
+        _ = try screen.find("外观预设", at: "shelf-preset", page: .displays, in: f)
+        XCTAssertTrue(sample.visibleRect.contains(sample.bounds), "从页尾搜索也要看见试用效果")
+        let local = try screen.find("本屏 外观预设", at: "shelf-scope", page: .displays, in: f)
+        XCTAssertEqual((local.control as? NSSegmentedControl)?.selectedSegment, 0)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        let follow = try screen.find("本屏 外观预设", at: "display-shelf", page: .displays, in: f)
+        XCTAssertEqual((follow.control as? NSSegmentedControl)?.selectedSegment, 0)
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + a.id))
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        let result = try screen.find("本屏 暖纸", at: "display-shelf-preset", page: .displays, in: f)
+        XCTAssertTrue(result.control is NSPopUpButton)
+        XCTAssertTrue(screen.window.firstResponder === result.control)
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults).shelf, DisplayShelf(DockStyle()))
+    }
+
     func testIconMagnificationKeyboardSearchDoesNotEnableCustomOrChangeWindowPreviews() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

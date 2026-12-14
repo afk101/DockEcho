@@ -160,6 +160,13 @@ without changing the display or enabling customization. Per-display styles stay 
 this Mac and require a stable display ID. **恢复默认外观** resets global settings only;
 **恢复此屏默认设置** also clears that display's saved style.
 
+Search for **外观预设** to try the default shelf (**原样**), warm solid paper
+(**暖纸**) or dark translucent mist (**夜雾**). Only the sample changes until you
+click **应用**. Use **取消** to discard a preview or **撤销** to undo the latest
+application in the same scope. For one display, choose **本屏样式 → 本屏自定**
+first. Even **原样** leaves window counts and the active-app mark alone. Manual
+shelf edits, changing scope or display, and leaving the page clear the undo.
+
 Select a display and search for **图标间距** (icon spacing). Choose **紧凑** (compact),
 **标准** (standard, the default) or **宽松** (loose) independently of the shelf style.
 **图标大小** keeps your choice or follows macOS. **实际** shows the resting icon size
