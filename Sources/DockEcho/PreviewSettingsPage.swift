@@ -48,7 +48,6 @@ struct PreviewSettingsPage: View {
                         }
                     }
                     .disabled(!preferences.pairEnabled)
-                    .accessibilityLabel(PreviewDefaults.pairSideTitle)
                 }
             }
             .disabled(!preferences.enabled)
