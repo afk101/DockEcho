@@ -542,16 +542,16 @@ final class DockController: ObservableObject {
         let global = panels.pinSets.active?.id
         itemsByGroup = itemsByGroup.filter { $0.key == global || $0.key.map(overrides.contains) == true }
         for (id, window) in windows where previous[id]?.preferences.pinSetID != profiles[id]?.preferences.pinSetID {
-            resetPinHover(in: window)
+            resetStripHover(in: window)
         }
         updateCover()
         syncMirrors(refreshExisting: true)
     }
 
-    /// 角标或底板变化时保留图层与进行中的点击。位置、大小、间距或放大变化只重排对应的已有副本。
+    /// 角标或底板变化时保留图层与进行中的点击。布局或最近应用变化只重排对应的已有副本。
     private func updateInPlace(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) -> Bool {
         guard previous.count == profiles.count else { return false }
-        var resizing = Set<CGDirectDisplayID>()
+        var relayout = Set<CGDirectDisplayID>()
         for (id, profile) in profiles {
             guard var old = previous[id], old.key == profile.key else { return false }
             old.preferences.notificationBadge = profile.preferences.notificationBadge
@@ -564,19 +564,20 @@ final class DockController: ObservableObject {
                 old.preferences.iconSpacing = profile.preferences.iconSpacing
                 old.preferences.hoverMagnification = profile.preferences.hoverMagnification
                 old.preferences.magnificationPercent = profile.preferences.magnificationPercent
+                old.preferences.recentApps = profile.preferences.recentApps
                 guard old.preferences == profile.preferences else { return false }
-                resizing.insert(id)
+                relayout.insert(id)
             }
         }
         for (id, profile) in profiles where previous[id]?.preferences.notificationBadge != profile.preferences.notificationBadge {
             windows[id]?.updateBadges(badgeLabels, mode: profile.preferences.notificationBadge)
         }
         updateShelves(from: previous, oldStyle: oldStyle)
-        if !resizing.isEmpty {
+        if !relayout.isEmpty {
             for screen in connectedScreens() {
                 let id = ScreenGeometry.displayID(screen)
-                guard resizing.contains(id), let window = windows[id] else { continue }
-                layout(window, on: screen, change: .iconSize)
+                guard relayout.contains(id), let window = windows[id] else { continue }
+                layout(window, on: screen, change: .display)
             }
         }
         return true
@@ -852,7 +853,7 @@ final class DockController: ObservableObject {
         if wasCovered != cover.coveredDisplay { syncMirrors(refreshExisting: false) }
     }
 
-    private func resetPinHover(in window: DockWindow) {
+    private func resetStripHover(in window: DockWindow) {
         // Do not resume the previous slot under a stationary pointer. A pending drag and
         // a deferred single-click are retired by IconsView.configure during the update.
         if hoverSource === window { dismissPreviews() }
@@ -1037,7 +1038,7 @@ final class DockController: ObservableObject {
         updateWindowSampling()
     }
 
-    private enum LayoutChange { case all, sample, pins, iconSize }
+    private enum LayoutChange { case all, sample, pins, display }
 
     private func layoutWindows(change: LayoutChange = .all) {
         for screen in connectedScreens() {
@@ -1051,19 +1052,23 @@ final class DockController: ObservableObject {
         guard let profile = profiles[id] else { return }
         let items = modelItems(for: profile.preferences)
         let copy = DockModel.contents(items, on: profile.key, mode: profile.preferences.runningItems,
-                                      sample: windowSample.latest, hiddenRunningIDs: profile.preferences.hiddenRunningIDs)
+                                      sample: windowSample.latest, hiddenRunningIDs: profile.preferences.hiddenRunningIDs,
+                                      recentApps: profile.preferences.recentApps)
         window.updateWindowCounts(style.appearance.showsWindowCounts ? copy.counts : [:])
         // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
         // A global switch must likewise leave a copy with unchanged pins alone.
         let projected = DockModel.addingShelf(shelf, to: copy.items,
             visible: shelf.enabled && privacy.policy().allowsPanel(on: profile.key))
-        guard change == .all || change == .iconSize || window.items != projected else { return }
-        if change == .pins { resetPinHover(in: window) }
-        let previous = window.iconLayout
         let replaced = window.items != projected
+        guard change == .all || change == .display || replaced else { return }
+        // 除了切换本屏选项，应用退出后也可能直接从运行区退回已隐藏的最近区。
+        if change == .pins || (replaced && (change == .display || profile.preferences.recentApps == .hidden)) {
+            resetStripHover(in: window)
+        }
+        let previous = window.iconLayout
         window.update(items: projected, settings: profile.preferences.applying(to: settings), on: screen,
                       centerTiles: cover.coveredDisplay == id, style: profile.preferences.resolvedStyle(style),
-                      hideOnOverlap: profile.preferences.hideOnOverlap, resizingIcons: change == .iconSize)
+                      hideOnOverlap: profile.preferences.hideOnOverlap, resizingIcons: change == .display)
         if hoverSource === window, replaced || previous != window.iconLayout,
            previous?.overflows == true || window.iconLayout?.overflows == true {
             dismissPreviews()

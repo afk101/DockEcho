@@ -390,6 +390,8 @@ struct DisplaySettingsPage: View {
         .defaultAppStorage(controller.defaults)
         .onDisappear { model.cancelRunningSelection() }
         Divider()
+        recentAppsRow(profile.recentApps)
+        Divider()
         notificationBadgeRow(profile.notificationBadge)
         Divider()
         SettingsRow("位置") {
@@ -551,6 +553,48 @@ struct DisplaySettingsPage: View {
         }
         .foregroundColor(custom ? .primary : .secondary)
         .disabled(!custom)
+    }
+
+    private func recentAppsRow(_ selection: Binding<RecentAppMode>) -> some View {
+        let follows = selection.wrappedValue == .system
+        let available = controller.settings.includesRecentApps
+        let detail = follows && !available ? "系统未显示最近应用，本屏也不显示。"
+            : "只隐藏本屏的最近应用区，固定和运行应用仍按原设置显示。"
+        return SettingsRow(RecentAppMode.title, detail: detail) {
+            VStack(alignment: .trailing, spacing: SettingsWindowLayout.iconGap) {
+                Picker(RecentAppMode.title, selection: selection) {
+                    Text("跟随系统").tag(RecentAppMode.system)
+                    Text("隐藏").tag(RecentAppMode.hidden)
+                }
+                .labelsHidden().pickerStyle(.segmented)
+                .accessibilityHint(detail)
+                recentAppsSample(shown: follows && available)
+            }
+            .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
+        }
+    }
+
+    private func recentAppsSample(shown: Bool) -> some View {
+        let size = SettingsWindowLayout.iconSize
+        func icon(_ item: DockItem) -> some View {
+            Image(nsImage: IconCache.image(for: item)).resizable().frame(width: size, height: size)
+        }
+        return HStack(spacing: SettingsWindowLayout.labelGap) {
+            Text("示例").padding(.trailing, SettingsWindowLayout.labelGap)
+            icon(DockPreviewSample.front)
+            icon(DockPreviewSample.messages)
+            if shown {
+                Divider()
+                icon(DockPreviewSample.photos)
+                Text("最近")
+            }
+            Divider()
+            Image(systemName: "folder.fill").foregroundColor(.accentColor)
+        }
+        .frame(height: size)
+        .font(.callout).foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shown ? "示例：固定和运行应用、最近应用、文件" : "示例：固定和运行应用、文件")
     }
 
     private func notificationBadgeRow(_ selection: Binding<NotificationBadgeMode>) -> some View {

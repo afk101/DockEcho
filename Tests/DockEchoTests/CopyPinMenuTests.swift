@@ -12,7 +12,7 @@ final class CopyPinMenuTests: XCTestCase {
         apps.clean()
     }
 
-    private func fixture(_ app: URL) throws -> PinSetCopy {
+    private func fixture(_ app: URL, running: @escaping () -> Bool = { false }) throws -> PinSetCopy {
         _ = NSApplication.shared
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let store = PinSetStore(defaults: defaults)
@@ -21,7 +21,9 @@ final class CopyPinMenuTests: XCTestCase {
         store.rename(try XCTUnwrap(store.active?.id), to: "开发")
         let copy = try PinSetCopy(store, systemPin: app, running: [])
         copy.host.buildItems = { settings, _, defaults, fixed in
-            DockModel.items(settings: settings, urls: [], runningIDs: [], defaults: defaults, fixed: fixed) { key in
+            let urls = running() ? [app] : []
+            return DockModel.items(settings: settings, urls: urls, runningIDs: Set(urls.map(DockModel.appID)),
+                                   defaults: defaults, fixed: fixed) { key in
                 key == "recent-apps" ? [["tile-data": ["file-data": ["_CFURLString": app.absoluteString]]]] : []
             }
         }
@@ -154,5 +156,70 @@ final class CopyPinMenuTests: XCTestCase {
         try FileManager.default.moveItem(at: target.appendingPathComponent("Contents/MacOS/Sample"),
                                          to: apps.root.appendingPathComponent("旧程序"))
         XCTAssertNil(command(try menu(copy, target)))
+    }
+
+    func testRemovingRecentsRetiresTheWholeMenuEvenWithoutPaging() throws {
+        let target = try apps.make("工具")
+        let copy = try fixture(target)
+        defer { copy.host.copiesHidden = true }
+        let list = try menu(copy, target)
+        let open = try XCTUnwrap(list.item(withTitle: "Open"))
+        XCTAssertFalse(copy.icons.pages.overflows)
+        XCTAssertNotNil(open.representedObject)
+        copy.host.applyDockSnapshot(DockSettings(showRecents: false))
+        XCTAssertTrue(list.items.isEmpty)
+        XCTAssertNil(open.representedObject)
+        XCTAssertNil(open.action)
+    }
+
+    func testHidingOnThisDisplayCancelsThePressAndPinEvenAfterRestoring() throws {
+        let target = try apps.make("最近")
+        let copy = try fixture(target)
+        defer { copy.host.copiesHidden = true }
+        copy.host.observeDisplayPreferences()
+        let store = copy.host.panels.pinSets
+        let display = ScreenGeometry.displayKey(try XCTUnwrap(NSScreen.screens.first))
+        store.defaults.set(true, forKey: CopyPinDefaults.enabled)
+        store.defaults.set(true, forKey: CopyPinDefaults.includeRecent)
+        let list = try menu(copy, target)
+        let row = try XCTUnwrap(command(list))
+        let index = try XCTUnwrap(copy.icons.items.firstIndex { $0.url == target })
+        copy.icons.mouseDown(with: try copy.event(.leftMouseDown, index: index))
+        XCTAssertTrue(copy.icons.mouseShortcuts.isPressed)
+        DisplayPreferences(recentApps: .hidden).save(for: display, defaults: store.defaults)
+        XCTAssertFalse(copy.icons.items.contains { $0.url == target })
+        XCTAssertFalse(copy.icons.mouseShortcuts.isPressed)
+        XCTAssertTrue(list.items.isEmpty)
+        DisplayPreferences().save(for: display, defaults: store.defaults)
+        XCTAssertNil(row.target)
+        copy.icons.mouseUp(with: try copy.event(.leftMouseUp, index: index))
+        XCTAssertEqual(store.active?.applications, [])
+        XCTAssertNotNil(command(try menu(copy, target)))
+    }
+
+    func testAppReturningToHiddenHistoryRetiresItsRunningMenuAndPreview() throws {
+        let target = try apps.make("最近")
+        var running = true
+        let copy = try fixture(target) { running }
+        defer { copy.host.copiesHidden = true }
+        copy.host.observeDisplayPreferences()
+        let display = ScreenGeometry.displayKey(try XCTUnwrap(NSScreen.screens.first))
+        DisplayPreferences(recentApps: .hidden).save(for: display, defaults: copy.host.defaults)
+        XCTAssertEqual(copy.icons.items.filter { $0.url == target }.map(\.runningOnly), [true])
+        let list = try menu(copy, target)
+        XCTAssertNotNil(list.item(withTitle: "Show"))
+        var preview: String?
+        copy.host.onHover = { if case .app(let app) = $0 { preview = app.bundleID } }
+        copy.host.onDismissPreviews = { preview = nil }
+        let index = try XCTUnwrap(copy.icons.items.firstIndex { $0.url == target })
+        copy.icons.mouseMoved(with: try copy.event(.mouseMoved, index: index))
+        XCTAssertEqual(preview, DockModel.appID(for: target))
+        running = false
+        copy.host.applyDockSnapshot(DockSettings())
+        XCTAssertFalse(copy.icons.items.contains { $0.url == target })
+        XCTAssertTrue(list.items.isEmpty)
+        XCTAssertNil(preview)
+        DisplayPreferences().save(for: display, defaults: copy.host.defaults)
+        XCTAssertEqual(copy.icons.items.filter { $0.url == target }.map(\.inRecentSection), [true])
     }
 }

@@ -3,6 +3,23 @@ import XCTest
 @testable import DockEcho
 
 final class DisplaySettingsTests: XCTestCase {
+    @MainActor func testMissingRecentModeFollowsSystemButDamagedValuesHideWithoutRewriting() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let key = DisplayPreferenceConstants.keyPrefix + "A"
+        var record: [String: Any] = ["runningItems": "local", "tileSize": 48]
+        let cases: [(Any?, RecentAppMode)] = [(nil, .system), ("system", .system), ("hidden", .hidden),
+            ("future", .hidden), ("", .hidden), (true, .hidden), (1, .hidden), (["system"], .hidden)]
+        for (value, mode) in cases {
+            record["recentApps"] = value
+            let data = try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
+            f.defaults.set(data, forKey: key)
+            XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: f.defaults),
+                           DisplayPreferences(tileSize: 48, runningItems: .local, recentApps: mode))
+            XCTAssertEqual(f.defaults.data(forKey: key), data)
+        }
+    }
+
     func testInvalidLayoutFieldsOnlyResetTheirOwnOverridesWithoutRewritingTheDisplay() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

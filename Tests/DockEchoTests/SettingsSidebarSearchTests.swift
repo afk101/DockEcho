@@ -291,9 +291,10 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertTrue(screen.window.firstResponder === original)
         refresh([a])
         for key in [badge, "enabled", "position", "icon-size", "icon-spacing", "icon-magnification",
-                    "magnification-factor", "running", "running-exclusions", "reset-display"] {
+                    "magnification-factor", "running", "running-exclusions", RecentAppMode.searchKey, "reset-display"] {
             XCTAssertFalse(try location(key).enabled, key)
         }
+        _ = try screen.find("最近应用", at: "screen", page: .displays, in: f)
         _ = try screen.find("图标间距", at: "screen", page: .displays, in: f)
         _ = try screen.find("放大倍数", at: "screen", page: .displays, in: f)
         XCTAssertTrue(try location("theme").enabled)
@@ -314,6 +315,14 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
         try screen.ui.choose("仅圆点")
         XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults).notificationBadge, .dot)
+        let recent = try screen.find("最近应用", at: RecentAppMode.searchKey, page: .displays, in: f)
+        let mode = try XCTUnwrap(recent.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === mode)
+        XCTAssertEqual(mode.selectedSegment, 0)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults),
+                       DisplayPreferences(recentApps: .hidden, notificationBadge: .dot))
         let keyA = DisplayPreferenceConstants.keyPrefix + a.id
         XCTAssertEqual(f.defaults.data(forKey: keyA), before?[keyA] as? Data)
 

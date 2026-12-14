@@ -22,6 +22,8 @@ struct DockSettings: Equatable {
     var staticOnly = false                     // static-only
     var launchAnimation = true                 // launchanim
 
+    var includesRecentApps: Bool { showRecents && !staticOnly }
+
     var maxScale: CGFloat {
         guard magnification else { return 1 }
         if let customMagnification {

@@ -73,6 +73,18 @@ final class RunningExclusionCopyTests: XCTestCase {
         XCTAssertEqual(b.items, original)
         XCTAssertNil(f.host.countRefresh)
         XCTAssertEqual(builds, 1)
+        let untouched = try XCTUnwrap(b.layer?.sublayers)
+        profile.recentApps = .hidden
+        f.save(profile, f.left)
+        XCTAssertEqual(a.items, hidden.filter { !$0.inRecentSection })
+        XCTAssertEqual(b.items, original)
+        XCTAssertEqual(b.layer?.sublayers, untouched)
+        XCTAssertNil(f.host.countRefresh)
+        profile.recentApps = .system
+        f.save(profile, f.left)
+        XCTAssertEqual(a.items, hidden)
+        XCTAssertEqual(b.layer?.sublayers, untouched)
+        XCTAssertEqual(builds, 1)
         f.host.readWindows = { _, _, _ in nil }
         profile.runningItems = .local
         f.save(profile, f.left)

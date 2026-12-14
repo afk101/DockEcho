@@ -147,11 +147,16 @@ final class PinSetStore: ObservableObject {
 
     func copyPin(for item: DockItem, on display: String) -> CopyPin? {
         guard canSwitch, defaults.bool(forKey: CopyPinDefaults.enabled),
-              item.kind == .app, item.pin == nil, item.id != TrashMenuConstants.finderID,
-              item.runningOnly == item.isRunning, item.isRunning || defaults.bool(forKey: CopyPinDefaults.includeRecent)
+              item.kind == .app, item.pin == nil, item.id != TrashMenuConstants.finderID
         else { return nil }
         let profile = DisplayPreferences.load(for: display, defaults: defaults)
         guard profile.isEnabled, let group = effective(for: profile) else { return nil }
+        if item.inRecentSection {
+            guard !item.isRunning, profile.recentApps == .system,
+                  defaults.bool(forKey: CopyPinDefaults.includeRecent) else { return nil }
+        } else {
+            guard item.runningOnly, item.isRunning else { return nil }
+        }
         let rules = PreviewPrivacyRules(defaults)
         let screens = PreviewPrivacyDisplay.connected(checkMirrors: rules.hideMirrors)
         let policy = PreviewPrivacyPolicy(rules: rules, displays: screens)

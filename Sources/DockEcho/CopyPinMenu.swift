@@ -25,12 +25,7 @@ final class CopyPinMenu: NSObject {
         guard let pin = store.copyPin(for: icons.items[index], on: ScreenGeometry.displayKey(screen)) else { return nil }
         process = Self.runningInstallation(pin.item)
         guard pin.item.isRunning == (process != nil) else { return nil }
-        if !pin.item.isRunning {
-            // In a custom strip only the recents after the first divider are unpinned, closed apps.
-            let settings = icons.metrics.settings
-            guard settings.showRecents, !settings.staticOnly,
-                  icons.items[..<index].contains(where: { $0.kind == .separator }) else { return nil }
-        }
+        guard !pin.item.inRecentSection || icons.metrics.settings.includesRecentApps else { return nil }
         self.pin = pin
         self.index = index
         self.menu = menu

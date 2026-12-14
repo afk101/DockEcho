@@ -1145,7 +1145,8 @@ final class IconsView: NSView, NSMenuDelegate {
         if item.kind == .launchGroups { return defaults.launchGroupDockAvailable ? launchGroupMenu() : nil }
         let menu = NSMenu()
         menu.delegate = self
-        if pages.overflows { tileMenu = menu }
+        // 运行项退出后可能只剩已隐藏的最近记录。普通固定项仍沿用原有菜单生命周期。
+        if pages.overflows || item.runningOnly || item.inRecentSection { tileMenu = menu }
         defer { menu.retireOnPresentation(defaults) }
         @discardableResult
         func add(_ t: String, _ sel: Selector) -> NSMenuItem {

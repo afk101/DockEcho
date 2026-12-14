@@ -16,6 +16,7 @@ struct DisplayPreferences: Codable, Equatable {
     var hoverMagnification = DockMagnification.system
     var magnificationPercent = DockMagnification.defaultPercent
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
+    var recentApps = RecentAppMode.system
     var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
     var pinSetID: UUID? // nil follows the global choice, including the system Dock.
     var hidesRunningApps = RunningExclusionDefaults.enabled
@@ -114,6 +115,10 @@ extension DisplayPreferences {
         }
         runningItems = (try? values.decode(RunningItemMode.self, forKey: .runningItems))
             ?? DisplayPreferenceConstants.defaultRunningItems
+        // 只有缺键的旧档跟随系统；已有选择无法识别时，不在这块屏上展示历史。
+        if values.contains(.recentApps) {
+            recentApps = (try? values.decode(RecentAppMode.self, forKey: .recentApps)) ?? .hidden
+        }
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))
             ?? DisplayPreferenceConstants.defaultHideOnOverlap
         pinSetID = try? values.decode(UUID.self, forKey: .pinSetID)

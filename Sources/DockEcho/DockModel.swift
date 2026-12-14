@@ -10,6 +10,8 @@ struct DockItem: Equatable {
     let kind: Kind
     // True only for an extra app supplied by the running list, never a system tile.
     var runningOnly = false
+    // 标记最近应用和该区自己的分隔线，与运行状态、其他分隔线的位置无关。
+    var inRecentSection = false
     var pin: LaunchTarget?
     var shelf: ShelfFolder?
 
@@ -159,10 +161,10 @@ enum DockModel {
                                    isRunning: isRunning, kind: .app,
                                    runningOnly: runningOnly && isRunning && !pinnedIDs.contains(id)))
         }
-        func addDivider(_ kind: DockItem.Kind) {
+        func addDivider(_ kind: DockItem.Kind, inRecentSection: Bool = false) {
             counter += 1
             result.append(DockItem(id: "divider-\(counter)", url: finderURL, name: "",
-                                   isRunning: false, kind: kind))
+                                   isRunning: false, kind: kind, inRecentSection: inRecentSection))
         }
 
         // 1. Applications
@@ -190,7 +192,7 @@ enum DockModel {
         for url in urls { addApp(url, runningOnly: true) }
 
         // 2. Recent apps
-        if settings.showRecents && !settings.staticOnly {
+        if settings.includesRecentApps {
             var recents: [DockItem] = []
             for entry in entries("recent-apps") {
                 guard recents.count < 3, let t = tile(entry) else { continue }
@@ -198,10 +200,10 @@ enum DockModel {
                 guard !fixedPaths.contains(t.url.path), seen.insert(id).inserted else { continue }
                 recents.append(DockItem(id: id, url: t.url,
                                         name: FileManager.default.displayName(atPath: t.url.path),
-                                        isRunning: false, kind: .app))
+                                        isRunning: false, kind: .app, inRecentSection: true))
             }
             if !recents.isEmpty {
-                addDivider(.separator)
+                addDivider(.separator, inRecentSection: true)
                 result += recents
             }
         }
@@ -224,12 +226,14 @@ enum DockModel {
 
     /// Project the complete ordered model. Never destructively filter the source or its recents.
     static func contents(_ items: [DockItem], on display: String, mode: RunningItemMode,
-                         sample: DockWindowCounts?, hiddenRunningIDs: Set<String> = [])
+                         sample: DockWindowCounts?, hiddenRunningIDs: Set<String> = [],
+                         recentApps: RecentAppMode = .system)
         -> (items: [DockItem], counts: [String: Int]) {
         let local = mode == .local ? sample?.local[display] : nil
         let counts = (mode == .mirror ? sample?.all : local) ?? [:]
-        guard local != nil || !hiddenRunningIDs.isEmpty else { return (items, counts) }
+        guard recentApps == .hidden || local != nil || !hiddenRunningIDs.isEmpty else { return (items, counts) }
         let visible = items.filter { item in
+            if item.inRecentSection { return recentApps == .system }
             guard item.runningOnly else { return true }
             // 没有可靠的窗口样本时仍遵守本屏名单，只放宽窗口位置限制。
             guard !hiddenRunningIDs.contains(item.id) else { return false }

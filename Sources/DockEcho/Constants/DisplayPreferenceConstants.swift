@@ -80,6 +80,13 @@ enum CopyStatus: Equatable {
     }
 }
 
+enum RecentAppMode: String, Codable {
+    case system, hidden
+
+    static let title = "最近应用"
+    static let searchKey = "display-recent-apps"
+}
+
 enum DockAlignment: String, CaseIterable, Codable {
     case start, center, end
 
@@ -265,9 +272,10 @@ enum DockPreviewSample {
     static let gapScale: CGFloat = 0.5
     static let metrics = DockMetrics(settings: DockSettings(tileSize: 56))
     static let front = app(TrashMenuConstants.finderURL, running: true)
+    static let photos = app(URL(fileURLWithPath: "/System/Applications/Photos.app"))
     static let messages = app(URL(fileURLWithPath: "/System/Applications/Messages.app"), running: true)
     static let items = [
-        front, app(URL(fileURLWithPath: "/System/Applications/Photos.app")), messages,
+        front, photos, messages,
         app(URL(fileURLWithPath: "/System/Applications/Notes.app"), running: true),
         app(URL(fileURLWithPath: "/System/Applications/Music.app"))
     ]

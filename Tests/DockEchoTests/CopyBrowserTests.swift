@@ -149,6 +149,39 @@ final class CopyBrowserTests: XCTestCase {
         XCTAssertNil(chosen.current(in: icons))
     }
 
+    func testHidingRecentsRetiresPageControlsAndCannotRebindFocusToASystemTile() throws {
+        let f = ShortcutFixture()
+        let apps = ToolApplications()
+        defer { apps.clean(); f.cleanUp() }
+        let copy = window(f)
+        let screen = SampleScreen(28, NSRect(x: 0, y: 0, width: 121, height: 240))
+        let list = try (0..<8).map { try application(apps, "Item\($0)", id: "example.copy.\($0)") }
+        var recent = try application(apps, "Recent")
+        recent.inRecentSection = true
+        let items = list + [recent]
+        copy.update(items: items, settings: DockSettings(), on: screen)
+        let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
+        let first = try XCTUnwrap(CopySelection.first(in: icons))
+        let last = try XCTUnwrap(first.moved(in: icons, forward: false))
+        XCTAssertEqual(last.item, recent)
+        let back = try XCTUnwrap(icons.pageControls.subviews.compactMap { $0 as? NSButton }.first { $0.tag == -1 })
+        XCTAssertTrue(back.isEnabled)
+        let browser = CopyBrowser(icons: icons, selection: last, screen: { screen }) { _, _ in XCTFail("stale action") }
+        icons.panels.browser = browser
+        browser.refresh()
+        let old = try XCTUnwrap(browser.contentView)
+        let hidden = DockModel.contents(items, on: "A", mode: .mirror, sample: nil, recentApps: .hidden)
+        copy.update(items: hidden.items, settings: DockSettings(), on: screen)
+        XCTAssertNil(icons.panels.browser)
+        XCTAssertFalse(back.accessibilityPerformPress())
+        XCTAssertFalse(old.accessibilityPerformPress())
+        XCTAssertNil(last.current(in: icons, reveal: true))
+        recent.inRecentSection = false
+        copy.update(items: [recent], settings: DockSettings(), on: screen)
+        XCTAssertNil(last.current(in: icons, reveal: true))
+        XCTAssertEqual(CopySelection.first(in: icons)?.item, recent)
+    }
+
     func testMoreMenuUsesFilteredModelAndRetiresOldInstallationsAndTitles() throws {
         let f = ShortcutFixture(), apps = ToolApplications()
         defer { apps.clean(); f.cleanUp() }

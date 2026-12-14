@@ -43,7 +43,7 @@ final class RunningItemTests: XCTestCase {
                                     runningIDs: [finder, noteID, pinID], defaults: defaults) { key in
             switch key {
             case "persistent-apps": return [entry(messages), ["tile-type": "spacer-tile"], entry(mail)]
-            case "recent-apps": return [entry(notes), entry(photos)]
+            case "recent-apps": return [entry(notes), entry(messages), entry(mail), entry(photos)]
             case "persistent-others": return [entry(URL(fileURLWithPath: "/System/Applications"))]
             default: return []
             }
@@ -54,6 +54,10 @@ final class RunningItemTests: XCTestCase {
              DockModel.appID(for: photos), "divider-3", "/System/Applications", tray, "trash"]
         XCTAssertEqual(ids, expected)
         XCTAssertEqual(items.filter(\.runningOnly).map(\.id), [noteID])
+        let recentIDs = staticOnly ? [] : ["divider-2", DockModel.appID(for: photos)]
+        XCTAssertEqual(items.filter(\.inRecentSection).map(\.id), recentIDs)
+        let hidden = DockModel.contents(items, on: "A", mode: .mirror, sample: nil, recentApps: .hidden)
+        XCTAssertEqual(hidden.items.map(\.id), expected.filter { !recentIDs.contains($0) })
         let left = Sample.left, right = Sample.right
         func read(_ rows: [[String: Any]], displays: [MoveDisplay] = [left, right]) -> DockWindowCounts {
             DockWindowCounts.counts(in: rows, owners: [1: noteID, 2: pinID], displays: displays)
@@ -64,6 +68,9 @@ final class RunningItemTests: XCTestCase {
             XCTAssertEqual(local.items, items.filter { $0.id != noteID || notes > 0 || fallback })
             XCTAssertEqual(local.counts[noteID, default: 0], notes)
             XCTAssertEqual(local.counts[pinID, default: 0], messages)
+            let privateCopy = DockModel.contents(items, on: screen.key, mode: .local, sample: sample, recentApps: .hidden)
+            XCTAssertEqual(privateCopy.items, local.items.filter { !recentIDs.contains($0.id) })
+            XCTAssertEqual(privateCopy.counts, local.counts)
             let mirror = DockModel.contents(items, on: screen.key, mode: .mirror, sample: sample)
             XCTAssertEqual(mirror.items, items)
             XCTAssertEqual(mirror.counts, sample?.all ?? [:])

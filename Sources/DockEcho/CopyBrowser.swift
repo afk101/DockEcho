@@ -48,7 +48,7 @@ struct CopySelection {
         if icons.items.indices.contains(position), icons.items[position] == item { return position }
         return icons.items.firstIndex {
             $0.kind == .app && $0.id == item.id && $0.url == item.url &&
-                $0.pin == item.pin && $0.runningOnly == item.runningOnly
+                $0.pin == item.pin && $0.runningOnly == item.runningOnly && $0.inRecentSection == item.inRecentSection
         }
     }
 

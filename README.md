@@ -233,6 +233,12 @@ running dot (default) or choose a short line or accent line for the frontmost
 app when its running icon is present.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
 
+To hide only the recent apps section and its divider on a presentation display,
+select that display in **显示器与外观** and choose **最近应用 → 隐藏**. Pinned and
+running icons still follow their own rules, even for the same app. **跟随系统**
+(default) respects the system Dock’s recent apps and running-only settings.
+This does not clear history or change the system Dock or other copies.
+
 Under **显示器与外观 → 显示器**, select a display and set **本屏通知角标** to
 **数字** (default), **仅圆点** or **隐藏**. The dot requires a nonzero numeric
 badge on the real Dock. Only the upper-right badge on this copy changes.
