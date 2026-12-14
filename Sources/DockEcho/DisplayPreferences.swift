@@ -13,6 +13,16 @@ struct DisplayPreferences: Codable, Equatable {
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
     var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
     var pinSetID: UUID? // nil follows the global choice, including the system Dock.
+    var hidesRunningApps = RunningExclusionDefaults.enabled
+    var excludedRunningAppIDs = Set<String>()
+
+    var hiddenRunningIDs: Set<String> { hidesRunningApps ? excludedRunningAppIDs : [] }
+
+    /// 应用列表只认标识，不允许把找不到标识时回退的路径当成偏好。
+    static func canExcludeRunningApp(_ id: String) -> Bool {
+        !id.isEmpty && id != TrashMenuConstants.finderID &&
+            id.rangeOfCharacter(from: RunningExclusionDefaults.invalidIDCharacters) == nil
+    }
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
@@ -23,7 +33,9 @@ struct DisplayPreferences: Codable, Equatable {
     }
 
     func save(for display: String, defaults: UserDefaults = .standard) {
-        defaults.saveDisplayPreference(self, forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
+        var value = self
+        value.excludedRunningAppIDs = excludedRunningAppIDs.filter(Self.canExcludeRunningApp)
+        defaults.saveDisplayPreference(value, forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
     }
 
     func applying(to system: DockSettings) -> DockSettings {
@@ -51,6 +63,10 @@ extension DisplayPreferences {
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))
             ?? DisplayPreferenceConstants.defaultHideOnOverlap
         pinSetID = try? values.decode(UUID.self, forKey: .pinSetID)
+        hidesRunningApps = (try? values.decode(Bool.self, forKey: .hidesRunningApps))
+            ?? RunningExclusionDefaults.enabled
+        let ids = (try? values.decode(Set<String>.self, forKey: .excludedRunningAppIDs)) ?? []
+        excludedRunningAppIDs = ids.filter(Self.canExcludeRunningApp)
     }
 }
 
