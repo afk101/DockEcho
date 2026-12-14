@@ -69,3 +69,18 @@ enum FolderFileLayout {
     static let zoomStep: CGFloat = 1.5
     static let refreshInterval: TimeInterval = 0.5
 }
+
+enum FolderFilterScope: String, CaseIterable {
+    case fullName, stem
+
+    var title: String {
+        switch self {
+        case .fullName: return "名称含扩展名"
+        case .stem: return "名称不含扩展名"
+        }
+    }
+}
+
+enum FolderFilterLimits {
+    static let immediateItems = 2_000
+}
