@@ -11,9 +11,15 @@ final class PreviewPreferencesTests: XCTestCase {
         let preferences = PreviewPreferences(defaults: defaults)
         XCTAssertFalse(preferences.minimizeEnabled)
         XCTAssertEqual(preferences.minimizeVisibility, .hover)
+        var invalidations = 0
+        preferences.onMinimizeChange = { invalidations += 1 }
+        preferences.minimizeVisibility = .hover
+        preferences.minimizeEnabled = false
+        XCTAssertEqual(invalidations, 0)
         preferences.minimizeEnabled = true
         preferences.minimizeVisibility = .always
         preferences.minimizeEnabled = false
+        XCTAssertEqual(invalidations, 3)
         let reopened = PreviewPreferences(defaults: defaults)
         XCTAssertFalse(reopened.minimizeEnabled)
         XCTAssertEqual(reopened.minimizeVisibility, .always)

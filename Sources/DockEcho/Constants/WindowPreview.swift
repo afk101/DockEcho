@@ -77,7 +77,10 @@ extension PreviewPanelConstants {
     static let iconSide: CGFloat = 30
     static let fallbackSide: CGFloat = 60
     static let buttonSide: CGFloat = 24
+    static let buttonGap: CGFloat = 4
+    static let minimizeCheckInterval: TimeInterval = 0.5
     static let titleHeight: CGFloat = 18
+    static let captionSeparator = " · "
     static let captionOpacity: CGFloat = 0.78
     static let captionHeight: CGFloat = 16
 }

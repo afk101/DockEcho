@@ -3,14 +3,22 @@ import AppKit
 /// One window: thumbnail (or the app icon until it arrives), title, close button on hover.
 final class PreviewTileView: NSView {
     private typealias C = PreviewPanelConstants
-    let info: WindowInfo
+    private(set) var info: WindowInfo
     var onSelect: ((Bool) -> Void)?
     var onCommand: ((PreviewCommand) -> Void)?
     weak var menuDelegate: NSMenuDelegate?
     var pinMenu: PreviewPinMenu?
     var preparePair: WindowPairController.Prepare?
 
+    var onMinimizeReveal: (() -> Void)?
     private let isList: Bool
+    private let display: String
+    private var placeholder: NSImage?
+    private let minimizeVisibility: PreviewMinimizeVisibility?
+    private let minimizeButton: FirstMouseButton?
+    private var pressedInMinimizeSlot = false
+    var showsMinimizeButton: Bool { minimizeButton?.isHidden == false }
+
     private let thumb = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let caption = NSTextField(labelWithString: "")
@@ -19,8 +27,14 @@ final class PreviewTileView: NSView {
     private var hasThumbnail = false
     private var hovering = false { didSet { updateHover() } }
 
-    init(info: WindowInfo, display: String, placeholder: NSImage, isList: Bool) {
+    init(info: WindowInfo, display: String, placeholder: NSImage, isList: Bool,
+         minimizeVisibility: PreviewMinimizeVisibility? = nil) {
         self.info = info
+        // A display with no localized name leaves a trailing separator in the group label.
+        self.display = display.hasSuffix(C.captionSeparator) ? String(display.dropLast(C.captionSeparator.count)) : display
+        self.placeholder = placeholder
+        self.minimizeVisibility = minimizeVisibility
+        minimizeButton = minimizeVisibility == nil ? nil : FirstMouseButton()
         self.isList = isList
         super.init(frame: .zero)
         wantsLayer = true
@@ -29,13 +43,11 @@ final class PreviewTileView: NSView {
 
         thumb.image = placeholder
         thumb.imageScaling = .scaleProportionallyUpOrDown
-        thumb.alphaValue = info.isMinimized ? 0.55 : 1
         addSubview(thumb)
 
         title.stringValue = info.title.isEmpty ? "未命名窗口" : info.title
         title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         title.lineBreakMode = .byTruncatingMiddle
-        caption.stringValue = info.isMinimized ? "\(display) · 已最小化" : display
         caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         caption.textColor = .labelColor
         caption.alphaValue = C.captionOpacity
@@ -45,22 +57,34 @@ final class PreviewTileView: NSView {
             field.maximumNumberOfLines = 1
             addSubview(field)
         }
-        toolTip = "\(title.stringValue)\n\(caption.stringValue)"
-        setAccessibilityLabel(toolTip)
         setAccessibilityRole(.button)
         setAccessibilityElement(true)
 
         configure(closeButton, symbol: "xmark.circle.fill", label: "关闭窗口", action: #selector(closeClicked))
+        if let minimizeButton {
+            configure(minimizeButton, action: #selector(minimizeClicked))
+            minimizeButton.isEnabled = false  // Wait for the live AX check.
+        }
         configure(menuButton, symbol: "ellipsis.circle", label: "窗口操作", action: #selector(showMenu))
+        updateWindowState()
         updateHover()
     }
 
     private func configure(_ button: NSButton, symbol: String, label: String, action: Selector) {
+        configure(button, action: action)
+        setIcon(button, symbol: symbol, label: label)
+    }
+
+    private func setIcon(_ button: NSButton, symbol: String, label: String) {
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+    }
+
+    private func configure(_ button: NSButton, action: Selector) {
         button.isBordered = false
         button.imagePosition = .imageOnly
         button.contentTintColor = .labelColor
-        button.toolTip = label
         button.target = self
         button.action = action
         button.wantsLayer = true
@@ -73,6 +97,10 @@ final class PreviewTileView: NSView {
     func retire() {
         onSelect = nil
         onCommand = nil
+        onMinimizeReveal = nil
+        minimizeButton?.isEnabled = false
+        minimizeButton?.isHidden = true
+        placeholder = nil
         pinMenu = nil
         preparePair = nil
         menuDelegate = nil
@@ -81,6 +109,31 @@ final class PreviewTileView: NSView {
         title.stringValue = ""
         caption.stringValue = ""
         thumb.image = nil
+    }
+
+    private func updateWindowState() {
+        thumb.alphaValue = info.isMinimized ? 0.55 : 1
+        caption.stringValue = info.isMinimized ? display + C.captionSeparator + "已最小化" : display
+        toolTip = "\(title.stringValue)\n\(caption.stringValue)"
+        setAccessibilityLabel(toolTip)
+        if let minimizeButton {
+            setIcon(minimizeButton, symbol: info.isMinimized ? "arrow.up.circle" : "minus.circle",
+                    label: info.isMinimized ? "还原窗口" : "最小化窗口")
+        }
+    }
+
+    /// Disable an unverified window. Never switch the command under a held mouse button.
+    func updateMinimizeState(_ minimized: Bool?) {
+        guard let button = minimizeButton, onCommand != nil, !button.trackingPress, !button.isHighlighted else { return }
+        button.isEnabled = minimized != nil
+        guard let minimized, minimized != info.isMinimized else { return }
+        info = info.withMinimized(minimized)
+        if minimized {
+            thumb.image = placeholder
+            hasThumbnail = false
+            needsLayout = true
+        }
+        updateWindowState()
     }
 
     func setThumbnail(_ image: CGImage) {
@@ -93,9 +146,12 @@ final class PreviewTileView: NSView {
     override func layout() {
         super.layout()
         let inset = C.tileInset
-        let x = isList ? 2 * inset + C.iconSide : inset
+        // Reserve both trailing slots even before hover. Short grids can share the title row.
+        let compact = !isList && bounds.height < C.tileFooter + C.buttonSide
+        let trailing = C.buttonSide + (minimizeButton == nil ? 0 : C.buttonSide + C.buttonGap)
+        let x = isList ? 2 * inset + C.iconSide : inset + (compact ? C.buttonSide : 0)
         let y = isList ? (bounds.height - C.titleHeight - C.captionHeight) / 2 : inset
-        let textWidth = bounds.width - x - inset - (isList ? C.buttonSide : 0)
+        let textWidth = max(0, bounds.width - x - inset - (isList || compact ? trailing : 0))
         title.frame = NSRect(x: x, y: y + C.captionHeight, width: textWidth, height: C.titleHeight)
         caption.frame = NSRect(x: x, y: y, width: textWidth, height: C.captionHeight)
         let area = NSRect(x: inset, y: C.tileFooter, width: bounds.width - 2 * inset,
@@ -111,7 +167,13 @@ final class PreviewTileView: NSView {
         menuButton.frame = NSRect(x: bounds.maxX - C.buttonSide,
                                   y: isList ? bounds.midY - C.buttonSide / 2 : bounds.height - C.buttonSide,
                                   width: C.buttonSide, height: C.buttonSide)
+        minimizeButton?.frame = menuButton.frame.offsetBy(dx: -C.buttonSide - C.buttonGap, dy: 0)
         closeButton.frame = NSRect(x: 0, y: bounds.height - C.buttonSide, width: C.buttonSide, height: C.buttonSide)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateHover()
     }
 
     override func updateTrackingAreas() {
@@ -126,14 +188,22 @@ final class PreviewTileView: NSView {
         return hit is NSButton ? hit : self
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        if showsMinimizeButton { onMinimizeReveal?() }
+    }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { updateHover(pressed: true) }
+    override func mouseDown(with event: NSEvent) {
+        pressedInMinimizeSlot = minimizeButton?.frame.contains(convert(event.locationInWindow, from: nil)) == true
+        if !pressedInMinimizeSlot { updateHover(pressed: true) }
+    }
 
     override func mouseUp(with event: NSEvent) {
         updateHover()
-        if visibleRect.contains(convert(event.locationInWindow, from: nil)) {
+        let point = convert(event.locationInWindow, from: nil)
+        // A disabled button or a drag across the reserved slot must not select the card.
+        if !pressedInMinimizeSlot, minimizeButton?.frame.contains(point) != true, visibleRect.contains(point) {
             onSelect?(event.modifierFlags.contains(.option))
         }
     }
@@ -149,16 +219,22 @@ final class PreviewTileView: NSView {
         windowMenu().popUp(positioning: nil, at: NSPoint(x: menuButton.frame.minX, y: menuButton.frame.minY), in: self)
     }
 
+    @objc private func minimizeClicked() {
+        guard showsMinimizeButton, minimizeButton?.isEnabled == true else { return }
+        onCommand?(info.isMinimized ? .restore : .minimize)
+    }
+
     @objc private func closeClicked() { onCommand?(.close) }
 
     private func updateHover(pressed: Bool = false) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let color = NSColor.controlAccentColor.withAlphaComponent(pressed ? 0.24 : 0.13)
             layer?.backgroundColor = hovering || pressed ? color.cgColor : nil
-            for button in [closeButton, menuButton] {
+            for button in [closeButton, minimizeButton, menuButton].compactMap({ $0 }) {
                 button.layer?.backgroundColor = isList ? nil : NSColor.controlBackgroundColor.cgColor
             }
         }
+        minimizeButton?.isHidden = placeholder == nil || (minimizeVisibility == .hover && !hovering)
         closeButton.isHidden = !hovering || isList
         menuButton.isHidden = !hovering && !isList
     }
@@ -166,5 +242,13 @@ final class PreviewTileView: NSView {
 
 /// A button that reacts to the first click even though its panel never becomes key.
 final class FirstMouseButton: NSButton {
+    private(set) var trackingPress = false
+
+    override func mouseDown(with event: NSEvent) {
+        trackingPress = true
+        defer { trackingPress = false }
+        super.mouseDown(with: event)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
