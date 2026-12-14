@@ -1093,3 +1093,31 @@ extension SettingsSidebarSearchTests {
         try capture(screen.content, "copy-pin-swap-range")
     }
 }
+
+extension SettingsSidebarSearchTests {
+    func testWindowSearchMinimizeRequiresSearchAndRemainsLocal() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let name = "允许最小化所选窗口"
+        let prerequisite = try screen.find(name, at: "window-search", page: .system, in: f)
+        let enabled = try XCTUnwrap(prerequisite.control as? NSSwitch)
+        XCTAssertEqual(enabled.state, .off)
+        enabled.performClick(nil)
+        screen.ui.settle()
+        let row = try screen.find("窗口搜索 ⌃回车", at: "window-search-minimize", page: .system, in: f)
+        let toggle = try XCTUnwrap(row.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        XCTAssertEqual(toggle.state, .off)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let before = try encoder.encode(SettingsArchive(defaults: f.defaults))
+        toggle.performClick(nil)
+        screen.ui.settle()
+        XCTAssertEqual(toggle.state, .on)
+        let reader = try XCTUnwrap(UserDefaults(suiteName: f.suite))
+        XCTAssertTrue(reader.windowSearchMinimize)
+        XCTAssertEqual(try encoder.encode(SettingsArchive(defaults: reader)), before)
+    }
+}

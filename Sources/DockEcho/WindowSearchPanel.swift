@@ -24,7 +24,8 @@ class SearchPanel: NSPanel {
         return NSRect(x: floor(area.midX - width / 2), y: floor(area.midY - height / 2), width: width, height: height)
     }
 
-    init(frame: NSRect, scope: String, placeholder: String, results: String, hint: String, filters: [NSButton] = []) {
+    init(frame: NSRect, scope: String, placeholder: String, results: String, hint: String,
+         filters: [NSButton] = [], actionButton: NSButton? = nil) {
         super.init(contentRect: frame, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         titleVisibility = .hidden
@@ -47,13 +48,13 @@ class SearchPanel: NSPanel {
         query.placeholderString = placeholder
         query.setAccessibilityLabel(placeholder)
         table.setAccessibilityLabel(results)
-        configureHeader(surface)
+        configureHeader(surface, actionButton: actionButton)
         configureResults(surface)
         configureFooter(surface, hint: hint, filters: filters)
         initialFirstResponder = query
     }
 
-    private func configureHeader(_ surface: NSView) {
+    private func configureHeader(_ surface: NSView, actionButton: NSButton?) {
         scope.font = .preferredFont(forTextStyle: .callout)
         scope.textColor = .secondaryLabelColor
         scope.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -67,7 +68,16 @@ class SearchPanel: NSPanel {
         query.focusRingType = .none
         query.font = .systemFont(ofSize: C.headingSize)
         query.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let header = NSStackView(views: [icon, query, scope])
+        let header = NSStackView(views: [icon, query])
+        if let actionButton, frame.width < C.compactWidth {
+            let actions = NSStackView(views: [scope, actionButton])
+            actions.orientation = .vertical
+            actions.spacing = C.labelGap
+            header.addArrangedSubview(actions)
+        } else {
+            header.addArrangedSubview(scope)
+            if let actionButton { header.addArrangedSubview(actionButton) }
+        }
         header.spacing = C.inset
         pinBar(header, to: surface, height: C.header, top: true)
     }
@@ -188,8 +198,12 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     private(set) var loading = true
     var onChoose: ((WindowSearchResult) -> Void)?
     var onMove: ((WindowSearchResult) -> Void)?
+    var onMinimize: ((WindowSearchResult) -> Void)?
+    let minimizeButton: NSButton?
+    private var minimizingRevision: Int?
 
     init(frame: NSRect, frontOnly: Bool, destination: String, moveHere: Bool = false,
+         minimize: Bool = false,
          locationMode: WindowSearchLocationMode = UserDefaults.standard.windowSearchLocation) {
         self.locationMode = locationMode
         self.destination = destination
@@ -197,13 +211,33 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         let compact = frame.width < WindowSearchLayout.compactWidth
         let moveHint = frame.width < WindowSearchLayout.width ? "↩ 打开   ⌥↩ 移至本屏" : "↑↓ 选择   ↩ 打开   ⌥↩ 移至本屏   esc 取消"
         let hint = moveHere ? moveHint : "↑↓ 选择    ↩ 打开    esc 取消"
-        super.init(frame: frame, scope: scopeName, placeholder: moveHere && compact ? "搜索窗口" : "应用名或窗口标题",
-                   results: "当前桌面的窗口", hint: hint, filters: [localOnly, minimizedOnly])
+        minimizeButton = minimize ? NSButton(title: WindowSearchDefaults.minimizeButton, target: nil,
+                                             action: #selector(clickMinimize)) : nil
+        super.init(frame: frame, scope: scopeName, placeholder: (moveHere || minimize) && compact ? "搜索窗口" : "应用名或窗口标题",
+                   results: "当前桌面的窗口", hint: hint, filters: [localOnly, minimizedOnly], actionButton: minimizeButton)
+        var actions = [NSAccessibilityCustomAction]()
+        var help = [String]()
         if moveHere {
-            query.setAccessibilityHelp(WindowSearchDefaults.moveHelp)
-            query.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "将选中窗口移至本屏") { [weak self] in
+            help.append(WindowSearchDefaults.moveHelp)
+            actions.append(NSAccessibilityCustomAction(name: "将选中窗口移至本屏") { [weak self] in
                 self?.moveSelected() ?? false
-            }])
+            })
+        }
+        if let button = minimizeButton {
+            button.target = self
+            button.controlSize = .small
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            button.toolTip = WindowSearchDefaults.minimizeHelp
+            button.setAccessibilityLabel(WindowSearchDefaults.minimizeAction)
+            button.setAccessibilityHelp(WindowSearchDefaults.minimizeHelp)
+            help.append(WindowSearchDefaults.minimizeHelp)
+            actions.append(NSAccessibilityCustomAction(name: WindowSearchDefaults.minimizeAction) { [weak self] in
+                self?.minimizeSelected() ?? false
+            })
+        }
+        if !actions.isEmpty {
+            query.setAccessibilityHelp(help.joined(separator: " "))
+            query.setAccessibilityCustomActions(actions)
         }
         localOnly.target = self
         minimizedOnly.target = self
@@ -233,6 +267,8 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     override func clear() {
         onChoose = nil
         onMove = nil
+        onMinimize = nil
+        minimizeButton?.isEnabled = false
         all.removeAll()
         filtered.removeAll()
         titleCounts.removeAll()
@@ -244,15 +280,26 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         navigate(command, in: textView, onReturn: choose)
     }
 
-    // Option-Return normally belongs to the editor. Keep that path when disabled
+    var editingQuery: Bool {
+        guard let editor = query.currentEditor() as? NSTextView else { return false }
+        return firstResponder === editor && !editor.hasMarkedText()
+    }
+
+    // Modified Return normally belongs to the editor. Keep that path when disabled
     // and never consume a key the input method needs to commit marked text.
     override func sendEvent(_ event: NSEvent) {
-        if onMove != nil, event.type == .keyDown,
+        if event.type == .keyDown,
            Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter,
-           event.modifierFlags.intersection([.command, .option, .control, .shift, .function]) == .option,
-           let editor = query.currentEditor() as? NSTextView, firstResponder === editor, !editor.hasMarkedText() {
-            if !event.isARepeat { _ = moveSelected() }
-            return
+           editingQuery {
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
+            if flags == .control, onMinimize != nil {
+                if !event.isARepeat { _ = minimizeSelected() }
+                return
+            }
+            if flags == .option, onMove != nil {
+                if !event.isARepeat { _ = moveSelected() }
+                return
+            }
         }
         super.sendEvent(event)
     }
@@ -260,11 +307,57 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     private func moveSelected() -> Bool {
         guard let onMove, let selected, (query.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return false }
         revision &+= 1
+        updateMinimizeButton()
         onMove(selected)
         return true
     }
 
-    func explainMove(_ reason: String) {
+    @objc private func clickMinimize() { _ = minimizeSelected() }
+
+    private func updateMinimizeButton() {
+        minimizeButton?.isEnabled = selected?.window.isMinimized == false && minimizingRevision != revision
+    }
+
+    private func minimizeSelected() -> Bool {
+        guard let onMinimize, let selected, minimizeButton?.isEnabled == true else { return false }
+        if query.currentEditor() == nil { makeFirstResponder(query) }
+        guard editingQuery else { return false }
+        revision &+= 1
+        minimizingRevision = revision
+        updateMinimizeButton()
+        scope.stringValue = "正在核对…"
+        onMinimize(selected)
+        return true
+    }
+
+    func isMinimizing(_ result: WindowSearchResult, revision expected: Int) -> Bool {
+        revision == expected && minimizingRevision == expected && selected?.window.isSame(as: result.window) == true
+    }
+
+    func finishMinimize(_ outcome: SearchWindowMinimize.Outcome, for result: WindowSearchResult) {
+        minimizingRevision = nil
+        defer { updateMinimizeButton() }
+        switch outcome {
+        case .unavailable: explain("无法最小化此窗口")
+        case .unconfirmed: explain("未能确认，请检查窗口")
+        case .confirmed:
+            // Keep the field editor and scroll position. Both arrays must reflect the
+            // same AX member when the user subsequently changes text or filters.
+            let window = result.window
+            guard let index = all.firstIndex(where: { $0.window.isSame(as: window) }),
+                  let row = filtered.firstIndex(where: { $0.window.isSame(as: window) }) else { return }
+            let minimized = WindowInfo(element: window.element, windowID: window.windowID, pid: window.pid,
+                                       title: window.title, isMinimized: true)
+            let updated = WindowSearchResult(app: result.app, window: minimized, source: result.source,
+                                             screenLabel: result.screenLabel)
+            all[index] = updated
+            filtered[row] = updated
+            table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+            explain("已最小化")
+        }
+    }
+
+    func explain(_ reason: String) {
         scope.stringValue = reason
         NSAccessibility.post(element: self, notification: .announcementRequested,
                              userInfo: [.announcement: reason, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
@@ -272,6 +365,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         revision &+= 1
+        updateMinimizeButton()
         scope.stringValue = scopeName
     }
 
@@ -333,6 +427,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     }
 
     private func updateStatus() {
+        updateMinimizeButton()
         status.stringValue = "\(filtered.count) 个窗口" + (loading ? " · 查找中" : "")
         empty.isHidden = !filtered.isEmpty
         empty.stringValue = loading ? "正在查找窗口…" : (all.isEmpty ? "当前桌面没有可搜索的窗口" : "没有匹配的窗口")

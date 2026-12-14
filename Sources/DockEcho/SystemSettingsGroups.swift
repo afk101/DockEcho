@@ -23,6 +23,7 @@ private struct WindowSearchSettingsGroup: View {
     @AppStorage(WindowSearchDefaults.frontOnly) private var frontOnly = WindowSearchDefaults.frontOnlyByDefault
     @AppStorage(WindowSearchDefaults.location) private var location = WindowSearchLocationMode.off
     @AppStorage(WindowSearchDefaults.moveHere) private var moveHere = WindowSearchDefaults.moveHereByDefault
+    @AppStorage(WindowSearchDefaults.minimize) private var minimize = WindowSearchDefaults.minimizeByDefault
 
     var body: some View {
         SettingsGroup("窗口搜索") {
@@ -53,6 +54,9 @@ private struct WindowSearchSettingsGroup: View {
             }
             Divider()
             SettingsToggle(WindowSearchDefaults.moveTitle, detail: WindowSearchDefaults.moveHelp, isOn: $moveHere)
+                .disabled(!enabled)
+            Divider()
+            SettingsToggle(WindowSearchDefaults.minimizeTitle, detail: WindowSearchDefaults.minimizeHelp, isOn: $minimize)
                 .disabled(!enabled)
         }
     }

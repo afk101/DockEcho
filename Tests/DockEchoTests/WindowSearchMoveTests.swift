@@ -140,7 +140,7 @@ final class WindowSearchMoveTests: XCTestCase {
     }
 }
 
-@MainActor private final class MoveSearchFixture {
+@MainActor final class MoveSearchFixture {
     let keys = ShortcutFixture()
     let pair = PairFixture()
     let primary: NSScreen
@@ -148,6 +148,7 @@ final class WindowSearchMoveTests: XCTestCase {
     var elements: [AXUIElement]
     var authorized = true
     var minimized = false
+    var readMinimized: ((AXUIElement) -> Bool?)?
     var focused = [WindowInfo]()
     lazy var privacy = PreviewPrivacy(defaults: keys.defaults) { [unowned self] _ in
         screens.map { PreviewPrivacyDisplay(id: $0.key, name: "模拟", frame: ScreenGeometry.cocoa(fromQuartz: $0.frame)) }
@@ -170,7 +171,10 @@ final class WindowSearchMoveTests: XCTestCase {
             frame: { [pair] element, _, _ in
                 let index = pair.members.firstIndex { CFEqual(element, $0.target.element) }!
                 return ScreenGeometry.cocoa(fromQuartz: pair.frames[index], primaryHeight: height)
-            }, minimized: { [unowned self] in minimized && CFEqual($0, elements[1]) }, title: { _ in "同名" })
+            }, minimized: { [unowned self] in
+                if let readMinimized { return readMinimized($0) }
+                return minimized && CFEqual($0, elements[1])
+            }, title: { _ in "同名" })
         search = WindowSearchController(defaults: keys.defaults, privacy: privacy, catalog: catalog,
             applications: { [pair] _ in [pair.members[0].owner] }, hasAccess: { [unowned self] in authorized },
             present: { _ in }, focus: { [unowned self] in focused.append($0) }, explainAccess: { XCTFail() })

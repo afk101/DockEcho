@@ -178,6 +178,8 @@ enum SettingsSearchIndex {
         add("window-scope", .system, windows, "搜索范围", "仅前台应用 全部应用", after: "window-search")
         add("window-location", .system, windows, WindowSearchDefaults.locationTitle, "位置示意图 仅同名", after: "window-search")
         add("move-here", .system, windows, WindowSearchDefaults.moveTitle, "Option 回车 移到本屏 跨屏移动", after: "window-search")
+        add("window-search-minimize", .system, windows, WindowSearchDefaults.minimizeTitle,
+            "⌃回车 ⌃↩ Control 回车 收起窗口", after: "window-search")
         add("awake", .system, "睡眠", "在菜单栏显示“\(IdleSleepDefaults.title)”", "防止休眠 保持清醒")
         add("awake-limit", .system, "睡眠", "保持唤醒时长", "定时 分钟", after: "awake")
         let keys = "全局快捷键"

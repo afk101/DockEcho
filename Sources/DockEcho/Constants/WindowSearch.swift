@@ -4,6 +4,7 @@ enum WindowSearchDefaults {
     static let enabled = "windowSearchEnabled"
     static let frontOnly = "windowSearchFrontOnly"
     static let moveHere = "windowSearchMoveHere"
+    static let minimize = "windowSearchMinimize"
     static let location = "windowSearchLocation"
     static let locationTitle = "位置示意"
     static let locationHelp = "小框标出窗口在所属屏幕的位置，不抓屏。最小化或跨屏时不显示。"
@@ -12,6 +13,13 @@ enum WindowSearchDefaults {
     static let moveHereByDefault = false
     static let moveTitle = "⌥回车移至本屏"
     static let moveHelp = "按 Option 和回车，将另一屏的普通窗口移到打开搜索的屏幕。撤销沿用“通用”中的跨屏移动设置。"
+    static let minimizeByDefault = false
+    static let minimizeTitle = "允许最小化所选窗口"
+    static let minimizeHelp = "点“最小化”或按 ⌃回车（Control + 回车）收起所选窗口，留在搜索框继续查找。"
+    static let minimizeAction = "最小化所选窗口"
+    static let minimizeButton = "最小化  ⌃↩"
+    static let minimizeReadInterval: TimeInterval = 0.05
+    static let minimizeSettle: TimeInterval = 0.6
     static let untitled = "无标题窗口"
     static let menuTitle = "搜索窗口…"
     static let localFilterKey = "1"
@@ -35,6 +43,10 @@ extension UserDefaults {
 
     var windowSearchMoveHere: Bool {
         object(forKey: WindowSearchDefaults.moveHere) as? Bool ?? WindowSearchDefaults.moveHereByDefault
+    }
+
+    var windowSearchMinimize: Bool {
+        object(forKey: WindowSearchDefaults.minimize) as? Bool ?? WindowSearchDefaults.minimizeByDefault
     }
 }
 

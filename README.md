@@ -101,6 +101,10 @@ The outline uses window bounds, not pixels. Minimized and spanning windows have 
 With **⌥回车移至本屏** enabled (default: off), Option-Return moves a movable window
 from another screen to the display where you opened search. Plain Return still
 focuses it in place. Cross-display undo applies if enabled.
+Enable **允许最小化所选窗口** (off by default) to click **最小化** or press
+Control-Return in search. The selected window minimizes without first switching
+to its app. The query and keyboard focus stay in search. The row changes only
+after confirmation. Spanning windows and windows of uncertain origin are skipped.
 Search uses Accessibility, respects preview privacy rules and saves no title history.
 See [local verification and screenshots](.scratch/dockecho-suite/window-search/README.md).
 

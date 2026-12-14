@@ -172,15 +172,17 @@ enum WindowActions {
     }
 
     @discardableResult
-    static func minimize(_ window: WindowInfo) -> Bool {
-        guard !window.isFullScreen, AX.bool(window.element, kAXMinimizedAttribute) == false else { return false }
+    static func minimize(_ window: WindowInfo, ifCurrent: () -> Bool = { true }) -> Bool {
+        // A selection can change during either synchronous AX read.
+        guard !window.isFullScreen, AX.bool(window.element, kAXMinimizedAttribute) == false,
+              ifCurrent() else { return false }
         return AX.setBool(window.element, kAXMinimizedAttribute, true)
     }
 
     /// Returns the number of newly minimized windows.
     @discardableResult
     static func minimizeAll(_ windows: [WindowInfo]) -> Int {
-        windows.filter(minimize).count
+        windows.filter { minimize($0) }.count
     }
 
     @discardableResult
