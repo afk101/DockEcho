@@ -1,0 +1,186 @@
+import Foundation
+
+/// Only product text belongs here. Never build the index from rendered rows, user defaults or AX.
+struct SettingsSearchItem: Identifiable {
+    let key: String
+    let category: SettingsCategory?
+    let section: String
+    let title: String
+    let aliases: String
+    let parent: String?
+
+    var id: String { "dockecho.settings." + key }
+    var path: String { [category?.rawValue, section].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " › ") }
+    var label: String { title + "，" + path }
+}
+
+enum SettingsSearchIndex {
+    static let items: [SettingsSearchItem] = {
+        var rows: [SettingsSearchItem] = []
+        func add(_ key: String, _ page: SettingsCategory?, _ section: String, _ title: String,
+                 _ aliases: String = "", after parent: String? = nil) {
+            rows.append(.init(key: key, category: page, section: section, title: title, aliases: aliases, parent: parent))
+        }
+
+        add("search", nil, "设置侧栏", "搜索设置", "设置搜索 查找设置 ⌘F Command F 全部 本页")
+        let screens = SettingsWindowText.displaysGroup
+        add("primary", .general, screens, GeneralPreference.includePrimaryScreen.title, "主屏 同屏 Dock")
+        add("open-here", .general, screens, GeneralPreference.openOnClickedDisplay.title, "移到本屏 跟随鼠标")
+        add("fit", .general, screens, GeneralPreference.keepWindowsClearOfDock.title, "自动留边 避让 遮挡")
+        add("fit-exceptions", .general, screens, "例外应用", "自动留边例外 排除应用 添加应用", after: "fit")
+        add("general-previews", .general, SettingsWindowText.windowsGroup, GeneralPreference.showWindowPreviews.title)
+        add("undo", .general, "跨屏移动", "允许撤销跨屏移动", "移窗撤销 ⌥⌘Z")
+        add("undo-limit", .general, "跨屏移动", "撤销时限", "秒 时间", after: "undo")
+        add("offscreen", .general, "屏外窗口", "启用找回屏外窗口", "移回 丢失 显示器 断开")
+        add("keep-size", .general, "屏外窗口", "只找回能保留原大小的窗口", "不缩小", after: "offscreen")
+        add("export", .general, "迁移通用设置", "保存到本机", "导出设置 JSON 备份")
+        add("import", .general, "迁移通用设置", "从文件导入", "导入预览 JSON 恢复")
+
+        add("limit", .projects, SettingsWindowText.projectsGroup, SettingsWindowText.field, "数量 上限 历史")
+        add("custom-limit", .projects, SettingsWindowText.projectsGroup, SettingsWindowText.custom, "最近项 上限")
+        for option in ProjectMenuPreference.recentOptions {
+            add("recent-" + option.id, .projects, ProjectMenuSettingsText.recent, option.title,
+                option.id == TrashMenuConstants.finderID ? "Finder 文件夹" : "工作区")
+        }
+        add("pin-projects", .projects, ProjectMenuSettingsText.pins, ProjectMenuSettingsText.pinTitle, "收藏")
+        add("quick-pick", .projects, "项目查找", "在副本右键菜单中显示“\(ProjectQuickPickDefaults.menuTitle)”", "搜索项目 项目搜索")
+        add("quick-scope", .projects, "项目查找", "匹配范围", "名称 路径 查找项目", after: "quick-pick")
+        let groups = LaunchGroupDefaults.title
+        add("launch-groups", .projects, groups, "启用项目启动组", "批量打开")
+        add("new-group", .projects, groups, "新建组", "当前启动组 组名 重命名 删除组", after: "launch-groups")
+        add("group-resources", .projects, groups, "添加资源", "勾选随组打开的资源 更换应用", after: "new-group")
+        add("launch-group-dock-entry", .projects, groups, "在副本显示启动组入口", "启动组图标 Dock 程序坞图标 Launch Group", after: "launch-groups")
+        add("launch-group-choice", .projects, groups, "点击时显示", "指定组 上次所选", after: "launch-group-dock-entry")
+
+        let apps = AppShortcutSettingsText.title
+        add("app-actions", .applications, apps, AppShortcutSettingsText.enabled, "右键 新建窗口 终端 微信 飞书 Docker")
+        add("profiles", .applications, apps, AppShortcutSettingsText.profiles, "Chrome Edge 无痕", after: "app-actions")
+        add("menu-search", .applications, "菜单命令", "启用菜单搜索", "查找菜单 搜索菜单命令 快捷键")
+
+        add("previews", .previews, "", GeneralPreference.showWindowPreviews.title, "悬停")
+        add("preview-delay", .previews, "", "显示延迟", "等待时间 悬停 秒", after: "previews")
+        add("skip-single", .previews, "", "只有一个窗口时跳过", "单窗口", after: "previews")
+        add("layout", .previews, "显示方式", "布局", "自动 缩略图 标题列表", after: "previews")
+        add("thumbnail-size", .previews, "显示方式", "缩略图大小", "尺寸", after: "layout")
+        add("sort", .previews, "显示方式", "组内排序", "标题 顺序", after: "previews")
+        add("magnify", .previews, "显示方式", "悬停放大", "大图", after: "previews")
+        add("minimize", .previews, "显示方式", PreviewDefaults.minimizeTitle, "最小化按钮 恢复", after: "previews")
+        add("minimize-style", .previews, "显示方式", "按钮显示方式", "最小化 还原 常显 悬停显示", after: "minimize")
+        add("original", .previews, "单击窗口", "优先在原屏激活", "移到本屏 Option", after: "previews")
+        add("pins", .previews, WindowPinDefaults.title, "启用固定窗口", "图钉 别名")
+        add("pins-on-copies", .previews, WindowPinDefaults.title, "在副本中显示固定窗口", "图钉", after: "pins")
+        add("pair", .previews, "双窗并排", "启用双窗并排", "左右 上下排列 分屏", after: "previews")
+        add("pair-side", .previews, "双窗并排", PreviewDefaults.pairSideTitle, "上下并排 上半 下半 左侧 右侧", after: "pair")
+
+        add("presentation", .privacy, "", PreviewPrivacyKeys.presentationTitle, "共享屏幕 隐藏敏感内容")
+        add("pause", .privacy, "预览限制", "暂停所有预览", "文件夹 窗口")
+        add("mirrors", .privacy, "预览限制", "自动停用镜像屏预览", "投屏 镜像保护")
+        add("exclude-app", .privacy, "按应用停用", "不显示所选应用的窗口", "排除应用 添加应用")
+        add("exclude-screen", .privacy, "预览限制", "按显示器停用", "排除屏幕")
+
+        add("hide", .displays, "", "暂时隐藏所有副本", "恢复显示")
+        let display = "显示器"
+        add("screen", .displays, display, "选择显示器", "切换屏幕")
+        add("enabled", .displays, display, "在此屏幕显示副本", "本屏")
+        add("display-pins", .displays, display, PinSetDefaults.displayTitle, "跟随全局", after: "pin-sets")
+        add("running", .displays, display, "运行应用", "镜像全部 本屏运行项")
+        add("running-exclusions", .displays, display, RunningExclusionDefaults.title, "逐屏隐藏运行应用 本屏 排除")
+        add("add-running-exclusion", .displays, display, RunningExclusionDefaults.addLabel, "添加应用", after: "running-exclusions")
+        add("position", .displays, display, "位置", "左侧 底部 右侧")
+        add("autohide", .displays, display, "自动隐藏", "跟随系统", after: "overlap")
+        add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")
+        add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸")
+        add("reset-display", .displays, display, "恢复此屏默认设置", "重置")
+        let style = "所有副本的外观"
+        add("theme", .displays, style, "主题", "浅色 深色 跟随系统")
+        add("opacity", .displays, style, "背景不透明度", "透明度")
+        add("radius", .displays, style, "圆角")
+        add("active-mark", .displays, style, ActiveAppMark.title, "前台应用标记 运行点 强调色短线 指示器")
+        add("counts", .displays, style, "显示窗口数量", "角标 计数")
+        add("reset-style", .displays, style, "恢复默认外观", "重置")
+        let pins = PinSetDefaults.title
+        add("pin-sets", .displays, pins, "启用固定工具集", "固定应用")
+        add("copy-pin", .displays, pins, CopyPinDefaults.title, "副本右键固定应用", after: "pin-sets")
+        add("pin-recent", .displays, pins, CopyPinDefaults.recentTitle, "右键固定最近应用", after: "copy-pin")
+        add("global-pins", .displays, pins, "全局工具集", "新建工具集 跟随系统", after: "pin-sets")
+        add("pin-name", .displays, pins, "组名", "重命名 删除组", after: "global-pins")
+        add("pin-apps", .displays, pins, "固定应用", "添加应用 排序 上移 下移 移除", after: "global-pins")
+
+        let drop = "文件拖放"
+        add("open-drop", .files, drop, "拖到应用图标打开", "拖拽")
+        add("drag-window", .files, drop, "拖动悬停唤窗", "拖拽 激活窗口")
+        add("drag-delay", .files, drop, "每次停留", "唤窗 等待时间", after: "drag-window")
+        add("tray", .files, drop, "在副本中显示文件暂存", "暂存板")
+        add("tray-preview", .files, drop, "空格预览", "暂存预览 快速查看 PDF", after: "tray")
+        add("tray-selected", .files, drop, "仅浏览所选", "暂存空格预览 多选", after: "tray-preview")
+        add("copy", .files, TrayCopyDefaults.title, "在暂存中显示“复制到…”", "批量复制")
+        add("destinations", .files, TrayCopyDefaults.title, "常用目录", "复制目标 添加目录", after: "copy")
+        add("shelf", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.enable, "文件夹 自选目录")
+        add("shelf-only", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.only, "系统目录", after: "shelf")
+        add("shelf-add", .files, ShelfFolderDefaults.title, "自选目录", "添加文件夹 排序 移除", after: "shelf")
+        add("folders", .files, "文件夹", "悬停时浏览文件夹", "文件夹快览 目录")
+        add("folder-delay", .files, "文件夹", "显示延迟", "等待时间 悬停 秒", after: "folders")
+        add("folder-sort", .files, "文件列表", "排序方式", "文件夹 名称 修改日期 添加日期", after: "folders")
+        add("hidden-files", .files, "文件列表", "显示隐藏文件", "文件夹", after: "folders")
+        add("folder-preview", .files, "文件列表", "按空格预览文件", "文件夹 快速查看 图片 PDF", after: "folders")
+        add("subfolders", .files, "文件列表", "在列表中浏览子文件夹", "逐层浏览 目录", after: "folders")
+
+        for gesture in MouseGesture.allCases {
+            let wheel = gesture == .scrollUp || gesture == .scrollDown
+            add(gesture.rawValue, .mouse, wheel ? MouseShortcutConstants.wheelTitle : MouseShortcutConstants.title,
+                gesture.title, wheel ? "滚动 切换窗口" : "点击")
+        }
+
+        add("login", .system, "启动", "登录时启动 DockEcho", "登录项 开机 自启动")
+        add("updates", .system, "软件更新", "检查更新", "当前版本 GitHub")
+        let windows = "窗口搜索"
+        add("window-search", .system, windows, "启用窗口搜索", "查找窗口")
+        add("window-scope", .system, windows, "搜索范围", "仅前台应用 全部应用", after: "window-search")
+        add("window-location", .system, windows, WindowSearchDefaults.locationTitle, "位置示意图 仅同名", after: "window-search")
+        add("move-here", .system, windows, WindowSearchDefaults.moveTitle, "Option 回车 移到本屏 跨屏移动", after: "window-search")
+        add("awake", .system, "睡眠", "在菜单栏显示“\(IdleSleepDefaults.title)”", "防止休眠 保持清醒")
+        add("awake-limit", .system, "睡眠", "保持唤醒时长", "定时 分钟", after: "awake")
+        let keys = "全局快捷键"
+        add("copies-shortcut", .system, keys, ShortcutAction.toggleCopies.title, "录制")
+        add("tray-shortcut", .system, keys, ShortcutAction.openFileTray.title, "录制", after: "tray")
+        add("search-shortcut", .system, keys, ShortcutAction.openWindowSearch.title, "录制", after: "window-search")
+        add("window-pin-shortcut", .system, keys, "固定窗口", "固定窗口快捷键 窗口别名 录制 图钉 pinned windows", after: "pins")
+        add("numbers", .system, keys, "本屏固定应用", "数字键 1–9", after: "pin-sets")
+
+        add("tools", .tools, "", "启用小工具", "部件")
+        add("clock", .tools, "时钟", "显示本地时间", "时区")
+        add("seconds", .tools, "时钟", "显示秒数", "", after: "clock")
+        add("weather", .tools, "按需使用", "天气", "城市")
+        add("music", .tools, "按需使用", "音乐控制", "播放")
+        add("audio", .tools, "按需使用", "声音输出", "音频 扬声器 输出设备")
+        add("launcher", .tools, "按需使用", "应用启动器", "固定的应用")
+        add("launcher-pins", .tools, "固定的应用", "添加应用", "启动器 移除", after: "launcher")
+        return rows
+    }()
+
+    static func item(_ key: String) -> SettingsSearchItem? { items.first { $0.key == key } }
+
+    // Match every term, in any order. Rank exact labels before partial labels and paths.
+    static func results(for query: String, in page: SettingsCategory? = nil) -> [SettingsSearchItem] {
+        let terms = normalize(query).split(whereSeparator: \.isWhitespace)
+        guard !terms.isEmpty else { return [] }
+        let phrase = terms.joined()
+        var exact = [SettingsSearchItem](), titles = [SettingsSearchItem](), others = [SettingsSearchItem]()
+        for row in searchable where page == nil || row.item.category == page {
+            guard terms.allSatisfy({ row.text.contains($0) }) else { continue }
+            if row.title == phrase { exact.append(row.item) }
+            else if terms.allSatisfy({ row.title.contains($0) }) { titles.append(row.item) }
+            else { others.append(row.item) }
+        }
+        return exact + titles + others
+    }
+
+    private static let searchable = items.map { item in
+        let title = normalize(item.title).filter { !$0.isWhitespace }
+        return (item: item, title: title, text: title + " " + normalize(item.path + " " + item.aliases))
+    }
+
+    private static func normalize(_ text: String) -> String {
+        text.folding(options: [.widthInsensitive, .caseInsensitive], locale: Locale(identifier: "zh_CN"))
+    }
+}
