@@ -51,6 +51,8 @@ struct PinSetSettings: View {
                 Divider()
                 CopyPinSettings().defaultAppStorage(store.defaults)
                 Divider()
+                CopyPinSwapSettings().defaultAppStorage(store.defaults)
+                Divider()
                 selection
                 if let group = store.selected {
                     editor(group).id(group.id)
@@ -174,5 +176,35 @@ private struct CopyPinSettings: View {
         Divider()
         SettingsToggle(CopyPinDefaults.recentTitle, detail: "也可固定副本中已退出的最近应用。", isOn: $includeRecent)
             .disabled(!enabled)
+    }
+}
+
+private struct CopyPinSwapSettings: View {
+    private typealias C = CopyPinSwapDefaults
+    @AppStorage(C.enabled) private var enabled = false
+    @AppStorage(C.wholeSet) private var wholeSet = false
+
+    private var rangeDetail: String {
+        let targets = wholeSet ? "可与组内任一有效应用交换。" : "可从任意位置换到前 \(C.firstSlots) 位。"
+        return targets + "失效项保留编号，不能选。"
+    }
+
+    var body: some View {
+        SettingsToggle(C.title, detail: "在副本上互换同组的两个固定应用。共用这组的屏幕会同步。", isOn: $enabled)
+            .environment(\.settingsSearchPage, nil)
+            .settingsSearchTarget(C.searchKey)
+        Divider()
+        SettingsRow(C.rangeTitle, detail: rangeDetail) {
+            Picker(C.rangeTitle, selection: $wholeSet) {
+                Text(C.firstLabel).tag(false)
+                Text(C.allLabel).tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityLabel(C.rangeTitle)
+        }
+        .environment(\.settingsSearchPage, nil)
+        .settingsSearchTarget(C.rangeKey)
+        .disabled(!enabled)
     }
 }

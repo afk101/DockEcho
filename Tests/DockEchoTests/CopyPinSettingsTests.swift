@@ -27,11 +27,13 @@ final class CopyPinSettingsTests: XCTestCase {
         ui.settle()
         // SwiftUI owns the accessibility nodes. In the native view tree use the two new
         // switches after the master switch, not a global index on the display page.
-        let switches = ui.controls(NSSwitch.self).sorted {
-            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+        func toggle(_ key: String) throws -> NSSwitch {
+            let item = try XCTUnwrap(SettingsSearchIndex.item(key))
+            let row = try XCTUnwrap(SettingsSearchLocation(item, in: try XCTUnwrap(window.contentView))?.row)
+            return try XCTUnwrap(ui.controls(NSSwitch.self).first { $0.convert($0.bounds, to: row).intersects(row.bounds) })
         }
-        let allow = try XCTUnwrap(switches.dropLast().last)
-        let recent = try XCTUnwrap(switches.last)
+        let allow = try toggle("copy-pin")
+        let recent = try toggle("pin-recent")
         allow.scrollToVisible(allow.bounds)
         ui.settle()
         XCTAssertEqual(allow.state, .off)
@@ -89,7 +91,7 @@ final class CopyPinSettingsTests: XCTestCase {
             ui.settle()
             XCTAssertNil(store.issue)
             XCTAssertEqual(view.bounds.width, width + 2 * SettingsWindowLayout.rowInset)
-            XCTAssertEqual(ui.controls(NSSwitch.self).map(\.state), [.on, dark ? .on : .off, .off])
+            XCTAssertEqual(ui.controls(NSSwitch.self).map(\.state), [.on, dark ? .on : .off, .off, .off])
             try ui.capture(dark ? "copy-pin-dark" : "copy-pin-light")
         }
     }
