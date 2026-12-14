@@ -1,4 +1,35 @@
 import AppKit
+import Combine
+
+/// A menu belongs to one app and one unprotected interval. A changed scope
+/// invalidates it instead of fetching a new history in the middle of a search.
+struct ProjectQuickPickSnapshot {
+    let collection: AppProjects
+    let items: [ProjectQuickPickItem]
+    private let request: PresentationRequest
+    private typealias Scope = (nameOnly: Bool, pinning: Bool, limit: Int, recents: Bool?)
+    private let scope: Scope
+
+    init(_ collection: AppProjects, items: [ProjectQuickPickItem]) {
+        self.collection = collection
+        self.items = items
+        request = PresentationRequest(defaults: collection.defaults)
+        scope = Self.scope(for: collection)
+    }
+
+    private static func scope(for collection: AppProjects) -> Scope {
+        let defaults = collection.defaults
+        let recents = defaults.object(forKey: ProjectMenuPreference.recentPrefix + collection.app.id) as? Bool
+        return (defaults.bool(forKey: ProjectQuickPickDefaults.nameOnly), collection.canPin,
+                defaults.vsCodeRecentProjectLimit, recents)
+    }
+
+    var nameOnly: Bool { scope.nameOnly }
+    var isCurrent: Bool {
+        request.isCurrent && collection.defaults.bool(forKey: ProjectQuickPickDefaults.enabled)
+            && scope == Self.scope(for: collection)
+    }
+}
 
 /// The menu already resolved the resource and installation. Keep its action,
 /// never use the displayed (possibly duplicate or truncated) strings as keys.
@@ -26,10 +57,33 @@ struct ProjectQuickPickItem {
 }
 
 final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    private static var current: ProjectQuickPickPanel?
+    private var observations = Set<AnyCancellable>()
     private let nameOnly: Bool
     private var items: [ProjectQuickPickItem]
     private var filtered = [ProjectQuickPickItem]()
     private let cells = NSHashTable<ProjectQuickPickCell>.weakObjects()
+
+    static func show(_ snapshot: ProjectQuickPickSnapshot, on screen: NSScreen) {
+        current?.clear()
+        guard let frame = placement(in: screen.visibleFrame),
+              let panel = ProjectQuickPickPanel(frame: frame, snapshot: snapshot) else { return }
+        current = panel
+        panel.makeKeyAndOrderFront(nil)
+        if !panel.makeFirstResponder(panel.query) { panel.clear() }
+    }
+
+    convenience init?(frame: NSRect, snapshot: ProjectQuickPickSnapshot) {
+        guard snapshot.isCurrent, snapshot.collection.applicationAvailable else { return nil }
+        self.init(frame: frame, application: snapshot.collection.app.name, nameOnly: snapshot.nameOnly, items: snapshot.items)
+        let center = NotificationCenter.default
+        center.publisher(for: UserDefaults.didChangeNotification, object: snapshot.collection.defaults)
+            .sink { [weak self] _ in if !snapshot.isCurrent { self?.clear() } }.store(in: &observations)
+        center.publisher(for: NSWindow.willCloseNotification, object: self)
+            .sink { [weak self] _ in self?.clear() }.store(in: &observations)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .sink { [weak self] _ in self?.clear() }.store(in: &observations)
+    }
 
     init(frame: NSRect, application: String, nameOnly: Bool, items: [ProjectQuickPickItem]) {
         self.nameOnly = nameOnly
@@ -75,6 +129,8 @@ final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableView
     }
 
     override func clear() {
+        if Self.current === self { Self.current = nil }
+        observations.removeAll()
         items.removeAll()
         filtered.removeAll()
         cells.allObjects.forEach { $0.clear() }
