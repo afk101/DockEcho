@@ -85,6 +85,7 @@ final class ProjectQuickPickPanelTests: XCTestCase {
             let title = try XCTUnwrap(cell.textField)
             let path = cell.parent
             XCTAssertEqual(path.lineBreakMode, .byTruncatingMiddle)
+            XCTAssertEqual(path.textColor, .labelColor)
             XCTAssertEqual(cell.toolTip, paths[2])
             XCTAssertEqual(cell.accessibilityLabel(), paths[2])
             XCTAssertEqual(title.accessibilityLabel(), title.stringValue + "，" + path.stringValue)

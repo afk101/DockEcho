@@ -162,7 +162,9 @@ final class ProjectQuickPickCell: NSTableCellView {
         toolTip = item.path
         parent.stringValue = item.parent
         parent.font = .preferredFont(forTextStyle: .callout)
-        parent.textColor = .secondaryLabelColor
+        // The parent is the only distinction between same-name projects.
+        // Use type size, not a dimmed color on the popover, for hierarchy.
+        parent.textColor = .labelColor
         let symbol = item.pinned ? "pin.fill" : (item.isFolder ? "folder" : "doc")
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!)
         icon.contentTintColor = item.pinned ? .controlAccentColor : .secondaryLabelColor
