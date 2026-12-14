@@ -72,9 +72,11 @@ final class IconsView: NSView, NSMenuDelegate {
         didSet {
             mouseShortcuts.defaults = defaults
             appShortcuts.defaults = defaults
+            observeActiveMark()
         }
     }
     var trashIsFull = FinderTrash.isFull
+    var frontmostApplication = { NSWorkspace.shared.frontmostApplication }
 
     private var badges: [String: String] = [:]
     private(set) var windowCounts: [String: Int] = [:]
@@ -85,6 +87,10 @@ final class IconsView: NSView, NSMenuDelegate {
     // Layers
     private var tileLayers: [CALayer?] = []     // icon (or separator line) per item
     private var dotLayers: [CALayer?] = []      // "running" indicator per item
+    private var dotColor: CGColor?
+    private var activeMark = ActiveAppMark.dot
+    private var markedIndex: Int?
+    private var markObserver: NSObjectProtocol?
     private let tipBox = CALayer()
     private let tipText = CATextLayer()
     private var tipIndex: Int?
@@ -137,6 +143,15 @@ final class IconsView: NSView, NSMenuDelegate {
         driver.view = self
         driver.onFrame = { [weak self] dt in self?.step(dt: dt) ?? false }
 
+        observeActiveMark()
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification,
+                     NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            workspace.addObserver(self, selector: #selector(updateActiveApp), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(updateActiveApp),
+                                               name: NSColor.systemColorsDidChangeNotification, object: nil)
+
         bounceObserver = NotificationCenter.default.addObserver(forName: .dockBounce, object: nil, queue: .main) { [weak self] note in
             guard let self, let id = note.object as? String,
                   self.metrics.settings.launchAnimation,
@@ -150,6 +165,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     deinit {
         if let o = bounceObserver { NotificationCenter.default.removeObserver(o) }
+        if let markObserver { NotificationCenter.default.removeObserver(markObserver) }
         driver.stop()
     }
 
@@ -256,6 +272,55 @@ final class IconsView: NSView, NSMenuDelegate {
                                           scale: layer.contentsScale, badge: badge)
     }
 
+    private var preferredMark: ActiveAppMark {
+        guard metrics.settings.showIndicators, !defaults.presentationProtected else { return .dot }
+        return ActiveAppMark.load(defaults: defaults)
+    }
+
+    private func observeActiveMark() {
+        let center = NotificationCenter.default
+        if let markObserver { center.removeObserver(markObserver) }
+        markObserver = center.addObserver(forName: UserDefaults.didChangeNotification, object: defaults,
+                                           queue: .main) { [weak self] _ in
+            guard let self, self.preferredMark != self.activeMark else { return }
+            self.updateActiveApp()
+        }
+        updateActiveApp()
+    }
+
+    /// 只在当前副本的图标中找前台应用。运行点可能来自同标识的其他安装，不能只核对 ID。
+    private func frontmostIndex() -> Int? {
+        guard activeMark != .dot, !items.isEmpty, let app = frontmostApplication(), !app.isHidden else { return nil }
+        return items.firstIndex {
+            $0.kind == .app && $0.isRunning && MouseWindow.matches(app, $0) &&
+                $0.matchesPin(app.bundleURL, identifier: app.bundleIdentifier)
+        }
+    }
+
+    /// 激活通知可能排队。重读实际键盘目标，只改旧、新运行点，不打断悬停和拖放。
+    @objc private func updateActiveApp() {
+        let old = markedIndex
+        activeMark = preferredMark
+        markedIndex = frontmostIndex()
+        guard old != nil || markedIndex != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let old, dotLayers.indices.contains(old), old != markedIndex {
+            dotLayers[old]?.backgroundColor = dotColor
+            layoutDot(at: old)
+        }
+        if let index = markedIndex {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                dotLayers[index]?.backgroundColor = activeMark == .accentLine ? NSColor.controlAccentColor.cgColor : dotColor
+            }
+            layoutDot(at: index)
+        }
+        CATransaction.commit()
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(markedIndex.map { "\(ActiveAppMark.title)：\(items[$0].name)" })
+        setAccessibilityElement(markedIndex != nil)
+    }
+
     private func rebuildLayers() {
         tileLayers.forEach { $0?.removeFromSuperlayer() }
         dotLayers.forEach { $0?.removeFromSuperlayer() }
@@ -268,6 +333,7 @@ final class IconsView: NSView, NSMenuDelegate {
         // The original HUD material is dark. Tinted and opaque shelves follow their appearance.
         let useLabel = style.reduceTransparency || style.appearance.theme != .system
         let ink = useLabel ? NSColor.labelColor : NSColor.white
+        dotColor = ink.withAlphaComponent(0.85).cgColor
         for item in items {
             switch item.kind {
             case .separator:
@@ -291,19 +357,21 @@ final class IconsView: NSView, NSMenuDelegate {
                 updateCountLayer(at: tileLayers.count - 1)
 
                 let dot = CALayer()
-                dot.backgroundColor = ink.withAlphaComponent(0.85).cgColor
+                dot.backgroundColor = dotColor
                 dot.isHidden = !(item.isRunning && metrics.settings.showIndicators)
                 layer?.insertSublayer(dot, below: tipBox)
                 dotLayers.append(dot)
             }
         }
         tipText.contentsScale = scale
+        updateActiveApp()
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         guard !items.isEmpty else { return }
-        rebuildLayers()
+        // 副本跨屏时也要按自身主题解析运行点和短线的语义色。
+        effectiveAppearance.performAsCurrentDrawingAppearance { rebuildLayers() }
         relayout()
     }
 
@@ -405,6 +473,15 @@ final class IconsView: NSView, NSMenuDelegate {
         }
     }
 
+    private func layoutDot(at index: Int) {
+        guard let dot = dotLayers[index], rects.indices.contains(index) else { return }
+        let diameter = max(3, metrics.base * 0.085)
+        let length = index == markedIndex ? metrics.base * ActiveAppMark.lengthFraction : diameter
+        dot.cornerRadius = diameter / 2
+        dot.frame = makeRect(mainCenter: mainCenter(of: rects[index]), mainSize: length,
+                             cross: metrics.dotEdge, crossSize: diameter)
+    }
+
     /// Recomputes the geometry and moves the layers (no implicit animations).
     private func relayout() {
         guard !items.isEmpty, scales.count == items.count, tileLayers.count == items.count else {
@@ -429,11 +506,7 @@ final class IconsView: NSView, NSMenuDelegate {
             default:
                 tileLayers[i]?.frame = r
                 if let count = countLayers[i] { count.frame = NSRect(origin: .zero, size: r.size) }
-                if let dot = dotLayers[i] {
-                    let d = max(3, m.base * 0.085)
-                    dot.cornerRadius = d / 2
-                    dot.frame = makeRect(mainCenter: mainCenter(of: r), mainSize: d, cross: m.dotEdge, crossSize: d)
-                }
+                layoutDot(at: i)
             }
         }
         let slot = hoverPoint.flatMap { hoverSlot(at: $0) }

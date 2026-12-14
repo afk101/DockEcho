@@ -6,6 +6,7 @@ enum ActiveAppMark: String, CaseIterable {
 
     static let key = "activeAppMark"
     static let title = "前台应用"
+    static let lengthFraction: CGFloat = 0.38
 
     var label: String {
         switch self {
