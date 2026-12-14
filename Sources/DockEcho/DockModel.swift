@@ -259,10 +259,25 @@ enum DockModel {
     }
 }
 
+/// 缓存和副本只比较最终画面。圆点不携带原数字，隐藏没有角标。
+enum IconBadge: Equatable {
+    case number(String), dot
+}
+
+extension NotificationBadgeMode {
+    func badge(for label: String) -> IconBadge? {
+        guard self != .hidden, label.range(of: DockBadgeConstants.countPattern, options: .regularExpression) != nil
+        else { return nil }
+        if self == .number { return .number(label) }
+        // 不转整数：保留分组、本地数字和末尾加号，也不受计数长度限制。
+        return label.contains { ($0.wholeNumberValue ?? 0) > 0 } ? .dot : nil
+    }
+}
+
 enum IconCache {
     private static var images: [String: NSImage] = [:]
     // Keep only the latest badge per icon and size, not one bitmap per count.
-    private static var rasters: [String: (badge: String?, image: CGImage)] = [:]
+    private static var rasters: [String: (badge: IconBadge?, image: CGImage)] = [:]
 
     private static func key(_ item: DockItem) -> String {
         if item.shelf != nil { return ShelfFolderDefaults.key }
@@ -311,21 +326,36 @@ enum IconCache {
     /// A bitmap rendered once at the largest size the icon can reach; the GPU scales it
     /// down while the Dock magnifies, so no redrawing is needed during animations.
     static func raster(for item: DockItem, points: CGFloat, scale: CGFloat, badge: String?) -> CGImage? {
+        raster(for: item, points: points, scale: scale, mark: badge.map(IconBadge.number))
+    }
+
+    static func raster(for item: DockItem, points: CGFloat, scale: CGFloat, mark: IconBadge?) -> CGImage? {
         let px = Int((points * scale).rounded())
         let k = "\(key(item))@\(px)"
-        if let cached = rasters[k], cached.badge == badge { return cached.image }
+        if let cached = rasters[k], cached.badge == mark { return cached.image }
         var rect = NSRect(x: 0, y: 0, width: CGFloat(px), height: CGFloat(px))
         let base = image(for: item)
-        let icon = badge.map { badged(base, label: $0, size: rect.size) } ?? base
+        let icon = mark.map { badged(base, badge: $0, size: rect.size) } ?? base
         guard let cg = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
-        rasters[k] = (badge, cg)
+        rasters[k] = (mark, cg)
         return cg
     }
 
-    private static func badged(_ icon: NSImage, label: String, size: NSSize) -> NSImage {
+    private static func badged(_ icon: NSImage, badge: IconBadge, size: NSSize) -> NSImage {
         NSImage(size: size, flipped: false) { rect in
             icon.draw(in: rect)
             let height = rect.height * DockBadgeConstants.heightFraction
+            guard case .number(let label) = badge else {
+                let diameter = min(height, max(DockBadgeConstants.minimumDotDiameter,
+                                               rect.height * DockBadgeConstants.dotFraction))
+                let dot = NSRect(x: rect.maxX - diameter, y: rect.maxY - diameter, width: diameter, height: diameter)
+                let inset = max(1, diameter * DockBadgeConstants.dotRingFraction)
+                NSColor.white.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+                NSColor.systemRed.setFill()
+                NSBezierPath(ovalIn: dot.insetBy(dx: inset, dy: inset)).fill()
+                return true
+            }
             let padding = height * DockBadgeConstants.horizontalPaddingFraction
             let fontSize = height * DockBadgeConstants.fontFraction
             let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
