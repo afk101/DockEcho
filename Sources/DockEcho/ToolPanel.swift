@@ -17,6 +17,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
 
     private let defaults: UserDefaults
     let audio: ToolAudioOutput
+    private let navigation = ToolPanelNavigation()
     private let viewport: (NSScreen?) -> NSRect?
     private let present: (NSPanel) -> Void
     private var panel: NSPanel?
@@ -32,6 +33,8 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
                                                name: UserDefaults.didChangeNotification, object: defaults)
+        NotificationCenter.default.addObserver(self, selector: #selector(checkDisplay),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     @objc private func checkEnabled() {
@@ -43,7 +46,25 @@ final class ToolPanel: NSObject, NSWindowDelegate {
 
     var isEnabled: Bool { defaults.toolsAvailable }
 
+    @objc private func checkDisplay() {
+        guard let window = panel, let request = navigation.request else { return }
+        guard let screen = ScreenGeometry.screen(withID: request.displayID),
+              let target = viewport(screen), !target.isEmpty else { return close() }
+        bounds = target
+        layout(window, center: false)
+    }
+
     func show(on screen: NSScreen? = nil) {
+        show(on: screen, landing: nil)
+    }
+
+    func showFromShortcut(on screen: NSScreen) {
+        let displayID = ScreenGeometry.displayID(screen)
+        guard displayID != 0 else { return }
+        show(on: screen, landing: ToolShortcutLanding(displayID: displayID, defaults: defaults))
+    }
+
+    private func show(on screen: NSScreen?, landing: ToolShortcutLanding?) {
         guard isEnabled, let target = viewport(screen), !target.isEmpty else { return }
         let window = panel ?? makePanel()
         panel = window
@@ -52,6 +73,9 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         layout(window, center: center)
         present(window)
         checkEnabled()
+        guard window === panel else { return }
+        if landing != nil { window.makeFirstResponder(nil) }
+        navigation.request = landing
     }
 
     private func makePanel() -> NSPanel {
@@ -65,7 +89,8 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         window.animationBehavior = .none
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        let content = ToolsContent(defaults: defaults, audio: audio, close: { [weak self] in self?.close() }) { [weak self, weak window] height in
+        let content = ToolsContent(defaults: defaults, audio: audio, navigation: navigation,
+                                   close: { [weak self] in self?.close() }) { [weak self, weak window] height in
             guard let self, let window, window === self.panel, height > 0 else { return }
             self.contentHeight = ceil(height)
             self.layout(window, center: false)
@@ -93,6 +118,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === panel else { return }
         panel = nil
+        navigation.request = nil
         audio.stop()
         window.contentView = nil
         contentHeight = ToolLayout.initialHeight
@@ -107,34 +133,58 @@ struct ToolsContent: View {
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     var defaults: UserDefaults = .standard
     @ObservedObject var audio: ToolAudioOutput
+    @ObservedObject var navigation: ToolPanelNavigation
     let close: () -> Void
     let resize: (CGFloat) -> Void
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: ToolLayout.gap) {
-                if clock { LocalClock() }
-                if weather { WeatherCard() }
-                if music { MusicCard() }
-                if let key = audio.session { AudioOutputCard(model: audio, session: key) }
-                if launcher { LauncherCard(defaults: defaults) }
-                if !clock && !weather && !music && audio.session == nil && !launcher {
-                    Text("在 DockEcho 设置中选择要显示的小工具。")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding()
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(ToolLayout.margin)
-            .background(GeometryReader { geometry in
-                Color.clear.onAppear { resize(geometry.size.height) }
-                    .onChange(of: geometry.size.height, perform: resize)
-            })
+            cards.background { focusTarget(.top).padding(ToolLayout.gap / 2) }
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onExitCommand(perform: close)
         .onChange(of: enabled) { if !$0 { close() } }
+    }
+
+    @ViewBuilder private func focusTarget(_ target: ToolDestination) -> some View {
+        if let request = navigation.request, request.destination == target {
+            // 启动器在设备列表之后。等首个列表排版好再定位；焦点不等待读数。
+            let pending = target == .launcher && audio.feedback == .reading && audio.outputs == nil
+            ToolShortcutFocus(navigation: navigation, request: request, waiting: pending)
+        }
+    }
+
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: ToolLayout.gap) {
+            if let notice = navigation.request?.notice {
+                Label(notice, systemImage: "info.circle")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if clock { LocalClock() }
+            if weather { WeatherCard() }
+            if music { MusicCard() }
+            if let key = audio.session {
+                AudioOutputCard(model: audio, session: key)
+                    .background { focusTarget(.audioOutput).padding(-ToolLayout.gap / 2) }
+            }
+            if launcher {
+                LauncherCard(defaults: defaults)
+                    .background { focusTarget(.launcher).padding(-ToolLayout.gap / 2) }
+            }
+            if !clock && !weather && !music && audio.session == nil && !launcher {
+                Text("在 DockEcho 设置中选择要显示的小工具。")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(ToolLayout.margin)
+        .background(GeometryReader { geometry in
+            Color.clear.onAppear { resize(geometry.size.height) }
+                .onChange(of: geometry.size.height, perform: resize)
+        })
     }
 }
 

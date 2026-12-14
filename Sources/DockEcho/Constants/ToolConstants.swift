@@ -9,6 +9,7 @@ enum ToolPreferences {
     static let audioOutputKey = "toolsAudioOutput"
     static let launcherKey = "toolsLauncher"
     static let applicationsKey = "toolsPinnedApplications"
+    static let shortcutDestinationKey = "toolsShortcutDestination"
     static let showsLauncher = false
     static let emptyApplications = Data()
     static let showsMusic = false
@@ -21,6 +22,22 @@ enum ToolPreferences {
 
 extension UserDefaults {
     var toolsAvailable: Bool { !presentationProtected && bool(forKey: ToolPreferences.enabledKey) }
+
+    var toolShortcutDestination: ToolDestination {
+        string(forKey: ToolPreferences.shortcutDestinationKey).flatMap(ToolDestination.init(rawValue:)) ?? .top
+    }
+}
+
+enum ToolDestination: String, CaseIterable {
+    case top, audioOutput, launcher
+
+    var title: String {
+        switch self {
+        case .top: return "顶部"
+        case .audioOutput: return "声音输出"
+        case .launcher: return "应用启动器"
+        }
+    }
 }
 
 enum ToolLayout {
@@ -31,6 +48,7 @@ enum ToolLayout {
     static let margin: CGFloat = 16
     static let gap: CGFloat = 12
     static let radius: CGFloat = 14
+    static let focusStroke: CGFloat = 2
     static let clockSize: CGFloat = 36
     static let clockScale: CGFloat = 0.62
     static let tintOpacity = 0.09

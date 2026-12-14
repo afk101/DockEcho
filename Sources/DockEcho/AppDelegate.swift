@@ -132,6 +132,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoOpenWindowSearchRequested, object: nil)
         notifications.addObserver(self, selector: #selector(openWindowPanelOnPointerDisplay(_:)),
                                   name: .dockEchoOpenWindowPinsRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(openWindowPanelOnPointerDisplay(_:)),
+                                  name: .dockEchoOpenToolsRequested, object: nil)
         notifications.addObserver(self, selector: #selector(moveFocusedWindow(_:)),
                                   name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
@@ -245,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenFileTrayRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowSearchRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoOpenWindowPinsRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoOpenToolsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
@@ -480,6 +483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch note.name {
         case .dockEchoOpenWindowSearchRequested: windowSearch.show(on: screen)
         case .dockEchoOpenWindowPinsRequested: windowPins.show(on: screen)
+        case .dockEchoOpenToolsRequested: controller.panels.tools.showFromShortcut(on: screen)
         default: break
         }
     }
