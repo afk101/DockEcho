@@ -9,7 +9,8 @@ final class FolderPreviewSettingsTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         func page(_ preferences: FolderPreviewPreferences) -> NSWindow {
-            let host = NSHostingView(rootView: FolderPreviewSettingsPage(preferences: preferences).frame(width: 340))
+            let host = NSHostingView(rootView: FolderPreviewSettingsPage(preferences: preferences,
+                pinSets: PinSetStore(defaults: preferences.defaults)).frame(width: 340))
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.contentView = host
@@ -82,7 +83,7 @@ final class FolderPreviewSettingsTests: XCTestCase {
         XCTAssertEqual(initial.delay, 0.3)
         var changes = 0
         initial.onChange = { changes += 1 }
-        let page = FolderPreviewSettingsPage(preferences: initial)
+        let page = FolderPreviewSettingsPage(preferences: initial, pinSets: PinSetStore(defaults: defaults))
         page.preferences.enabled = true
         page.preferences.showHidden = true
         XCTAssertFalse(initial.previewFiles)
@@ -106,7 +107,8 @@ final class FolderPreviewSettingsTests: XCTestCase {
         XCTAssertTrue(reopened.enabled && reopened.showHidden)
         XCTAssertEqual(reopened.sort, .name)
         XCTAssertEqual(reopened.delay, 0)
-        let size = NSHostingView(rootView: FolderPreviewSettingsPage(preferences: reopened).frame(width: 340)).fittingSize
+        let size = NSHostingView(rootView: FolderPreviewSettingsPage(preferences: reopened,
+            pinSets: PinSetStore(defaults: reopened.defaults)).frame(width: 340)).fittingSize
         XCTAssertEqual(size.width, 340)
         XCTAssertGreaterThan(size.height, 0)
         reopened.enabled = false

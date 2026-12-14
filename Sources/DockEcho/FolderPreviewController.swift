@@ -76,7 +76,11 @@ final class FolderPreviewController {
         self.mouseLocation = mouseLocation
         invalidation = privacy.invalidated.sink { [weak self] in self?.hideNow() }
         shelfChange = NotificationCenter.default.publisher(for: ShelfFolderDefaults.changed, object: defaults)
-            .sink { [weak self] _ in self?.hideNow() }
+            .sink { [weak self] _ in
+                // The host retires changed strips. A scope edit on another copy need not close this list.
+                guard let self, self.target?.folderIsCurrent?() != true else { return }
+                self.hideNow()
+            }
         // A quick off/on must retire both the previous buttons and any checks already in flight.
         trayChange = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
             .map { _ in defaults.folderTrayAvailable }.prepend(defaults.folderTrayAvailable)
@@ -88,9 +92,9 @@ final class FolderPreviewController {
         panel.content.table.onNavigate = { [weak self] in self?.navigate($0) }
         panel.content.table.onDismiss = { [weak self] in self?.hideNow() }
         panel.content.table.onAddToTray = { [weak self] in self?.addToTray($0) }
+        panel.content.table.canStartDrag = { [weak self] in self?.allowsCommand($0) == true }
         panel.content.table.onCommand = { [weak self] command, url in
-            guard let self, self.tracker != nil else { return }
-            guard self.shelf?.isCurrent != false else { self.hideNow(); return }
+            guard let self, self.allowsCommand(url) else { return }
             if perform(command, url) { self.hideNow() } else { self.panel.content.showUnavailable() }
         }
     }
@@ -149,7 +153,19 @@ final class FolderPreviewController {
     }
 
     private func allows(_ target: HoverTarget, frame: NSRect? = nil) -> Bool {
-        privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen), frame: frame)
+        guard privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen), frame: frame) else { return false }
+        if let check = target.folderIsCurrent { return check() }
+        guard let shelf = target.pinnedItem?.shelf else { return true }
+        return shelf.scope == .all && shelf.selected(in: preferences.defaults)
+    }
+
+    private func allowsCommand(_ url: URL) -> Bool {
+        guard tracker != nil, panel.content.table.items.contains(url) else { return false }
+        guard let target, allows(target, frame: panel.frame), shelf?.isCurrent != false else {
+            hideNow()
+            return false
+        }
+        return true
     }
 
     private func beginReading(_ url: URL, generation current: Int) {
@@ -158,7 +174,6 @@ final class FolderPreviewController {
         pending = nil
         if requiresVerifiedLevel {
             // A custom root must never enter the legacy path-only listing cache.
-            guard shelf?.selected(in: preferences.defaults) != false else { hideNow(); return }
             request(FolderLocation(root: url, shelf: shelf, forTray: canAddToTray), restoring: nil)
             return
         }
@@ -289,7 +304,7 @@ final class FolderPreviewController {
 
     private var acceptsTrayAction: Bool {
         guard tracker != nil, let target, canAddToTray, !panel.content.isPreviewing,
-              !panel.content.table.isDraggingFile, shelf?.selected(in: preferences.defaults) != false else { return false }
+              !panel.content.table.isDraggingFile else { return false }
         return allows(target, frame: panel.frame)
     }
 

@@ -245,15 +245,24 @@ enum DockModel {
 
     /// Project the file section *after* app filtering. A duplicate belongs to the checked
     /// selection, never to an unchecked system tile (even if the selection goes offline).
-    static func addingShelf(_ shelf: ShelfFolders, to items: [DockItem], visible: Bool) -> [DockItem] {
-        guard shelf.enabled else { return items }
+    static func addingShelf(_ shelf: ShelfFolders, to items: [DockItem], visible: Bool,
+                            effectiveID: UUID? = nil) -> [DockItem] {
+        guard shelf.enabled else {
+            // Switching the shelf off must not turn a restricted path into an unchecked system tile.
+            let reserved = Set(shelf.folders.filter { $0.scope != .all }.map(\.url.path))
+            guard !reserved.isEmpty else { return items }
+            return items.filter { $0.kind != .folder || !reserved.contains($0.url.path) }
+        }
         var paths = Set(shelf.folders.map(\.url.path))
         var result = items.filter {
             $0.kind != .folder || (!shelf.customOnly && paths.insert($0.url.path).inserted)
         }
         guard visible, !shelf.folders.isEmpty else { return result }
-        let titles = shelf.titles
-        let folders = shelf.folders.map {
+        // Disambiguate names only among folders visible on this copy.
+        var selected = shelf
+        selected.folders.removeAll { !$0.scope.allows(effectiveID) }
+        let titles = selected.titles
+        let folders = selected.folders.map {
             DockItem(id: $0.url.path, url: $0.url, name: titles[$0.url] ?? $0.url.lastPathComponent,
                      isRunning: false, kind: .folder, shelf: $0)
         }

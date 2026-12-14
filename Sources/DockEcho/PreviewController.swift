@@ -9,6 +9,7 @@ struct HoverTarget {
     let orientation: DockOrientation
     var hitArea: NSRect? = nil      // copies include the space between drawn icons
     var pinnedItem: DockItem?
+    var folderIsCurrent: (() -> Bool)?
     var onPreviewShown: ((NSWindow) -> Void)?
 
     func sameIcon(as other: HoverTarget?) -> Bool {

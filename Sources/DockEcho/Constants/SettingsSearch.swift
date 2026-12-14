@@ -160,6 +160,8 @@ enum SettingsSearchIndex {
         add("shelf", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.enable, "文件夹 自选目录")
         add("shelf-only", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.only, "系统目录", after: "shelf")
         add("shelf-add", .files, ShelfFolderDefaults.title, "自选目录", "添加文件夹 排序 移除", after: "shelf")
+        add(ShelfFolderDefaults.scopeKey, .files, ShelfFolderDefaults.title, ShelfFolderDefaults.scope,
+            "指定固定工具集 本屏工具集 全部副本 文件夹 作用域", after: "shelf-add")
         add("folders", .files, "文件夹", "悬停时浏览文件夹", "文件夹快览 目录")
         add("folder-delay", .files, "文件夹", "显示延迟", "等待时间 悬停 秒", after: "folders")
         add("folder-sort", .files, "文件列表", "排序方式", "文件夹 名称 修改日期 添加日期", after: "folders")

@@ -4,17 +4,18 @@ import SwiftUI
 struct ShelfFolderSettings: View {
     typealias Choose = (@escaping ([URL]) -> Void) -> Void
     private typealias C = ShelfFolderDefaults
-    private let defaults: UserDefaults
+    @ObservedObject private var pinSets: PinSetStore
+    private var defaults: UserDefaults { pinSets.defaults }
     private let choose: Choose
     @State private var shelf: ShelfFolders?
     @State private var request: PresentationRequest?
     @State private var unavailable = Set<ShelfFolder.ID>()
     @State private var message: String?
 
-    init(defaults: UserDefaults, choose: @escaping Choose = ShelfFolderSettings.chooseFolders) {
-        self.defaults = defaults
+    init(pinSets: PinSetStore, choose: @escaping Choose = ShelfFolderSettings.chooseFolders) {
+        self.pinSets = pinSets
         self.choose = choose
-        _shelf = State(initialValue: ShelfFolders.load(defaults))
+        _shelf = State(initialValue: ShelfFolders.load(pinSets.defaults))
     }
 
     var body: some View {
@@ -36,7 +37,7 @@ struct ShelfFolderSettings: View {
                 note("无法读取副本常用目录。已保留原设置。").padding(.vertical, SettingsWindowLayout.rowSpacing)
             }
         }
-        .task(id: shelf) { await checkAvailability() }
+        .task(id: shelf?.enabled == true ? shelf?.folders.map(\.id) : nil) { await checkAvailability() }
         .onDisappear { request = nil }
     }
 
@@ -57,12 +58,20 @@ struct ShelfFolderSettings: View {
                 .disabled(request != nil || shelf.folders.count >= C.limit)
         }
         .settingsSearchTarget("shelf-add")
+        .background {
+            if shelf.folders.isEmpty { SettingsSearchTarget(key: C.scopeKey).disabled(true) }
+        }
+        if !shelf.folders.isEmpty {
+            note(scopeHint).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, SettingsWindowLayout.rowSpacing)
+        }
         let titles = shelf.titles
         ForEach(Array(shelf.folders.enumerated()), id: \.element.id) { index, folder in
             let title = titles[folder.url] ?? folder.url.lastPathComponent
             Divider()
             HStack(spacing: SettingsWindowLayout.iconGap) {
                 Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                    .frame(width: SettingsWindowLayout.iconSize)
                 VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
                     Text(title).lineLimit(1).truncationMode(.middle)
                     Text(TrayCopyLabels.path(folder.url)).font(.caption).foregroundStyle(.secondary)
@@ -84,7 +93,51 @@ struct ShelfFolderSettings: View {
                         edit(shelf) { $0.folders.remove(at: index) }
                     }
                 }.fixedSize().disabled(request != nil)
-            }.padding(.vertical, SettingsWindowLayout.rowSpacing)
+            }.padding(.top, SettingsWindowLayout.rowSpacing)
+            scopePicker(in: shelf, at: index, title: title)
+                .padding(.leading, SettingsWindowLayout.iconSize + SettingsWindowLayout.iconGap)
+                .padding(.top, SettingsWindowLayout.labelGap)
+                .padding(.bottom, SettingsWindowLayout.rowSpacing)
+        }
+    }
+
+    private var scopeHint: String {
+        if pinSets.issue == .damaged { return PinSetIssue.damaged.rawValue }
+        if pinSets.groups.isEmpty { return "要按工具集显示目录，请先在“显示器与外观”中新建固定工具集。" }
+        if !pinSets.enabled { return "固定工具集已关闭。指定了工具集的目录暂不显示。" }
+        return "指定工具集后，只有使用该组的副本才会显示这个目录。"
+    }
+
+    @ViewBuilder private func scopePicker(in shelf: ShelfFolders, at index: Int, title: String) -> some View {
+        let scope = shelf.folders[index].scope
+        let match = pinSets.groups.first { scope == .group($0.id) }
+        let missing = scope != .all && match == nil
+        let selection = Binding(get: { scope }, set: { value in
+            guard request == nil, value != scope,
+                  value == .all || pinSets.groups.contains(where: { value == .group($0.id) }) else { return }
+            edit(shelf) { $0.folders[index].scope = value }
+        })
+        HStack(spacing: SettingsWindowLayout.iconGap) {
+            Text("显示范围").font(.callout).foregroundStyle(.secondary).fixedSize()
+            Picker("\(title)的\(C.scope)", selection: selection) {
+                Text(C.all).tag(ShelfFolder.Scope.all)
+                if missing { Text(C.missing).tag(scope).disabled(true) }
+                ForEach(pinSets.groups) { group in
+                    Text("仅：\(group.name)").tag(ShelfFolder.Scope.group(group.id))
+                }
+            }
+            .pickerStyle(.menu).labelsHidden().controlSize(.small)
+            .lineLimit(1).truncationMode(.middle)
+            .frame(minWidth: 0, maxWidth: DisplayPreferenceConstants.controlWidth, alignment: .leading)
+            .help(match?.name ?? (missing ? C.missingHint : C.all))
+            .disabled(request != nil)
+        }
+        .background {
+            if index == 0 { SettingsSearchTarget(key: C.scopeKey).padding(-SettingsSearchStyle.inset) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if missing {
+            note(C.missingHint).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

@@ -14,6 +14,7 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
     var onNavigate: ((FolderStep) -> Void)?
     var onDismiss: (() -> Void)?
     var onCommand: ((FolderCommand, URL) -> Void)?
+    var canStartDrag: ((URL) -> Bool)?
     weak var trayStore: FileTrayStore?
     var onAddToTray: ((URL) -> Void)?
     var onUnavailable: (() -> Void)?
@@ -130,7 +131,7 @@ final class FolderPreviewTable: NSTableView, NSTableViewDataSource, NSTableViewD
               hypot(point.x - pressed.point.x, point.y - pressed.point.y) >= C.dragThreshold else { return }
         checkingDrag = true
         withAvailableItem(at: pressed.row) { table, url in
-            guard table.pressed != nil,
+            guard table.pressed != nil, table.canStartDrag?(url) != false,
                   let cell = table.view(atColumn: 0, row: pressed.row, makeIfNecessary: false) as? FolderItemCell,
                   let item = cell.dragItem(for: url, in: table) else { return }
             table.pressed = nil

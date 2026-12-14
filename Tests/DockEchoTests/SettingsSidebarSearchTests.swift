@@ -74,6 +74,53 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testFolderScopeSearchStopsAtPrerequisitesAndEditsOnlyTheSelectedRow() throws {
+        let f = ShortcutFixture(), files = try TrayCopyFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let sets = screen.settings.controller.panels.pinSets
+        let name = ShelfFolderDefaults.scope
+        let enable = try screen.find(name, at: "shelf", page: .files, in: f)
+        XCTAssertFalse(sets.enabled)
+        try XCTUnwrap(enable.control as? NSButton).performClick(nil)
+        screen.ui.settle()
+        _ = try screen.find("文件夹 固定工具集", at: "shelf-add", page: .files, in: f)
+        let x = try ShelfFolder(files.folder("共享")), y = try ShelfFolder(files.folder("评审"))
+        let shelf = ShelfFolders(enabled: true, folders: [x, y])
+        XCTAssertTrue(shelf.save(replacing: ShelfFolders(enabled: true), in: f.defaults))
+        sets.setEnabled(true)
+        sets.create()
+        let group = try XCTUnwrap(sets.active?.id)
+        sets.rename(group, to: ShelfFolderDefaults.all)
+        _ = try screen.find("全局工具集", at: "global-pins", page: .displays, in: f)
+        let target = try screen.find(name, at: ShelfFolderDefaults.scopeKey, page: .files, in: f)
+        let picker = try XCTUnwrap(target.control as? NSPopUpButton)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        XCTAssertEqual(picker.titleOfSelectedItem, ShelfFolderDefaults.all)
+        let before = f.defaults.persistentDomain(forName: f.suite)
+        let archive = PortableSetting.snapshot(f.defaults)
+        let menu = try XCTUnwrap(picker.menu)
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "仅：全部副本" }))
+        screen.ui.settle()
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        var next = shelf
+        next.folders[0].scope = .group(group)
+        XCTAssertEqual(ShelfFolders.load(f.defaults), next)
+        let other = f.defaults.persistentDomain(forName: f.suite)?.filter { $0.key != ShelfFolderDefaults.key }
+        XCTAssertEqual(other as NSDictionary?, before?.filter { $0.key != ShelfFolderDefaults.key } as NSDictionary?)
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), archive)
+        sets.delete(group)
+        sets.create()
+        sets.rename(try XCTUnwrap(sets.active?.id), to: ShelfFolderDefaults.all)
+        screen.ui.settle()
+        XCTAssertEqual(picker.titleOfSelectedItem, ShelfFolderDefaults.missing)
+        XCTAssertEqual(ShelfFolders.load(f.defaults), next)
+        try XCTUnwrap(picker.menu).performActionForItem(at: 0)
+        screen.ui.settle()
+        XCTAssertEqual(ShelfFolders.load(f.defaults), shelf)
+    }
+
     func testIconsOnlySearchTogglesLocalOverrideWithoutChangingPreviewChoices() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

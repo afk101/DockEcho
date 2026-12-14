@@ -252,6 +252,10 @@ final class IconsView: NSView, NSMenuDelegate {
                    style: DockStyle = DockStyle(), available: CGFloat = .greatestFiniteMagnitude) {
         let nextMetrics = DockMetrics(settings: settings)
         let nextPages = DockPages(newItems, metrics: nextMetrics, available: available)
+        // A disappearing folder may move an app or the Trash under an existing drag.
+        if let dragSequence, items.compactMap(\.shelf) != newItems.compactMap(\.shelf) {
+            retiredDrag = dragSequence
+        }
         retireInteraction(willPage: nextPages.overflows)
         self.centerTiles = centerTiles
         self.style = style
@@ -1125,11 +1129,25 @@ final class IconsView: NSView, NSMenuDelegate {
         tileMenu = nil
     }
 
+    /// Keep a retained hover tied to the original strip and page, even after switching back.
+    func folderCheck(for item: DockItem) -> (() -> Bool)? {
+        guard item.kind == .folder else { return nil }
+        return { [weak self, generation] in
+            guard let self, self.generation == generation else { return false }
+            return self.allowsFolder(item)
+        }
+    }
+
+    private func allowsFolder(_ item: DockItem) -> Bool {
+        guard !copyRetired, !defaults.presentationProtected else { return false }
+        guard let shelf = item.shelf else { return true }
+        guard item.url == shelf.url, shelf.selected(in: defaults) else { return false }
+        return (window as? DockWindow)?.allowsShelf?(shelf) ?? (shelf.scope == .all)
+    }
+
     private func canUseFolder(_ item: DockItem) -> Bool {
         guard item.kind == .folder else { return true }
-        guard !defaults.presentationProtected else { return false }
-        guard let shelf = item.shelf else { return true }
-        return item.url == shelf.url && shelf.selected(in: defaults) && shelf.isCurrent
+        return allowsFolder(item) && item.shelf?.isCurrent != false
     }
 
     // 极短边只保留一个可通过“浏览本屏副本”打开的原生菜单，不回读系统条目或历史。
@@ -1201,6 +1219,7 @@ final class IconsView: NSView, NSMenuDelegate {
         onPress?()
         guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
         guard let item = actionItem(at: i), item.installationCurrent else { return nil }
+        if item.kind == .folder && !allowsFolder(item) { return nil }
         if defaults.presentationProtected, item.kind != .app && item.kind != .trash { return nil }
         if item.kind == .launchGroups { return defaults.launchGroupDockAvailable ? launchGroupMenu() : nil }
         let menu = NSMenu()
@@ -1235,7 +1254,7 @@ final class IconsView: NSView, NSMenuDelegate {
         menu.addItem(.separator())
         if item.kind == .folder {
             tileMenu = menu
-            guard canUseFolder(item) else {
+            guard item.shelf?.isCurrent != false else {
                 menu.addItem(withTitle: ShelfFolderDefaults.unavailable, action: nil, keyEquivalent: "").isEnabled = false
                 return menu
             }

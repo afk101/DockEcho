@@ -62,6 +62,7 @@ final class DockWindow: NSPanel {
     var onIconClick: (() -> Void)?
     var onRevealChange: (() -> Void)?
     var onPlacementChange: (() -> Void)?
+    var allowsShelf: ((ShelfFolder) -> Bool)?
     var holdsPreview: (() -> Bool)?
     var onChooseWindow: ((DockItem, HoverTarget, @escaping () -> Void) -> Bool)?
 
@@ -246,6 +247,7 @@ final class DockWindow: NSPanel {
         return HoverTarget(bundleID: item.id, anchor: anchor, screen: screen,
                            orientation: metrics.orientation, hitArea: hitArea,
                            pinnedItem: item.pin != nil || item.shelf != nil ? item : nil,
+                           folderIsCurrent: root.icons.folderCheck(for: item),
                            onPreviewShown: { [weak icons = root.icons] in icons?.previewShown($0) })
     }
 
@@ -895,12 +897,22 @@ final class DockController: ObservableObject {
         layoutWindows()
     }
 
-    private func modelItems(for display: DisplayPreferences) -> [DockItem] {
-        let group = panels.pinSets.effective(for: display)
+    private func modelItems(for group: PinSet?) -> [DockItem] {
         if let items = itemsByGroup[group?.id] { return items }
         let items = buildItems(settings, regularApplications, defaults, group)
         itemsByGroup[group?.id] = items
         return items
+    }
+
+    /// Delayed actions must still belong to this copy, not just to a saved path or a global group.
+    private func allowsShelf(_ folder: ShelfFolder, on window: DockWindow) -> Bool {
+        let id = window.displayID
+        guard !changingScreens, !copiesHidden, windows[id] === window, let profile = profiles[id],
+              let screen = connectedScreens().first(where: { ScreenGeometry.displayID($0) == id }),
+              displayKey(screen) == profile.key, privacy.policy().allowsPanel(on: profile.key) else { return false }
+        let current = DisplayPreferences.load(for: profile.key, defaults: defaults)
+        return current.isEnabled && current.pinSetID == profile.preferences.pinSetID &&
+            folder.scope.allows(panels.pinSets.effective(for: current)?.id)
     }
 
     /// 只借用按键时已显示的这一个副本。后续按键既不重读指针，也不创建或唤出副本。
@@ -1028,6 +1040,10 @@ final class DockController: ObservableObject {
             let isNew = windows[id] == nil
             if isNew {
                 let window = DockWindow(panels: panels)
+                window.allowsShelf = { [weak self, weak window] folder in
+                    guard let window else { return false }
+                    return self?.allowsShelf(folder, on: window) == true
+                }
                 window.onRevealChange = { [weak self] in self?.objectWillChange.send() }
                 window.onPlacementChange = { [weak self, weak window] in
                     if self?.hoverSource === window { self?.dismissPreviews() }
@@ -1074,7 +1090,8 @@ final class DockController: ObservableObject {
     private func layout(_ window: DockWindow, on screen: NSScreen, change: LayoutChange = .all) {
         let id = ScreenGeometry.displayID(screen)
         guard let profile = profiles[id] else { return }
-        let items = modelItems(for: profile.preferences)
+        let group = panels.pinSets.effective(for: profile.preferences)
+        let items = modelItems(for: group)
         let copy = DockModel.contents(items, on: profile.key, mode: profile.preferences.runningItems,
                                       sample: windowSample.latest, hiddenRunningIDs: profile.preferences.hiddenRunningIDs,
                                       recentApps: profile.preferences.recentApps)
@@ -1082,7 +1099,7 @@ final class DockController: ObservableObject {
         // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
         // A global switch must likewise leave a copy with unchanged pins alone.
         let projected = DockModel.addingShelf(shelf, to: copy.items,
-            visible: shelf.enabled && privacy.policy().allowsPanel(on: profile.key))
+            visible: shelf.enabled && privacy.policy().allowsPanel(on: profile.key), effectiveID: group?.id)
         let replaced = window.items != projected
         guard change == .all || change == .display || replaced else { return }
         // 除了切换本屏选项，应用退出后也可能直接从运行区退回已隐藏的最近区。
@@ -1138,8 +1155,12 @@ final class DockController: ObservableObject {
         windows.values.compactMap { $0.reservation }
     }
 
+    // Do not correlate a restricted folder's presence with a named display or an item count.
+    var hasScopedFolders: Bool { shelf.folders.contains { $0.scope != .all } }
+
     func diagnostics() -> [String] {
-        windows.keys.sorted().compactMap { windows[$0]?.diagnostics } + [cover.diagnostics]
+        if hasScopedFolders { return ["Dock copies: \(windows.count)", cover.diagnostics] }
+        return windows.keys.sorted().compactMap { windows[$0]?.diagnostics } + [cover.diagnostics]
     }
 
     private func updateAutohideTimer() {

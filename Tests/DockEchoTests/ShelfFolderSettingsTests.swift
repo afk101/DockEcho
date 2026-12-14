@@ -9,7 +9,7 @@ final class ShelfFolderSettingsTests: XCTestCase {
     private func editor(_ defaults: UserDefaults, dark: Bool = false, width: CGFloat = 510,
                         choose: @escaping ShelfFolderSettings.Choose = { _ in XCTFail("unexpected picker") }) -> LaunchGroupUI {
         _ = NSApplication.shared
-        let host = NSHostingView(rootView: ShelfFolderSettings(defaults: defaults, choose: choose)
+        let host = NSHostingView(rootView: ShelfFolderSettings(pinSets: PinSetStore(defaults: defaults), choose: choose)
             .frame(width: width).padding(SettingsWindowLayout.rowInset)
             .background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, dark ? .dark : .light))

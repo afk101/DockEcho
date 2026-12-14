@@ -9,8 +9,21 @@ struct ShelfFolder: Codable, Equatable, Identifiable {
         let birthNanos: Int
     }
 
+    enum Scope: Hashable {
+        case all, group(UUID), invalid
+
+        func allows(_ effectiveID: UUID?) -> Bool {
+            switch self {
+            case .all: return true
+            case .group(let id): return id == effectiveID
+            case .invalid: return false
+            }
+        }
+    }
+
     let url: URL
     let id: ID
+    var scope = Scope.all
 
     init(_ selection: URL) throws {
         guard FolderLocalIO.isLocal(selection) else { throw CocoaError(.fileReadUnsupportedScheme) }
@@ -18,11 +31,38 @@ struct ShelfFolder: Codable, Equatable, Identifiable {
         id = try FolderLocation.shelfID(at: url)
     }
 
-    var isCurrent: Bool { (try? ShelfFolder(url)) == self }
+    // Scope is part of the saved selection, not the directory's filesystem identity.
+    var isCurrent: Bool { (try? ShelfFolder(url).id) == id }
 
     func selected(in defaults: UserDefaults) -> Bool {
         guard let shelf = ShelfFolders.load(defaults), shelf.enabled else { return false }
         return shelf.folders.contains(self)
+    }
+}
+
+extension ShelfFolder {
+    private enum CodingKeys: CodingKey { case url, id, pinSetID }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        url = try values.decode(URL.self, forKey: .url)
+        id = try values.decode(ID.self, forKey: .id)
+        // Only a missing key denotes a legacy, unrestricted record. Never drop a bad
+        // row: its path must still shadow a matching system tile.
+        if values.contains(.pinSetID) {
+            scope = (try? values.decode(UUID.self, forKey: .pinSetID)).map(Scope.group) ?? .invalid
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(url, forKey: .url)
+        try values.encode(id, forKey: .id)
+        switch scope {
+        case .all: break
+        case .group(let id): try values.encode(id, forKey: .pinSetID)
+        case .invalid: try values.encode("", forKey: .pinSetID)
+        }
     }
 }
 

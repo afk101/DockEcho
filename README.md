@@ -533,6 +533,13 @@ Under **文件与暂存 → 副本常用目录**, enable **在副本中显示常
 to 12 local folders alongside system folders. **只显示自选目录** hides system folders
 on copies. Both switches start off. Re-add moved or replaced folders.
 
+Press **⌘F** and search for **目录显示范围** to choose where a folder appears.
+New and existing folders default to **全部副本** (all copies). Pick **仅：** and a
+pin set to show the folder only on copies using that set. System pins and other
+sets won't show it, even as a duplicate system folder. If the set is missing,
+**待重选** keeps the folder hidden until the original set returns or you choose
+another scope. These choices stay on this Mac. [Examples](docs/settings.md#按固定工具集显示常用目录)
+
 To browse local subfolders without opening Finder, enable **文件与暂存 → 悬停时浏览文件夹**
 and **在列表中浏览子文件夹**. Click **›** to enter, **‹** to return to the previous selection and
 scroll position, or **«** to return to the pinned folder. Clicking a name still opens it.

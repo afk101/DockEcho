@@ -651,11 +651,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Display names are also hidden in Settings. Do not read or paste them during a presentation.
         guard !controller.defaults.presentationProtected else { return }
         var lines = ["DockEcho \(DockEchoRelease.currentVersion) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
-        for (i, s) in NSScreen.screens.enumerated() {
-            lines.append("Display \(i): id \(ScreenGeometry.displayID(s)), \"\(s.localizedName)\", "
-                         + "frame \(s.frame), scale \(s.backingScaleFactor)")
+        if !controller.hasScopedFolders {
+            for (i, s) in NSScreen.screens.enumerated() {
+                lines.append("Display \(i): id \(ScreenGeometry.displayID(s)), \"\(s.localizedName)\", "
+                             + "frame \(s.frame), scale \(s.backingScaleFactor)")
+            }
+            lines.append("Real Dock display: \(realDock.dockDisplay.map { "\($0)" } ?? "unknown")")
         }
-        lines.append("Real Dock display: \(realDock.dockDisplay.map { "\($0)" } ?? "unknown")")
         lines.append("Also show on the real Dock's display: \(controller.includePrimaryScreen)")
         lines += controller.diagnostics()
         lines += Permissions.diagnostics(in: controller.defaults)
