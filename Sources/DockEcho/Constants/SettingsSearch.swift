@@ -88,6 +88,7 @@ enum SettingsSearchIndex {
         add("enabled", .displays, display, "在此屏幕显示副本", "本屏")
         add("display-pins", .displays, display, PinSetDefaults.displayTitle, "跟随全局", after: "pin-sets")
         add("running", .displays, display, "运行应用", "镜像全部 本屏运行项")
+        add(NotificationBadgeMode.searchKey, .displays, display, NotificationBadgeMode.title, NotificationBadgeMode.aliases)
         add("running-exclusions", .displays, display, RunningExclusionDefaults.title, "逐屏隐藏运行应用 本屏 排除")
         add("add-running-exclusion", .displays, display, RunningExclusionDefaults.addLabel, "添加应用", after: "running-exclusions")
         add("position", .displays, display, "位置", "左侧 底部 右侧")
@@ -106,6 +107,9 @@ enum SettingsSearchIndex {
         add("pin-sets", .displays, pins, "启用固定工具集", "固定应用")
         add("copy-pin", .displays, pins, CopyPinDefaults.title, "副本右键固定应用", after: "pin-sets")
         add("pin-recent", .displays, pins, CopyPinDefaults.recentTitle, "右键固定最近应用", after: "copy-pin")
+        let swap = CopyPinSwapDefaults.self
+        add(swap.searchKey, .displays, pins, swap.title, swap.aliases, after: "pin-sets")
+        add(swap.rangeKey, .displays, pins, swap.rangeTitle, swap.rangeAliases, after: swap.searchKey)
         add("global-pins", .displays, pins, "全局工具集", "跟随系统", after: "pin-sets")
         add("new-pins", .displays, pins, "新建工具集", "创建工具集", after: "pin-sets")
         add("pin-name", .displays, pins, "组名", "重命名工具集", after: "global-pins")
@@ -128,6 +132,8 @@ enum SettingsSearchIndex {
         add("folder-delay", .files, "文件夹", "显示延迟", "等待时间 悬停 秒", after: "folders")
         add("folder-sort", .files, "文件列表", "排序方式", "文件夹 名称 修改日期 添加日期", after: "folders")
         add("hidden-files", .files, "文件列表", "显示隐藏文件", "文件夹", after: "folders")
+        rows.append(FolderFilterSettings.toggle)
+        rows.append(FolderFilterSettings.scope)
         add("folder-preview", .files, "文件列表", "按空格预览文件", "文件夹 快速查看 图片 PDF", after: "folders")
         add("subfolders", .files, "文件列表", "在列表中浏览子文件夹", "逐层浏览 目录", after: "folders")
 
@@ -151,6 +157,13 @@ enum SettingsSearchIndex {
         add("tray-shortcut", .system, keys, ShortcutAction.openFileTray.title, "录制", after: "tray")
         add("search-shortcut", .system, keys, ShortcutAction.openWindowSearch.title, "录制", after: "window-search")
         add("window-pin-shortcut", .system, keys, "固定窗口", "固定窗口快捷键 窗口别名 录制 图钉 pinned windows", after: "pins")
+        let move = FocusedWindowMoveDefaults.self
+        add(move.shortcutKey, .system, keys, ShortcutAction.moveFocusedWindow.title, move.shortcutAliases)
+        add(move.targetKey, .system, keys, move.targetTitle, move.targetAliases)
+        add(move.fitKey, .system, keys, move.fitTitle, move.fitAliases)
+        let tools = ToolShortcutSettings.self
+        add(tools.shortcutKey, .system, keys, ShortcutAction.openTools.title, tools.shortcutAliases, after: "tools")
+        add(tools.destinationKey, .system, keys, tools.destinationTitle, tools.destinationAliases, after: "tools")
         add("numbers", .system, keys, "本屏固定应用", "数字键 1–9", after: "pin-sets")
 
         add("tools", .tools, "", "启用小工具", "部件")

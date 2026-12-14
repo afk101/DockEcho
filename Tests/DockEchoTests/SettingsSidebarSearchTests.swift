@@ -445,3 +445,95 @@ private extension SearchSettingsUI {
         return try target(key)
     }
 }
+
+extension SettingsSidebarSearchTests {
+    func testMoveAndToolsFindTheirOwnRecordersAndPickers() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let keys = screen.settings.system.shortcuts
+        for query in ["小工具快捷键", "小工具定位"] {
+            let off = try screen.find(query, at: "tools", page: .tools, in: f)
+            XCTAssertEqual((off.control as? NSSwitch)?.state, .off)
+        }
+        f.defaults.set(true, forKey: ToolPreferences.enabledKey)
+        screen.ui.settle()
+        let commands: [(String, String, ShortcutAction, ShortcutKey)] = [
+            ("焦点窗口 录制", "focused-window-shortcut", .moveFocusedWindow, f.first),
+            ("小工具快捷键", "tools-shortcut", .openTools, f.second)
+        ]
+        for (query, key, action, chord) in commands {
+            let location = try screen.find(query, at: key, page: .system, in: f)
+            let record = try XCTUnwrap(location.control as? ShortcutRecordButton)
+            XCTAssertEqual(record.command, action)
+            record.performClick(nil)
+            XCTAssertEqual(keys.recording, action)
+            XCTAssertTrue(screen.window.firstResponder === record)
+            XCTAssertFalse(screen.field.isEnabled)
+            screen.ui.settle()
+            let flags: NSEvent.ModifierFlags = action == .openTools ? [.control, .shift] : [.option, .command]
+            let event = try screen.event(action == .openTools ? "t" : "d", chord.code, flags: flags)
+            XCTAssertTrue(screen.window.performKeyEquivalent(with: event))
+            XCTAssertNil(keys.recording)
+            screen.ui.settle()
+        }
+        for (query, key, action, chord) in commands {
+            let location = try screen.find(query, at: key, page: .system, in: f)
+            XCTAssertEqual((location.control as? NSSwitch)?.state, .on)
+            XCTAssertEqual(keys.choices[action]?.key, chord)
+            let buttons = screen.ui.controls(ShortcutRecordButton.self).filter {
+                location.row.bounds.contains($0.convert($0.bounds, to: location.row))
+            }
+            XCTAssertEqual(buttons.map(\.command), [action])
+            try capture(screen.content, key)
+        }
+        for (query, key, title) in [("目标屏幕 指针", "focused-window-target", "下一屏"),
+                                    ("放不下 缩小", "focused-window-fit", "跳过"),
+                                    ("小工具定位 声音输出", "tools-shortcut-destination", "顶部")] {
+            let location = try screen.find(query, at: key, page: .system, in: f)
+            XCTAssertEqual((location.control as? NSPopUpButton)?.titleOfSelectedItem, title)
+        }
+        let tools = try screen.find("启用小工具", at: "tools", page: .tools, in: f)
+        try XCTUnwrap(tools.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        _ = try screen.find("小工具快捷键", at: "tools", page: .tools, in: f)
+        XCTAssertEqual(keys.choices[.openTools]?.key, f.second)
+    }
+
+    func testFolderFilterPinSwapAndBadgeFindControlsWithoutChangingPreferences() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let scope = "文件夹 扩展名"
+        _ = try screen.find(scope, at: "folders", page: .files, in: f)
+        screen.settings.folders.enabled = true
+        screen.ui.settle()
+        _ = try screen.find(scope, at: "folder-filter", page: .files, in: f)
+        let filter = try screen.find("文件名 过滤", at: "folder-filter", page: .files, in: f)
+        XCTAssertEqual((filter.control as? NSSwitch)?.state, .off)
+        screen.settings.folders.filterCurrentLevel = true
+        screen.ui.settle()
+        let picker = try screen.find(scope, at: "folder-filter-scope", page: .files, in: f)
+        XCTAssertEqual((picker.control as? NSPopUpButton)?.titleOfSelectedItem, "名称包含扩展名")
+        try capture(screen.content, "folder-filter-scope")
+
+        screen.window.appearance = NSAppearance(named: .darkAqua)
+        let badge = try screen.find("通知徽标 圆点", at: "display-notification-badge", page: .displays, in: f)
+        XCTAssertEqual((badge.control as? NSPopUpButton)?.titleOfSelectedItem, "数字")
+        try capture(screen.content, "display-notification-badge")
+        let range = "交换 整组"
+        _ = try screen.find(range, at: "pin-sets", page: .displays, in: f)
+        screen.settings.controller.panels.pinSets.setEnabled(true)
+        screen.ui.settle()
+        _ = try screen.find(range, at: "copy-pin-swap", page: .displays, in: f)
+        let swap = try screen.find("固定应用 互换位置", at: "copy-pin-swap", page: .displays, in: f)
+        XCTAssertEqual((swap.control as? NSSwitch)?.state, .off)
+        f.defaults.set(true, forKey: CopyPinSwapDefaults.enabled)
+        screen.ui.settle()
+        let choice = try screen.find(range, at: "copy-pin-swap-range", page: .displays, in: f)
+        XCTAssertEqual((choice.control as? NSSegmentedControl)?.selectedSegment, 0)
+        try capture(screen.content, "copy-pin-swap-range")
+    }
+}
