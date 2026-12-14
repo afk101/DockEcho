@@ -15,6 +15,7 @@ final class FolderPreviewController {
         let location: FolderLocation
         let selection: FolderEntry
         let origin: NSPoint
+        let query: String
     }
     private var parents: [ReturnPoint] = []
     private var listRows = 0
@@ -34,6 +35,9 @@ final class FolderPreviewController {
     private var invalidation: AnyCancellable?
     private var shelfChange: AnyCancellable?
     private var shelf: ShelfFolder? { target?.pinnedItem?.shelf }
+    private var requiresVerifiedLevel: Bool {
+        preferences.filterCurrentLevel || preferences.browseSubfolders || shelf != nil
+    }
     private var generation = 0
     private var tracker: Timer?
     private var outsideSince: TimeInterval?
@@ -70,7 +74,7 @@ final class FolderPreviewController {
         panel.content.table.onCommand = { [weak self] command, url in
             guard let self, self.tracker != nil else { return }
             guard self.shelf?.isCurrent != false else { self.hideNow(); return }
-            if perform(command, url) { self.hideNow() } else { self.panel.content.table.onUnavailable?() }
+            if perform(command, url) { self.hideNow() } else { self.panel.content.showUnavailable() }
         }
     }
 
@@ -135,7 +139,7 @@ final class FolderPreviewController {
         guard generation == current, preferences.enabled else { return }
         guard let target, allows(target) else { hideNow(); return }
         pending = nil
-        if preferences.browseSubfolders || shelf != nil {
+        if requiresVerifiedLevel {
             // A custom root must never enter the legacy path-only listing cache.
             guard shelf?.selected(in: preferences.defaults) != false else { hideNow(); return }
             request(FolderLocation(root: url, shelf: shelf), restoring: nil)
@@ -163,8 +167,10 @@ final class FolderPreviewController {
         let restore: ReturnPoint?
         switch step {
         case .child(let url):
-            guard let level = table.level, let entry = level.entry(url), let child = level.child(url) else { return }
-            parents.append(ReturnPoint(location: level.location, selection: entry, origin: table.visibleRect.origin))
+            guard table.items.contains(url), let level = table.level,
+                  let entry = level.entry(url), let child = level.child(url) else { return }
+            parents.append(ReturnPoint(location: level.location, selection: entry, origin: table.visibleRect.origin,
+                                       query: panel.content.query))
             destination = child
             restore = nil
         case .parent, .root:
@@ -202,7 +208,7 @@ final class FolderPreviewController {
 
     private func receive(_ result: Result<FolderListing?, Error>, for location: FolderLocation,
                          revision: Int, restoring point: ReturnPoint?) {
-        guard generation == revision, preferences.enabled, preferences.browseSubfolders || shelf != nil else { return }
+        guard generation == revision, preferences.enabled, requiresVerifiedLevel else { return }
         reading = nil
         guard let target, allows(target), shelf?.isCurrent != false else { hideNow(); return }
         let listing: FolderListing?
@@ -220,7 +226,7 @@ final class FolderPreviewController {
         display(location.url, listing: listing)
         let table = panel.content.table
         if let point {
-            table.restore(point.selection, origin: point.origin)
+            panel.content.restore(point.selection, origin: point.origin, query: point.query)
         } else if table.ownsKeyboard {
             table.selectVisibleRow()
         }
@@ -228,16 +234,15 @@ final class FolderPreviewController {
 
     private func display(_ url: URL, listing: FolderListing?, loading: Bool = false) {
         files = listing?.previews
+        // 单层筛选也用核验过的条目处理打开、定位、拖动，但不额外允许进入目录。
+        var level = listing?.level
+        level?.allowsNavigation = preferences.browseSubfolders
         panel.content.show(folder: url, items: listing?.items, sort: preferences.sort,
-                           previewFiles: preferences.previewFiles, level: preferences.browseSubfolders ? listing?.level : nil,
-                           parents: parents.map { $0.location.url }, loading: loading)
-        if !preferences.browseSubfolders, let listing, var level = listing.level {
-            // Keep the one-level controls and keyboard help, but bind actions and drag to the verified list.
-            level.allowsNavigation = false
-            panel.content.table.replace(with: listing.items, level: level)
-        }
+                           previewFiles: preferences.previewFiles, level: level,
+                           parents: parents.map { $0.location.url }, loading: loading,
+                           filterScope: preferences.filterCurrentLevel ? preferences.filterScope : nil)
         panel.content.layoutSubtreeIfNeeded()
-        if !loading && (preferences.browseSubfolders || shelf != nil) {
+        if !loading && requiresVerifiedLevel {
             inspectAt = ProcessInfo.processInfo.systemUptime + FolderFileLayout.refreshInterval
         }
     }
@@ -261,9 +266,10 @@ final class FolderPreviewController {
     @discardableResult
     private func place(count: Int) -> Bool {
         // A small child must not shrink out from under the pointer that just entered it.
-        listRows = preferences.browseSubfolders ? max(listRows, count) : count
+        listRows = preferences.browseSubfolders || preferences.filterCurrentLevel ? max(listRows, count) : count
         guard let target, let frame = FolderPreviewPanel.frame(visible: target.screen.visibleFrame,
-            anchor: target.anchor, edge: target.orientation, count: listRows, previewing: panel.content.isPreviewing),
+            anchor: target.anchor, edge: target.orientation, count: listRows, previewing: panel.content.isPreviewing,
+            filtering: preferences.filterCurrentLevel),
               allows(target, frame: frame) else { hideNow(); return false }
         panel.setFrame(frame, display: false)
         return true
@@ -312,10 +318,11 @@ final class FolderPreviewController {
         }
         panel.content.fileView.reset("正在读取…")
         let revision = fileRevision, location = panel.content.table.level?.location
+        let filtering = preferences.filterCurrentLevel
         // Bound memory when keys repeat. Cancel queued work, and ignore a decoder already running.
         fileQueue.addOperation { [weak self, render] in
             let result = location?.isCurrent == false ? nil : render(file, page)
-            let valid = location?.isCurrent != false
+            let valid = location?.isCurrent != false && (!filtering || file.isCurrent)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.acceptsFile(url, revision: revision) else { return }
                 guard valid else { self.hideNow(); return }
@@ -349,6 +356,7 @@ final class FolderPreviewController {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.acceptsFile(url, revision: revision) else { return }
                 if valid { self.reviewAt = ProcessInfo.processInfo.systemUptime + FolderFileLayout.refreshInterval }
+                else if self.preferences.filterCurrentLevel { self.hideNow() }
                 else { self.panel.content.fileView.reset("文件已更改或移走") }
             }
         }

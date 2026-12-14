@@ -92,7 +92,10 @@ final class FolderPreviewView: NSVisualEffectView, NSSearchFieldDelegate {
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
         scroll.documentView = table
-        table.onUnavailable = { [weak self] in self?.caption.stringValue = "项目已移走或不可用" }
+        table.onUnavailable = { [weak self] in
+            guard let self else { return }
+            if self.filter != nil { self.table.onDismiss?() } else { self.showUnavailable() }
+        }
         for button in [back, root] {
             button.target = self
             button.action = #selector(goBack(_:))
@@ -200,6 +203,11 @@ final class FolderPreviewView: NSVisualEffectView, NSSearchFieldDelegate {
         keyboard.isHidden = visible || scroll.isHidden
         scroll.alphaValue = visible ? 0 : 1
         needsLayout = true
+    }
+
+    func showUnavailable() {
+        caption.stringValue = "项目已移走或不可用"
+        caption.toolTip = caption.stringValue
     }
 
     func clear() {
