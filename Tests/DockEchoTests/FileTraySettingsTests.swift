@@ -29,10 +29,10 @@ final class FileTraySettingsTests: XCTestCase {
         let controls = switches(view).sorted {
             $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
         }
-        XCTAssertEqual(controls.map(\.state), [.off, .off, .off])
+        XCTAssertEqual(controls.map(\.state), [.off, .off, .off, .off, .on])
         let open = try XCTUnwrap(controls.first)
         let reveal = try XCTUnwrap(controls.dropFirst().first)
-        let enabled = try XCTUnwrap(controls.last)
+        let enabled = try XCTUnwrap(controls.dropFirst(2).first)
         enabled.state = .on
         XCTAssertTrue(enabled.sendAction(enabled.action, to: enabled.target))
         XCTAssertTrue(defaults.fileTrayEnabled)
@@ -49,9 +49,66 @@ final class FileTraySettingsTests: XCTestCase {
         XCTAssertTrue(defaults.openFilesOnDrop)
         let reopened = makePanel(.darkAqua)
         let nextView = try XCTUnwrap(reopened.contentView)
-        let next = switches(nextView)
+        let next = switches(nextView).sorted {
+            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+        }
         XCTAssertEqual(next.map(\.state), controls.map(\.state))
         try FileTrayPanelTests.capture(nextView, name: "settings-dark")
         XCTAssertFalse(panel.isVisible || reopened.isVisible)
+    }
+
+    @MainActor func testTrayPreviewSwitchesOnFilesPageAndRelaunch() throws {
+        _ = NSApplication.shared
+        let env = ProcessInfo.processInfo.environment
+        let phase = env["DOCKECHO_TRAY_PREVIEW_PHASE"]
+        let id = env["DOCKECHO_TRAY_PREVIEW_SUITE"].flatMap(UUID.init(uuidString:)) ?? UUID()
+        let suite = "DockEcho.TrayPreview." + id.uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { if phase != "write" { defaults.removePersistentDomain(forName: suite) } }
+        if phase != "read" {
+            defaults.set(true, forKey: FileTrayConstants.enabledKey)
+            defaults.set(true, forKey: FolderPreviewDefaults.previewFiles)
+            XCTAssertFalse(defaults.canPreviewFromTray)
+            XCTAssertTrue(defaults.trayPreviewSelectionOnly)
+        }
+        let existing = NSApp.windows
+        let owner = DockEchoSettingsWindow(settings: .isolated(defaults))
+        defer { withExtendedLifetime(owner) {} }
+        let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.title == SettingsWindowText.title })
+        defer { window.close() }
+        let ui = LaunchGroupUI(window: window)
+        ui.settle()
+        let sidebar = try XCTUnwrap(ui.controls(NSTableView.self).first)
+        sidebar.selectRowIndexes([try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .files))],
+                                 byExtendingSelection: false)
+        ui.settle()
+        let toggles = ui.controls(NSSwitch.self).sorted {
+            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+        }
+        let preview = try XCTUnwrap(toggles.dropFirst(3).first)
+        let selection = try XCTUnwrap(toggles.dropFirst(4).first)
+        if phase != "read" {
+            XCTAssertFalse(selection.isEnabled)
+            preview.performClick(nil)
+            ui.settle()
+            XCTAssertTrue(defaults.canPreviewFromTray)
+            XCTAssertTrue(selection.isEnabled)
+            selection.performClick(nil)
+            ui.settle()
+            XCTAssertTrue(defaults.synchronize())
+        }
+        XCTAssertEqual(preview.state, .on)
+        XCTAssertEqual(selection.state, .off)
+        XCTAssertTrue(defaults.canPreviewFromTray)
+        XCTAssertFalse(defaults.trayPreviewSelectionOnly)
+        XCTAssertTrue(defaults.bool(forKey: FolderPreviewDefaults.previewFiles))
+        XCTAssertFalse(defaults.bool(forKey: FolderPreviewDefaults.enabled))
+        for dark in [false, true] {
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.setContentSize(dark ? SettingsWindowLayout.minimumSize : SettingsWindowLayout.size)
+            selection.scrollToVisible(selection.bounds.insetBy(dx: 0, dy: -SettingsWindowLayout.margin))
+            ui.settle()
+            try FileTrayPanelTests.capture(try XCTUnwrap(window.contentView), name: dark ? "b2-settings-dark" : "b2-settings-light")
+        }
     }
 }

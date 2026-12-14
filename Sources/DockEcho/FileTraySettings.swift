@@ -1,9 +1,21 @@
 import SwiftUI
 
+extension UserDefaults {
+    var canPreviewFromTray: Bool {
+        fileTrayAvailable && (object(forKey: TrayPreviewDefaults.enabledKey) as? Bool ?? TrayPreviewDefaults.enabled)
+    }
+
+    var trayPreviewSelectionOnly: Bool {
+        object(forKey: TrayPreviewDefaults.selectionOnlyKey) as? Bool ?? TrayPreviewDefaults.selectionOnly
+    }
+}
+
 /// Embed this group in the settings page's existing scroll view.
 struct FileTraySettings: View {
     @AppStorage(FileTrayConstants.openWithDropKey) private var openFiles = FileTrayConstants.openWithDropDefault
     @AppStorage(FileTrayConstants.enabledKey) private var enabled = FileTrayConstants.enabledDefault
+    @AppStorage(TrayPreviewDefaults.enabledKey) private var preview = TrayPreviewDefaults.enabled
+    @AppStorage(TrayPreviewDefaults.selectionOnlyKey) private var selectionOnly = TrayPreviewDefaults.selectionOnly
     @AppStorage(DragWindowDefaults.enabled) private var reveal = DragWindowDefaults.enabledByDefault
     @AppStorage(DragWindowDefaults.delay) private var delay = DragWindowDefaults.defaultDelay
 
@@ -31,6 +43,16 @@ struct FileTraySettings: View {
             SettingsToggle("在副本中显示文件暂存",
                            detail: "各屏幕共用一份暂存列表。拖出时只复制，退出 DockEcho 后列表清空。",
                            isOn: $enabled)
+            Divider()
+            SettingsToggle("空格预览",
+                           detail: "在暂存列表中按空格查看本地图片和 PDF。再按空格或 Esc 返回原选区。",
+                           isOn: $preview)
+                .disabled(!enabled)
+            Divider()
+            SettingsToggle("仅浏览所选",
+                           detail: "多选时，↑↓ 只切换选中的文件。关闭后可浏览整个暂存列表。",
+                           isOn: $selectionOnly)
+                .disabled(!enabled || !preview)
         }
     }
 }
