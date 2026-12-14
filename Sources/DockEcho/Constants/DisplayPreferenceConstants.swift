@@ -41,7 +41,7 @@ enum DisplayPreferenceConstants {
 }
 
 /// 仅保存在本机。迁移 v1 严格校验旧外观属性表，不能向其中追加字段。
-enum DockShelfMaterial: String {
+enum DockShelfMaterial: String, Codable {
     case translucent, solid
 
     static let key = "dockShelfMaterial"
@@ -76,8 +76,8 @@ enum ShelfTintDefaults {
     static let strengthKey = "tint-strength"
 }
 
-/// 边线只保存在本机，独立于 v1 的外观字段和每屏配置。
-enum DockShelfBorder: String, CaseIterable {
+/// 全局边线只保存在本机，独立于 v1 的外观字段和每屏配置。
+enum DockShelfBorder: String, CaseIterable, Codable {
     case original, none, thin, prominent
 
     static let key = "dockShelfBorder"
@@ -107,6 +107,19 @@ enum DockShelfBorder: String, CaseIterable {
         else { defaults.set(rawValue, forKey: Self.key) }
         NotificationCenter.default.post(name: Self.didChange, object: defaults)
     }
+}
+
+enum ShelfEditor {
+    static let scopeKey = "shelf-scope"
+    static let scope = "编辑范围"
+    static let global = "全局样式"
+    static let display = "本屏样式"
+    static let displayPrefix = "display-"
+    static let modeKey = "display-shelf"
+    static let mode = "本屏底板"
+    static let follow = "跟随全局"
+    static let custom = "本屏自定"
+    static let temporary = "系统只提供了临时编号，暂时跟随全局。"
 }
 
 enum DockPreviewSample {

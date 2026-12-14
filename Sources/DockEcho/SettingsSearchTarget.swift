@@ -4,7 +4,17 @@ private enum SettingsSearchPage: EnvironmentKey {
     static let defaultValue: SettingsCategory? = nil
 }
 
+private enum SettingsSearchPrefix: EnvironmentKey {
+    static let defaultValue = ""
+}
+
 extension EnvironmentValues {
+    /// Scope a shared form without registering a second set of hidden controls.
+    var settingsSearchPrefix: String {
+        get { self[SettingsSearchPrefix.self] }
+        set { self[SettingsSearchPrefix.self] = newValue }
+    }
+
     var settingsSearchPage: SettingsCategory? {
         get { self[SettingsSearchPage.self] }
         set { self[SettingsSearchPage.self] = newValue }
@@ -30,7 +40,7 @@ struct SettingsSearchTarget: NSViewRepresentable {
     }
 
     func updateNSView(_ view: Marker, context: Context) {
-        view.identifier = .init(SettingsSearchStyle.prefix + key)
+        view.identifier = .init(SettingsSearchStyle.prefix + context.environment.settingsSearchPrefix + key)
         view.enabled = context.environment.isEnabled
     }
 

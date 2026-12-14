@@ -16,6 +16,19 @@ struct DisplayPreferences: Codable, Equatable {
     var hidesRunningApps = RunningExclusionDefaults.enabled
     var excludedRunningAppIDs = Set<String>()
     var notificationBadge = NotificationBadgeMode.defaultValue
+    var shelf: DisplayShelf?
+
+    func resolvedStyle(_ global: DockStyle) -> DockStyle {
+        guard let shelf, shelf.isCustom else { return global }
+        var style = global
+        style.appearance.theme = shelf.theme
+        style.appearance.opacity = shelf.opacity
+        style.appearance.cornerRadius = shelf.cornerRadius
+        style.shelfMaterial = shelf.material
+        style.shelfTint = shelf.tint
+        style.shelfBorder = shelf.border
+        return style
+    }
 
     var hiddenRunningIDs: Set<String> { hidesRunningApps ? excludedRunningAppIDs : [] }
 
@@ -27,6 +40,8 @@ struct DisplayPreferences: Codable, Equatable {
 
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
+        // 数字 ID 会被复用，不能用来记忆或恢复本屏样式。
+        if UUID(uuidString: display) == nil { value.shelf = nil }
         if let size = value.tileSize, !DisplayPreferenceConstants.iconSizes.contains(size) {
             value.tileSize = nil
         }
@@ -35,6 +50,7 @@ struct DisplayPreferences: Codable, Equatable {
 
     func save(for display: String, defaults: UserDefaults = .standard) {
         var value = self
+        if UUID(uuidString: display) == nil { value.shelf = nil }
         value.excludedRunningAppIDs = excludedRunningAppIDs.filter(Self.canExcludeRunningApp)
         defaults.saveDisplayPreference(value, forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
     }
@@ -59,6 +75,7 @@ extension DisplayPreferences {
         if values.contains(.isEnabled) {
             isEnabled = (try? values.decode(Bool.self, forKey: .isEnabled)) ?? false
         }
+        shelf = try? values.decode(DisplayShelf.self, forKey: .shelf)
         orientation = try? values.decode(DockOrientation.self, forKey: .orientation)
         autohide = try? values.decode(Bool.self, forKey: .autohide)
         tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
@@ -138,13 +155,55 @@ struct DockShelfTint: Codable, Equatable {
     var custom = ShelfTintDefaults.color
 
     static func load(defaults: UserDefaults) -> Self {
-        let value = defaults.displayPreference(forKey: ShelfTintDefaults.key, fallback: Self())
-        return ShelfTintDefaults.strengths.contains(value.strength) ? value : Self()
+        defaults.displayPreference(forKey: ShelfTintDefaults.key, fallback: Self()).validated
+    }
+
+    fileprivate var validated: Self {
+        ShelfTintDefaults.strengths.contains(strength) ? self : Self()
     }
 
     func save(defaults: UserDefaults) {
         defaults.saveDisplayPreference(self, forKey: ShelfTintDefaults.key, fallback: Self(),
                                        notification: ShelfTintDefaults.didChange)
+    }
+}
+
+/// 首次自定才保存快照。跟随期间仍保留六项用户选择，不保存计数或系统辅助功能覆盖。
+struct DisplayShelf: Codable, Equatable {
+    var isCustom: Bool
+    let theme: DockAppearance.Theme
+    let opacity: CGFloat
+    let cornerRadius: CGFloat?
+    let material: DockShelfMaterial
+    let tint: DockShelfTint
+    let border: DockShelfBorder
+
+    init(_ style: DockStyle) {
+        isCustom = true
+        theme = style.appearance.theme
+        opacity = style.appearance.opacity
+        cornerRadius = style.appearance.cornerRadius
+        material = style.shelfMaterial
+        tint = style.shelfTint
+        border = style.shelfBorder
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        // 没有可识别的快照时，下一次自定仍应复制全局，而不是使用出厂值。
+        guard !values.allKeys.isEmpty else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "空的底板样式"))
+        }
+        isCustom = (try? values.decode(Bool.self, forKey: .isCustom)) ?? false
+        theme = (try? values.decode(DockAppearance.Theme.self, forKey: .theme)) ?? DisplayPreferenceConstants.defaultTheme
+        let alpha = try? values.decode(CGFloat.self, forKey: .opacity)
+        opacity = alpha.flatMap { DisplayPreferenceConstants.opacity.contains($0) ? $0 : nil }
+            ?? DisplayPreferenceConstants.defaultOpacity
+        let radius = try? values.decode(CGFloat.self, forKey: .cornerRadius)
+        cornerRadius = radius.flatMap { DisplayPreferenceConstants.cornerRadii.contains($0) ? $0 : nil }
+        material = (try? values.decode(DockShelfMaterial.self, forKey: .material)) ?? .translucent
+        tint = (try? values.decode(DockShelfTint.self, forKey: .tint))?.validated ?? DockShelfTint()
+        border = (try? values.decode(DockShelfBorder.self, forKey: .border)) ?? .original
     }
 }
 

@@ -8,7 +8,7 @@ struct ShelfColorWell: NSViewRepresentable {
         var selection: Binding<DockShelfTint.SRGB>?
 
         @objc func commitColor() {
-            guard window != nil, let selection else { return }
+            guard isEnabled, window != nil, let selection else { return }
             guard let rgb = DockShelfTint.SRGB.from(color) else {
                 color = selection.wrappedValue.color
                 return
@@ -29,7 +29,7 @@ struct ShelfColorWell: NSViewRepresentable {
         }
 
         /// 切换页面、开启演示保护和关闭可复用设置窗时，只收起自己接管的面板。
-        @objc private func closePanel() {
+        @objc fileprivate func closePanel() {
             guard isActive else { return }
             deactivate()
             NSColorPanel.shared.orderOut(nil)
@@ -46,6 +46,8 @@ struct ShelfColorWell: NSViewRepresentable {
     }
 
     func updateNSView(_ well: Well, context: Context) {
+        well.isEnabled = context.environment.isEnabled
+        if !well.isEnabled { well.closePanel() }
         well.selection = $selection
         if DockShelfTint.SRGB.from(well.color) != selection { well.color = selection.color }
     }

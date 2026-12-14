@@ -185,9 +185,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         while let page = target.category {
             if SettingsCategory.allCases.firstIndex(of: page) != categories.selectedRow { select(page) }
             // 逐屏项先要有可编辑的屏幕，优先于工具集、重叠隐藏等各自的前置条件。
-            if page == .displays, displayModel?.selected == nil,
-               let picker = SettingsSearchIndex.item("screen"), target.section == picker.section {
-                target = picker
+            if page == .displays, let model = displayModel {
+                target = displaySearchTarget(target, model: model)
             }
             window.contentView?.layoutSubtreeIfNeeded()
             let location = SettingsSearchLocation(target, in: detail)
@@ -206,17 +205,39 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
+    /// 搜索只指向前置控件，不切换屏幕、编辑范围或继承模式。
+    private func displaySearchTarget(_ item: SettingsSearchItem, model: DisplaySettingsModel) -> SettingsSearchItem {
+        let local = item.section == ShelfEditor.display
+        if let screen = SettingsSearchIndex.item("screen"),
+           (model.selected == nil && item.section == screen.section) || (local && !model.canCustomize) {
+            return screen
+        }
+        if (local && !model.editsDisplayShelf) || (item.section == ShelfEditor.global && model.editsDisplayShelf) {
+            return SettingsSearchIndex.item(ShelfEditor.scopeKey) ?? item
+        }
+        if local, !model.customShelf.wrappedValue, item.key != ShelfEditor.displayPrefix + "appearance-preview" {
+            return SettingsSearchIndex.item(ShelfEditor.modeKey) ?? item
+        }
+        return item
+    }
+
     private func explanation(for item: SettingsSearchItem, at target: SettingsSearchItem, enabled: Bool) -> String {
-        if target.key == "screen", let hint = displayModel?.selectionHint { return hint }
-        if target.key == DockShelfMaterial.searchKey {
+        if target.key == "screen" {
+            if let hint = displayModel?.selectionHint { return hint }
+            if item.section == ShelfEditor.display { return ShelfEditor.temporary }
+        }
+        if target.key == ShelfEditor.scopeKey, target.key != item.key { return "请在编辑范围中选择“\(item.section)”。" }
+        if target.key == ShelfEditor.modeKey, target.key != item.key { return "要单独调整，请先选择“本屏自定”。" }
+        let prefix = item.section == ShelfEditor.display ? ShelfEditor.displayPrefix : ""
+        if target.key == prefix + DockShelfMaterial.searchKey {
             guard enabled else { return DockShelfMaterial.reducedHint }
-            return item.key == "opacity" ? "要调整不透明度，请将底板材质切回“半透明”。" : ""
+            return item.key == prefix + "opacity" ? "要调整不透明度，请将底板材质切回“半透明”。" : ""
         }
         guard enabled else { return "“\(target.title)”当前不可用。" }
         guard target.key != item.key else { return "" }
         switch target.key {
-        case ShelfTintDefaults.searchKey:
-            return item.key == ShelfTintDefaults.colorKey ? "请在“底板着色”中选择“自选颜色”。"
+        case prefix + ShelfTintDefaults.searchKey:
+            return item.key == prefix + ShelfTintDefaults.colorKey ? "请在“底板着色”中选择“自选颜色”。"
                 : "请先选择“系统强调色”或“自选颜色”。"
         case "overlap": return "要调整自动隐藏，请先关闭“窗口重叠时隐藏”。"
         case "layout": return "要调整缩略图大小，请先切换到自动或缩略图布局。"
@@ -393,7 +414,10 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         // 换页后重新读取偏好，只继承本次打开设置时选过的屏幕。
         let model = DisplaySettingsModel(defaults: defaults, displays: connectedDisplays(), target: displayModel?.target)
         displayModel = model
-        displayObservation = model.$selected.map { $0 == nil }.removeDuplicates().dropFirst().sink { [weak self] offline in
+        // 换屏、切换范围或完成自定后，前一次搜索的前置提示不再适用。
+        let offline = model.$selected.map { $0 == nil }.removeDuplicates().dropFirst()
+        let shelfChanged = model.$shelfEditID.dropFirst().map { _ in false }
+        displayObservation = offline.merge(with: shelfChanged).sink { [weak self] offline in
             guard let self else { return }
             self.search.explain()
             self.highlight?.removeFromSuperview()

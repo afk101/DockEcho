@@ -30,6 +30,12 @@ final class DisplaySettingsModel: ObservableObject {
     }
     private(set) var target: Target?
     private(set) var editID = UUID()
+    @Published private(set) var shelfEditID = UUID()
+    @Published var editsDisplayShelf = false {
+        didSet {
+            if oldValue != editsDisplayShelf { shelfEditID = UUID() }
+        }
+    }
     @Published private(set) var displays: [DisplayChoice] = []
     @Published private(set) var selected: DisplayChoice?
     @Published private(set) var profile = DisplayPreferences()
@@ -100,6 +106,7 @@ final class DisplaySettingsModel: ObservableObject {
     func endEditing() {
         // 断开又重连时 UUID 相同，但之前生成的绑定和应用选择请求已经失效。
         editID = UUID()
+        shelfEditID = UUID()
         cancelRunningSelection()
     }
 
@@ -109,6 +116,7 @@ final class DisplaySettingsModel: ObservableObject {
             guard self.editID == editID, self.selected?.id == display.id,
                   !self.defaults.presentationProtected, value != self.profile else { return }
             self.cancelRunningSelection()
+            if self.profile.shelf?.isCustom != value.shelf?.isCustom { self.shelfEditID = UUID() }
             self.profile = value
             value.save(for: display.id, defaults: self.defaults)
         })
@@ -164,12 +172,50 @@ final class DisplaySettingsModel: ObservableObject {
         })
     }
 
+    private var globalStyle: DockStyle {
+        DockStyle(appearance: appearance, shelfMaterial: shelfMaterial, shelfTint: shelfTint, shelfBorder: shelfBorder)
+    }
+
+    var canCustomize: Bool { selected != nil && target?.canReconnect == true }
+
+    var customShelf: Binding<Bool> {
+        Binding(get: { self.profile.shelf?.isCustom == true }, set: { [shelfEditID] enabled in
+            guard self.editsDisplayShelf, self.shelfEditID == shelfEditID, self.canCustomize,
+                  let display = self.selected,
+                  (self.profile.shelf?.isCustom == true) != enabled else { return }
+            var shelf = self.profile.shelf ?? DisplayShelf(self.globalStyle)
+            shelf.isCustom = enabled
+            self.edit(display).shelf.wrappedValue = shelf
+        })
+    }
+
+    /// 同一套控件只写它创建时的作用域。重新自定也不能复活上次的色井或滑块。
+    var editShelf: Binding<DockStyle> {
+        Binding(get: {
+            self.editsDisplayShelf ? self.profile.resolvedStyle(self.globalStyle) : self.globalStyle
+        }, set: { [shelfEditID] value in
+            guard self.shelfEditID == shelfEditID, !self.defaults.presentationProtected else { return }
+            if self.editsDisplayShelf {
+                guard self.canCustomize, let display = self.selected, self.profile.shelf?.isCustom == true else { return }
+                self.edit(display).shelf.wrappedValue = DisplayShelf(value)
+            } else {
+                var appearance = value.appearance
+                appearance.showsWindowCounts = self.appearance.showsWindowCounts
+                self.editAppearance.wrappedValue = appearance
+                if value.shelfMaterial != self.shelfMaterial { self.shelfMaterial = value.shelfMaterial }
+                if value.shelfTint != self.shelfTint { self.shelfTint = value.shelfTint }
+                if value.shelfBorder != self.shelfBorder { self.shelfBorder = value.shelfBorder }
+            }
+        })
+    }
+
     var usesDefaultAppearance: Bool {
         appearance == DockAppearance() && shelfMaterial == .translucent && shelfTint == DockShelfTint()
             && shelfBorder == .original && activeAppMark == .dot
     }
 
     func resetAppearance() {
+        if !editsDisplayShelf { shelfEditID = UUID() }
         shelfMaterial = .translucent
         shelfTint = DockShelfTint()
         shelfBorder = .original
@@ -183,7 +229,8 @@ final class DisplaySettingsModel: ObservableObject {
 struct DisplaySettingsPage: View {
     @ObservedObject private var controller: DockController
     @StateObject private var model: DisplaySettingsModel
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
+    private var reduceTransparency: Bool { systemReduceTransparency || controller.reduceTransparency }
     private let displays: () -> [DisplayChoice]
     private let chooseHiddenApp: RunningExclusionPicker.Choose
 
@@ -198,12 +245,8 @@ struct DisplaySettingsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
-            SettingsGroup {
-                SettingsToggle("暂时隐藏所有副本", detail: "关闭此项或重启 DockEcho 即可恢复。", isOn: $controller.copiesHidden)
-                Divider()
-                displayPicker
-            }
-            appearanceGroup(model.editAppearance)
+            shelfGroup(model.editShelf)
+            globalGroup
             if let display = model.target?.display {
                 let label = model.selected == nil ? DisplayPreferenceConstants.disconnected : display.label(in: model.displays)
                 SettingsGroup("显示器（\(label)）") {
@@ -305,8 +348,11 @@ struct DisplaySettingsPage: View {
         sizeRow("图标大小", value: profile.tileSize, range: DisplayPreferenceConstants.iconSizes,
                 automatic: "跟随系统", fallback: controller.settings.tileSize)
         Divider()
-        resetButton("恢复此屏默认设置", disabled: profile.wrappedValue == DisplayPreferences()) {
-            profile.wrappedValue = DisplayPreferences()
+        SettingsRow("重置本屏", detail: "重置这块屏幕的所有设置，包括保留的自定底板。") {
+            SettingsButton(title: "恢复此屏默认设置") {
+                profile.wrappedValue = DisplayPreferences()
+            }
+            .fixedSize().disabled(profile.wrappedValue == DisplayPreferences())
         }
     }
 
@@ -324,13 +370,65 @@ struct DisplaySettingsPage: View {
         .settingsSearchTarget(NotificationBadgeMode.searchKey)
     }
 
-    private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
-        let style = DockStyle(appearance: model.appearance, shelfMaterial: model.shelfMaterial, shelfTint: model.shelfTint,
-                              shelfBorder: model.shelfBorder, reduceTransparency: reduceTransparency,
-                              increaseContrast: controller.increaseContrast)
-        return SettingsGroup("所有副本的外观") {
-            DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
-                                  activeMark: model.activeAppMark, badge: model.profile.notificationBadge)
+    private var scopeRow: some View {
+        let detail = model.editsDisplayShelf ? nil : "只影响跟随全局的副本。"
+        return SettingsRow(ShelfEditor.scope, detail: detail) {
+            Picker(ShelfEditor.scope, selection: $model.editsDisplayShelf) {
+                Text(ShelfEditor.global).tag(false)
+                Text(ShelfEditor.display).tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityHint(detail ?? "在上方选择要编辑的显示器。")
+        }
+    }
+
+    private var modeRow: some View {
+        let detail = model.selectionHint ?? (!model.canCustomize ? ShelfEditor.temporary
+            : model.profile.shelf == nil ? "首次自定从当前全局样式开始。" : "切回跟随会保留本屏的自定值。")
+        return SettingsRow(ShelfEditor.mode, detail: detail) {
+            Picker(ShelfEditor.mode, selection: model.customShelf) {
+                Text(ShelfEditor.follow).tag(false)
+                Text(ShelfEditor.custom).tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityHint(detail)
+            .disabled(!model.canCustomize)
+            .id(model.editID)
+        }
+    }
+
+    private func shelfGroup(_ editor: Binding<DockStyle>) -> some View {
+        let local = model.editsDisplayShelf
+        let custom = model.customShelf.wrappedValue
+        var style = editor.wrappedValue
+        style.reduceTransparency = reduceTransparency
+        style.increaseContrast = controller.increaseContrast
+        return SettingsGroup {
+            displayPicker
+            Divider()
+            scopeRow
+            if local {
+                Divider()
+                modeRow
+            }
+            Divider()
+            VStack(spacing: 0) {
+                DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
+                                      activeMark: model.activeAppMark, badge: model.profile.notificationBadge,
+                                      scope: local ? (custom ? ShelfEditor.custom : ShelfEditor.follow) : ShelfEditor.global)
+                shelfRows(editor, style: style)
+                    .disabled(local && (!model.canCustomize || !custom))
+                    .id(model.shelfEditID)
+            }
+            .environment(\.settingsSearchPrefix, local ? ShelfEditor.displayPrefix : "")
+        }
+    }
+
+    private func shelfRows(_ editor: Binding<DockStyle>, style: DockStyle) -> some View {
+        let preferences = editor.appearance
+        return VStack(spacing: 0) {
             SettingsRow("主题") {
                 Picker("主题", selection: preferences.theme) {
                     Text("跟随系统").tag(DockAppearance.Theme.system)
@@ -341,11 +439,11 @@ struct DisplaySettingsPage: View {
                 .frame(width: DisplayPreferenceConstants.controlWidth)
             }
             Divider()
-            shelfMaterialRow
+            shelfMaterialRow(editor.shelfMaterial)
             Divider()
-            shelfBorderRow(style)
+            shelfBorderRow(editor.shelfBorder, style: style)
             Divider()
-            shelfTintRows
+            shelfTintRows(editor.shelfTint)
             Divider()
             SettingsRow("背景不透明度", detail: style.usesSolidShelf ? DockShelfMaterial.opacityHint : "0% 只隐藏底板。") {
                 HStack {
@@ -353,7 +451,7 @@ struct DisplaySettingsPage: View {
                         Text("背景不透明度")
                     }
                     .labelsHidden()
-                    Text(model.appearance.opacity, format: .percent.precision(.fractionLength(0)))
+                    Text(style.appearance.opacity, format: .percent.precision(.fractionLength(0)))
                         .monospacedDigit()
                         .frame(width: DisplayPreferenceConstants.percentWidth, alignment: .trailing)
                 }
@@ -363,20 +461,29 @@ struct DisplaySettingsPage: View {
             Divider()
             sizeRow("圆角", value: preferences.cornerRadius, range: DisplayPreferenceConstants.cornerRadii,
                     automatic: "自动", fallback: DockMetrics(settings: model.profile.applying(to: controller.settings)).cornerRadius)
+        }
+    }
+
+    private var globalGroup: some View {
+        SettingsGroup("所有副本的外观") {
+            SettingsToggle("暂时隐藏所有副本", detail: "关闭此项或重启 DockEcho 即可恢复。", isOn: $controller.copiesHidden)
             Divider()
             activeAppRow
             Divider()
             SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，与通知角标无关。",
-                           isOn: preferences.showsWindowCounts)
+                           isOn: model.editAppearance.showsWindowCounts)
             Divider()
-            resetButton("恢复默认外观", disabled: model.usesDefaultAppearance, action: model.resetAppearance)
+            SettingsRow("重置全局外观", detail: "包括全局底板、前台标记和窗口数量。保留各屏自定值。") {
+                SettingsButton(title: "恢复默认外观", action: model.resetAppearance)
+                    .fixedSize().disabled(model.usesDefaultAppearance)
+            }
         }
     }
 
-    private var shelfMaterialRow: some View {
+    private func shelfMaterialRow(_ material: Binding<DockShelfMaterial>) -> some View {
         let detail = reduceTransparency ? DockShelfMaterial.reducedHint : "实色会遮住底板下的背景。"
         return SettingsRow(DockShelfMaterial.title, detail: detail) {
-            Picker(DockShelfMaterial.title, selection: $model.shelfMaterial) {
+            Picker(DockShelfMaterial.title, selection: material) {
                 Text("半透明").tag(DockShelfMaterial.translucent)
                 Text("实色").tag(DockShelfMaterial.solid)
             }
@@ -387,7 +494,7 @@ struct DisplaySettingsPage: View {
         }
     }
 
-    private func shelfBorderRow(_ style: DockStyle) -> some View {
+    private func shelfBorderRow(_ border: Binding<DockShelfBorder>, style: DockStyle) -> some View {
         let detail: String
         if style.shelfOpacity == 0 {
             detail = "不透明度为 0%，边线随底板隐藏。"
@@ -397,7 +504,7 @@ struct DisplaySettingsPage: View {
             detail = "细边线 1 像素，清晰边线 1 点。"
         }
         return SettingsRow(DockShelfBorder.title, detail: detail) {
-            Picker(DockShelfBorder.title, selection: $model.shelfBorder) {
+            Picker(DockShelfBorder.title, selection: border) {
                 ForEach(DockShelfBorder.allCases, id: \.self) { Text($0.label) }
             }
             .labelsHidden().pickerStyle(.segmented)
@@ -407,14 +514,14 @@ struct DisplaySettingsPage: View {
     }
 
     @ViewBuilder
-    private var shelfTintRows: some View {
+    private func shelfTintRows(_ tint: Binding<DockShelfTint>) -> some View {
         SettingsRow(ShelfTintDefaults.title) {
-            if model.shelfTint.mode == .custom {
-                ShelfColorWell(selection: $model.shelfTint.custom)
+            if tint.wrappedValue.mode == .custom {
+                ShelfColorWell(selection: tint.custom)
                     .fixedSize()
                     .settingsSearchTarget(ShelfTintDefaults.colorKey)
             }
-            Picker(ShelfTintDefaults.title, selection: $model.shelfTint.mode) {
+            Picker(ShelfTintDefaults.title, selection: tint.mode) {
                 Text("无").tag(DockShelfTint.Mode.none)
                 Text("系统强调色").tag(DockShelfTint.Mode.accent)
                 Text(ShelfTintDefaults.colorTitle).tag(DockShelfTint.Mode.custom)
@@ -425,9 +532,9 @@ struct DisplaySettingsPage: View {
         }
         .environment(\.settingsSearchPage, nil)
         Divider()
-        let strength = Binding(get: { Double(model.shelfTint.strength) },
-                               set: { model.shelfTint.strength = Int($0.rounded()) })
-        let percent = "\(model.shelfTint.strength)%"
+        let strength = Binding(get: { Double(tint.wrappedValue.strength) },
+                               set: { tint.wrappedValue.strength = Int($0.rounded()) })
+        let percent = "\(tint.wrappedValue.strength)%"
         SettingsRow(ShelfTintDefaults.strengthTitle) {
             HStack {
                 Slider(value: strength, in: 0...Double(ShelfTintDefaults.strengths.upperBound), step: 1) {
@@ -441,8 +548,8 @@ struct DisplaySettingsPage: View {
             }
             .frame(width: DisplayPreferenceConstants.controlWidth)
         }
-        .foregroundColor(model.shelfTint.mode == .none ? .secondary : .primary)
-        .disabled(model.shelfTint.mode == .none)
+        .foregroundColor(tint.wrappedValue.mode == .none ? .secondary : .primary)
+        .disabled(tint.wrappedValue.mode == .none)
     }
 
     private var activeAppRow: some View {
@@ -477,13 +584,5 @@ struct DisplaySettingsPage: View {
             }
             .frame(width: DisplayPreferenceConstants.controlWidth)
         }
-    }
-
-    private func resetButton(_ title: String, disabled: Bool, action: @escaping () -> Void) -> some View {
-        HStack {
-            Spacer()
-            SettingsButton(title: title, action: action).fixedSize().disabled(disabled)
-        }
-        .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
 }

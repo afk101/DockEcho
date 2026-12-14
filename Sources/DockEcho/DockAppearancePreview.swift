@@ -6,6 +6,7 @@ struct DockAppearancePreview: View {
     let showIndicators: Bool
     let activeMark: ActiveAppMark
     let badge: NotificationBadgeMode
+    var scope = ShelfEditor.global
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
     @State private var background: ColorScheme?
@@ -20,9 +21,16 @@ struct DockAppearancePreview: View {
         }
     }
 
+    private var summary: String {
+        let theme = shelfScheme == .dark ? "深色" : "浅色"
+        let material = style.usesSolidShelf ? "实色" : "半透明 \(Int((style.shelfOpacity * 100).rounded()))%"
+        let border = style.shelfOpacity == 0 ? "底板已隐藏" : style.effectiveShelfBorder.label
+        return "\(scope) · \(theme) · \(material) · \(border)"
+    }
+
     var body: some View {
         let selection = Binding(get: { background ?? scheme }, set: { background = $0 })
-        SettingsRow("外观预览", detail: "横排示例，背景仅用于预览。") {
+        SettingsRow("外观预览", detail: summary) {
             Picker("示例背景", selection: selection) {
                 Text("浅色背景").tag(ColorScheme.light)
                 Text("深色背景").tag(ColorScheme.dark)

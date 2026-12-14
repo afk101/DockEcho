@@ -23,6 +23,8 @@ final class SettingsSearchTargetTests: XCTestCase {
         defer { settings.system.shortcuts.stop() }
         let existing = Set(NSApp.windows)
         let owner = DockEchoSettingsWindow(settings: settings)
+        let display = DisplayChoice(id: UUID().uuidString, name: "Studio", frame: .zero)
+        owner.connectedDisplays = { [display] }
         defer { withExtendedLifetime(owner) {} }
         let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.title == SettingsWindowText.title })
         defer { window.close() }
@@ -30,11 +32,25 @@ final class SettingsSearchTargetTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
         let table = try XCTUnwrap(ui.controls(NSTableView.self).first)
         window.setContentSize(SettingsWindowLayout.minimumSize)
+        func chooseSecondSegment(_ key: String) throws {
+            let item = try XCTUnwrap(SettingsSearchIndex.item(key))
+            let control = try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSegmentedControl)
+            control.selectedSegment = 1
+            XCTAssertTrue(control.sendAction(control.action, to: control.target))
+            ui.settle()
+        }
         var verified = 0
         for (index, page) in SettingsCategory.allCases.enumerated() {
             table.selectRowIndexes([index], byExtendingSelection: false)
             ui.settle()
-            for item in SettingsSearchIndex.items where item.category == page {
+            let items = SettingsSearchIndex.items.filter { $0.category == page }
+            let local = items.filter { $0.section == ShelfEditor.display }
+            for item in items.filter({ $0.section != ShelfEditor.display }) + local {
+                // 两种范围共用同一套表单，不给不可见的控件挂搜索锚点。
+                if item.id == local.first?.id {
+                    try chooseSecondSegment(ShelfEditor.scopeKey)
+                    try chooseSecondSegment(ShelfEditor.modeKey)
+                }
                 guard let location = SettingsSearchLocation(item, in: content) else {
                     XCTFail("Missing: \(item.id) \(item.label)")
                     continue

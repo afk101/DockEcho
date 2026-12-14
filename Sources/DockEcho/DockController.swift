@@ -325,6 +325,8 @@ final class DockController: ObservableObject {
     @Published private(set) var settings = DockSettings()
     private var style = DockStyle()
     var increaseContrast: Bool { style.increaseContrast }
+    var reduceTransparency: Bool { style.reduceTransparency }
+    var readReduceTransparency = { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     var readIncreaseContrast = { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     private typealias Profile = (key: String, preferences: DisplayPreferences)
     private var profiles: [CGDirectDisplayID: Profile] = [:]
@@ -354,6 +356,7 @@ final class DockController: ObservableObject {
     var buildItems = DockModel.items(settings:applications:defaults:fixed:)
     var activateItem = DockActions.activate
     var connectedScreens = { NSScreen.screens }
+    var displayKey = ScreenGeometry.displayKey
     var readWindows: (@Sendable ([pid_t: String], [MoveDisplay], [CGDirectDisplayID: CGRect]) -> DockWindowCounts?)?
 
     init(realDock: DockMonitoring, defaults: UserDefaults = .standard, cover: DockCovering? = nil,
@@ -427,31 +430,31 @@ final class DockController: ObservableObject {
     @objc private func refreshDisplayPreferences(_ notification: Notification? = nil) {
         let workspace = NSWorkspace.shared
         let contrast = readIncreaseContrast()
-        if contrast != increaseContrast { objectWillChange.send() }
-        var oldStyle = style
+        let reduced = readReduceTransparency()
+        if contrast != increaseContrast || reduced != reduceTransparency { objectWillChange.send() }
+        let oldStyle = style
         style = DockStyle(appearance: DockAppearance.load(defaults: defaults),
                           shelfMaterial: DockShelfMaterial.load(defaults: defaults),
                           shelfTint: DockShelfTint.load(defaults: defaults),
                           shelfBorder: DockShelfBorder.load(defaults: defaults),
                           reduceMotion: workspace.accessibilityDisplayShouldReduceMotion,
-                          reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+                          reduceTransparency: reduced,
                           increaseContrast: contrast)
-        if notification?.name == NSWorkspace.accessibilityDisplayOptionsDidChangeNotification {
-            // 只切换对比度时，预览和现有底板同步更新，不干扰图标交互或重新申请底图。
-            oldStyle.increaseContrast = contrast
-            if oldStyle == style { return updateShelves() }
-        }
         let previous = profiles
         profiles.removeAll(keepingCapacity: true)
         if !copiesHidden {
-            for screen in connectedScreens() {
-                let key = ScreenGeometry.displayKey(screen)
-                let preferences = DisplayPreferences.load(for: key, defaults: defaults)
-                if preferences.isEnabled { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
+            let screens = connectedScreens()
+            // 与屏幕选择器一致：两个设备共用一个键时，不把同一份自定样式套到两块屏上。
+            for (key, matches) in Dictionary(grouping: screens, by: displayKey) {
+                var preferences = DisplayPreferences.load(for: key, defaults: defaults)
+                guard preferences.isEnabled else { continue }
+                if matches.count != 1 { preferences.shelf = nil }
+                for screen in matches { profiles[ScreenGeometry.displayID(screen)] = (key, preferences) }
             }
         }
-        if notification?.name == DisplayPreferenceConstants.didChange,
-           oldStyle == style, !changingScreens, updateOnlyBadges(from: previous) { return }
+        if notification != nil, oldStyle.reduceMotion == style.reduceMotion,
+           oldStyle.appearance.showsWindowCounts == style.appearance.showsWindowCounts,
+           updateInPlace(from: previous, oldStyle: oldStyle) { return }
         let overrides = Set(profiles.values.compactMap(\.preferences.pinSetID))
         panels.pinSets.trackDisplayOverrides(overrides)
         let global = panels.pinSets.active?.id
@@ -463,31 +466,37 @@ final class DockController: ObservableObject {
         syncMirrors(refreshExisting: true)
     }
 
-    /// 只切角标时，复用最近一次读取，不重排其他屏，也不打断正在进行的鼠标操作。
-    private func updateOnlyBadges(from previous: [CGDirectDisplayID: Profile]) -> Bool {
+    /// 仅角标或底板变化时，保留窗口、图层与进行中的点击。先确认没有其他布局变化。
+    private func updateInPlace(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) -> Bool {
         guard previous.count == profiles.count else { return false }
-        var changes = [CGDirectDisplayID: NotificationBadgeMode]()
         for (id, profile) in profiles {
             guard var old = previous[id], old.key == profile.key else { return false }
-            if old.preferences == profile.preferences { continue }
             old.preferences.notificationBadge = profile.preferences.notificationBadge
+            old.preferences.shelf = profile.preferences.shelf
             guard old.preferences == profile.preferences else { return false }
-            changes[id] = profile.preferences.notificationBadge
         }
-        for (id, mode) in changes { windows[id]?.updateBadges(badgeLabels, mode: mode) }
-        return !changes.isEmpty
+        for (id, profile) in profiles where previous[id]?.preferences.notificationBadge != profile.preferences.notificationBadge {
+            windows[id]?.updateBadges(badgeLabels, mode: profile.preferences.notificationBadge)
+        }
+        updateShelves(from: previous, oldStyle: oldStyle)
+        return true
     }
 
     /// 材质、着色和边线只重绘已有底板，不重建图标、不启动底图或窗口采样。
     @objc private func refreshShelfStyle() {
+        let oldStyle = style
         style.shelfMaterial = DockShelfMaterial.load(defaults: defaults)
         style.shelfTint = DockShelfTint.load(defaults: defaults)
         style.shelfBorder = DockShelfBorder.load(defaults: defaults)
-        updateShelves()
+        updateShelves(from: profiles, oldStyle: oldStyle)
     }
 
-    private func updateShelves() {
-        for window in windows.values { window.updateShelfStyle(style) }
+    private func updateShelves(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) {
+        for (id, window) in windows {
+            guard let next = profiles[id]?.preferences.resolvedStyle(style),
+                  previous[id]?.preferences.resolvedStyle(oldStyle) != next else { continue }
+            window.updateShelfStyle(next)
+        }
     }
 
     func observeDisplayPreferences() {
@@ -713,7 +722,7 @@ final class DockController: ObservableObject {
         guard includePrimaryScreen, let dock = realDock.visibleDock, dock.displayID == realDock.dockDisplay,
               profiles[dock.displayID]?.preferences.hideOnOverlap == false,
               let screen = ScreenGeometry.screen(withID: dock.displayID),
-              privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(screen)) else {
+              privacy.policy().allowsPanel(on: displayKey(screen)) else {
             cover.update(nil)
             return
         }
@@ -758,7 +767,7 @@ final class DockController: ObservableObject {
         guard ShortcutConstants.pinCodes.indices.contains(index), panels.pinSets.canSwitch,
               !changingScreens, !copiesHidden, id != 0, let window = windows[id], window.displayID == id,
               let screen = connectedScreens().first(where: { ScreenGeometry.displayID($0) == id }) else { return }
-        let key = ScreenGeometry.displayKey(screen)
+        let key = displayKey(screen)
         let display = DisplayPreferences.load(for: key, defaults: defaults)
         guard display.isEnabled, profiles[id]?.key == key, profiles[id]?.preferences.pinSetID == display.pinSetID,
               let pins = panels.pinSets.effective(for: display)?.applications, pins.indices.contains(index) else { return }
@@ -884,7 +893,7 @@ final class DockController: ObservableObject {
         guard change == .all || window.items != projected else { return }
         if change == .pins { resetPinHover(in: window) }
         window.update(items: projected, settings: profile.preferences.applying(to: settings), on: screen,
-                      centerTiles: cover.coveredDisplay == id, style: style,
+                      centerTiles: cover.coveredDisplay == id, style: profile.preferences.resolvedStyle(style),
                       hideOnOverlap: profile.preferences.hideOnOverlap)
     }
 

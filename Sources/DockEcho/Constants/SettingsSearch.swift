@@ -83,7 +83,8 @@ enum SettingsSearchIndex {
         add("exclude-app", .privacy, "按应用停用", "不显示所选应用的窗口", "排除应用 添加应用", after: "privacy-lists")
         add("exclude-screen", .privacy, "预览限制", "按显示器停用", "排除屏幕", after: "privacy-lists")
 
-        add("hide", .displays, "", "暂时隐藏所有副本", "恢复显示")
+        let style = "所有副本的外观"
+        add("hide", .displays, style, "暂时隐藏所有副本", "恢复显示")
         let display = "显示器"
         add("screen", .displays, display, DisplayPreferenceConstants.displayPickerTitle, "切换屏幕")
         add("enabled", .displays, display, "在此屏幕显示副本", "本屏")
@@ -97,21 +98,28 @@ enum SettingsSearchIndex {
         add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")
         add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸")
         add("reset-display", .displays, display, "恢复此屏默认设置", "重置")
-        let style = "所有副本的外观"
-        add("appearance-preview", .displays, style, "外观预览", "模拟 示例背景")
-        add("theme", .displays, style, "主题", "浅色 深色 跟随系统")
-        add(DockShelfMaterial.searchKey, .displays, style, DockShelfMaterial.title, "半透明 实色 磨砂 降低透明度")
-        add(DockShelfBorder.searchKey, .displays, style, DockShelfBorder.title, "原样 无边线 细边线 清晰边线 边框 描边 提高对比度")
-        add(ShelfTintDefaults.searchKey, .displays, style, ShelfTintDefaults.title, "系统强调色 底板颜色 色调")
-        add(ShelfTintDefaults.colorKey, .displays, style, ShelfTintDefaults.colorTitle, "底板着色 色井 选色 自定义颜色",
+        add(ShelfEditor.scopeKey, .displays, "底板样式", ShelfEditor.scope, "作用域 编辑样式")
+        add(ShelfEditor.modeKey, .displays, ShelfEditor.display, ShelfEditor.mode, "本屏自定 跟随全局 恢复继承 逐屏")
+        func shelf(_ key: String, _ title: String, _ aliases: String = "", after parent: String? = nil) {
+            let prefix = ShelfEditor.displayPrefix
+            add(key, .displays, ShelfEditor.global, title, "全局\(title) \(aliases)", after: parent)
+            add(prefix + key, .displays, ShelfEditor.display, "本屏" + title, "逐屏\(title) \(aliases)",
+                after: parent.map { prefix + $0 })
+        }
+        shelf("appearance-preview", "外观预览", "模拟 示例背景")
+        shelf("theme", "主题", "浅色 深色 跟随系统")
+        shelf(DockShelfMaterial.searchKey, DockShelfMaterial.title, "半透明 实色 磨砂 降低透明度")
+        shelf(DockShelfBorder.searchKey, DockShelfBorder.title, "原样 无边线 细边线 清晰边线 边框 描边 提高对比度")
+        shelf(ShelfTintDefaults.searchKey, ShelfTintDefaults.title, "系统强调色 底板颜色 色调")
+        shelf(ShelfTintDefaults.colorKey, ShelfTintDefaults.colorTitle, "底板着色 色井 选色 自定义颜色",
             after: ShelfTintDefaults.searchKey)
-        add(ShelfTintDefaults.strengthKey, .displays, style, ShelfTintDefaults.strengthTitle, "底板着色 浓度",
+        shelf(ShelfTintDefaults.strengthKey, ShelfTintDefaults.strengthTitle, "底板着色 浓度",
             after: ShelfTintDefaults.searchKey)
-        add("opacity", .displays, style, "背景不透明度", "透明度", after: DockShelfMaterial.searchKey)
-        add("radius", .displays, style, "圆角")
+        shelf("opacity", "背景不透明度", "透明度", after: DockShelfMaterial.searchKey)
+        shelf("radius", "圆角")
         add("active-mark", .displays, style, ActiveAppMark.title, "前台应用标记 运行点 强调色短线 指示器")
         add("counts", .displays, style, "显示窗口数量", "角标 计数")
-        add("reset-style", .displays, style, "恢复默认外观", "重置")
+        add("reset-style", .displays, style, "恢复默认外观", "重置全局外观")
         let pins = PinSetDefaults.title
         add("pin-sets", .displays, pins, "启用固定工具集", "固定应用")
         add("copy-pin", .displays, pins, CopyPinDefaults.title, "副本右键固定应用", after: "pin-sets")

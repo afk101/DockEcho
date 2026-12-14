@@ -189,7 +189,7 @@ final class IconsView: NSView, NSMenuDelegate {
         highlightDrop(nil)
         self.centerTiles = centerTiles
         self.style = style
-        tipBox.backgroundColor = NSColor(white: 0.12, alpha: style.reduceTransparency ? 1 : 0.85).cgColor
+        updateTipBackground()
         if style.reduceMotion {
             hoverAmount = 0
             bounceStart.removeAll()
@@ -384,10 +384,17 @@ final class IconsView: NSView, NSMenuDelegate {
         updateActiveApp()
     }
 
-    func updateShelfMaterial(_ material: DockShelfMaterial) {
-        guard style.shelfMaterial != material else { return }
-        style.shelfMaterial = material
-        if style.appearance.theme == .system { updateIndicatorInk() }
+    private func updateTipBackground() {
+        tipBox.backgroundColor = NSColor(white: 0.12, alpha: style.reduceTransparency ? 1 : 0.85).cgColor
+    }
+
+    func updateShelfStyle(_ next: DockStyle) {
+        let previous = style
+        style = next
+        if previous.reduceTransparency != next.reduceTransparency { updateTipBackground() }
+        if previous.appearance.theme != next.appearance.theme || previous.usesSolidShelf != next.usesSolidShelf {
+            updateIndicatorInk()
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1185,8 +1192,9 @@ final class DockRootView: NSView {
     }
 
     func updateShelfStyle(_ style: DockStyle) {
+        appearance = style.appearance.theme.override
         shelf.configure(style: style, metrics: icons.metrics)
-        icons.updateShelfMaterial(style.shelfMaterial)
+        icons.updateShelfStyle(style)
     }
 
     override func layout() {

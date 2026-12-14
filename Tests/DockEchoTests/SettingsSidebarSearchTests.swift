@@ -74,6 +74,61 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testShelfSearchRespectsScopeModeAndScreenWithoutSelectingOrEnablingThem() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "Studio", frame: .zero)
+        let b = DisplayChoice(id: UUID().uuidString, name: a.name, frame: a.frame)
+        var displays = [a, b]
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        screen.owner.connectedDisplays = { displays }
+        func search(_ query: String, _ key: String) throws -> NSSegmentedControl {
+            let row = try screen.find(query, at: key, page: .displays, in: f)
+            return try XCTUnwrap(row.control as? NSSegmentedControl)
+        }
+        func next() throws {
+            try screen.key("\u{f703}", 124)
+            try screen.key(" ", 49)
+        }
+        XCTAssertEqual(try search("本屏 底板边线", "shelf-scope").selectedSegment, 0)
+        try next()
+        XCTAssertEqual(try search("本屏主题", "display-shelf").selectedSegment, 0)
+        let hint = try XCTUnwrap(screen.ui.controls(NSTextField.self).first {
+            !$0.isHidden && $0.stringValue.contains("请先选择“本屏自定”")
+        })
+        try next()
+        XCTAssertTrue(hint.isHidden)
+        XCTAssertEqual(try search("全局 主题", "shelf-scope").selectedSegment, 1)
+        XCTAssertEqual(try search("本屏 底板边线", "display-shelf-border").selectedSegment, 0)
+        try next()
+        XCTAssertEqual(try search("本屏自选颜色", "display-shelf-tint").selectedSegment, 0)
+        try next()
+        try next()
+        let color = try screen.find("本屏 自选颜色", at: "display-tint-color", page: .displays, in: f)
+        let well = try XCTUnwrap(color.control as? NSColorWell)
+        XCTAssertTrue(screen.window.firstResponder === well)
+        well.color = .red
+        XCTAssertTrue(well.sendAction(well.action, to: well.target))
+        screen.ui.settle()
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + b.id))
+        XCTAssertNil(f.defaults.object(forKey: DockShelfBorder.key))
+        XCTAssertNil(f.defaults.object(forKey: ShelfTintDefaults.key))
+        displays = [b]
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        screen.ui.settle()
+        XCTAssertNil(well.window)
+        _ = try screen.find("本屏 自选颜色", at: "screen", page: .displays, in: f)
+        displays = [b, a]
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        screen.ui.settle()
+        well.color = .blue
+        well.sendAction(well.action, to: well.target)
+        XCTAssertEqual(try search("本屏 边线", "display-shelf-border").selectedSegment, 1)
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+    }
+
     func testDisconnectedDisplayPausesEditsAndSearchRevealsTheOnlinePicker() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

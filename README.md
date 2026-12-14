@@ -145,9 +145,21 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
 - If a display still gets no copy, use **Copy Diagnostics** in the menu and paste the result
   into a bug report: it lists the displays, the copies and their frames.
 
-In **显示器与外观 → 外观预览**, try the theme, shelf material, opacity and corner radius even
-when no copy is visible. The fixed sample uses local icons, not a desktop capture.
-Switching its light or dark backdrop affects only the preview and isn't saved.
+In **显示器与外观**, every display starts on **跟随全局**. Choose **全局样式** to change
+the theme, material, tint, border, opacity and corner radius for those displays. To
+change just one, select it at the top and choose **本屏样式 → 本屏自定**. The first
+time, you start with your global choices, not temporary accessibility overrides.
+Switching back to **跟随全局** applies global changes immediately and keeps your
+custom style for next time. **主题 → 跟随系统** follows macOS light or dark mode
+independently. The active-app mark and window counts remain global.
+
+**外观预览** shows the selected scope even when no copy is visible. Its sample uses
+local icons, not a desktop capture. The sample backdrop isn't saved. Press **⌘F**
+and search for **全局 主题** or **本屏 主题**. Search points to the required controls
+without changing the display or enabling customization. Per-display styles stay on
+this Mac and require a stable display ID. **恢复默认外观** resets global settings only;
+**恢复此屏默认设置** also clears that display's saved style.
+
 Under **底板材质**, choose **实色** to block the backdrop. Switch back to **半透明**
 (default) to restore the saved opacity, including 0%. Reduce Transparency on macOS
 forces a solid shelf without changing either setting. The material stays on this Mac.
@@ -160,7 +172,7 @@ to restore your choice. This setting stays on this Mac.
 **底板着色** defaults to **无** (no tint). Follow **系统强调色** or pick **自选颜色**
 and click the color well. **着色强度** adjusts either material from 0% to 25%
 (initially 12%). Switching tint off keeps the last strength and custom color on
-this Mac. **恢复默认外观** resets both.
+this Mac. **恢复默认外观** resets the global tint and its saved color and strength.
 
 In **显示器与外观 → 运行应用**, each display defaults to **镜像全部**. Choose **本屏运行项**
 to show unpinned running apps only when they have visible windows on that display. Pinned
