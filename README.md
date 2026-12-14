@@ -49,8 +49,8 @@ Under **通用 → 迁移通用设置**, use **导出设置…** to save a new l
 On the other Mac, choose **导入预览…** and check only the changes you want.
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
 device identities, permissions or login items travel with the file. Version 1 still
-includes only the copy, tray and window-search shortcuts. The pinned-window
-shortcut stays local.
+includes only the copy, tray and window-search shortcuts. The pinned-window, focused-window
+and tools shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 In **小工具**, enable **启用小工具** and **声音输出** (both off by default). Open **小工具…**
@@ -58,6 +58,13 @@ from the menu bar or the Finder menu on a copy. **当前** marks the default out
 next to a device, or focus its button and press Space, to change the macOS default output.
 Music controls are independent. Closing the panel or enabling presentation protection stops
 observation and clears device names. See [native views and verification](.scratch/dockecho-suite/audio-output/README.md).
+
+To open tools by keyboard, enable **小工具 → 启用小工具**, then record
+**系统与快捷键 → 全局快捷键 → 打开小工具** (unassigned by default).
+**打开时定位** selects **顶部** (default), **声音输出** or **应用启动器**
+on the display under the pointer. A disabled component brings you back to the top
+with a notice. Opening the panel neither switches audio nor launches an app.
+The ordinary menus ignore this shortcut setting. Press Esc to close.
 
 Before sharing your screen, open the DockEcho status menu, select **演示保护** with
 the arrow keys and press Return. Look for the shield and checkmark. The same switch is
@@ -148,6 +155,11 @@ running dot (default) or choose a short line or accent line for the frontmost
 app when its running icon is present.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).
 
+Under **显示器与外观 → 显示器**, select a display and set **本屏通知角标** to
+**数字** (default), **仅圆点** or **隐藏**. The dot requires a nonzero numeric
+badge on the real Dock. Only the upper-right badge on this copy changes.
+Reading badges needs Accessibility. Presentation protection hides them on all copies.
+
 In **显示器与外观 → 固定工具集**, enable custom pin sets, create a set and add local apps.
 Use **上移** and **下移** to order them. Select a display above and choose **本屏工具集**.
 Choose a set to keep it on this display, or **跟随全局** (default) to follow the global
@@ -162,6 +174,12 @@ Enable **允许右键固定** to append a running app to this copy’s active cu
 from its right-click menu. **包括最近应用** also allows recent apps. Both default
 to off. Every display using that set reflects the change.
 See [native views and verification limits](.scratch/dockecho-suite/pin-sets/README.md).
+
+To reorder two pins, enable **显示器与外观 → 固定工具集 → 允许右键交换位置**
+(off by default). Right-click a custom pin on a copy and select **交换位置**
+then another app in the same set. **交换目标范围** limits destinations to
+**前 9 位** (default) or **整组**. All copies sharing the set and their number
+shortcuts follow the new order. This does not require **允许右键固定**.
 
 To open a pinned app by number, choose modifiers in **系统与快捷键 → 全局快捷键 → 本屏固定应用**
 (off by default). Press them with **1–9** for the corresponding slot in the custom set on
@@ -213,9 +231,19 @@ privacy and does not list windows when a display exclusion or mirror protection
 makes the unknown source unsafe. It never restores a layout or replaces move undo.
 See [native views, actual AX frames and limits](.scratch/dockecho-suite/offscreen/README.md).
 
+## Move the focused window by keyboard
+
+Record **系统与快捷键 → 全局快捷键 → 移动当前窗口** (unassigned by default).
+Focus an ordinary window fully inside one display’s usable area, then press
+your shortcut. **目标屏幕** defaults to **下一屏** (cycles in display order).
+Choose **指针所在屏** to move it to the pointer’s display instead. If the window
+is already there, it stays put. **窗口放不下时** defaults to **跳过**;
+choose **必要时缩小** to allow resizing. Requires Accessibility and independent
+displays. Preview privacy and cross-display undo apply.
+
 ## Undo a move to another display
 
-After a preview action or a click on a Dock copy moves a window across displays, click
+After a shortcut, preview action or click on a copy moves a window across displays, click
 **撤销** on the destination display. Or open the status menu, select **撤销上次跨屏移动**
 and press Return. The menu equivalent (⌥⌘Z) is not a global shortcut. In **通用 → 跨屏移动**,
 choose 5, 10 (default), 20 or 30 seconds, or turn off undo.
@@ -340,6 +368,14 @@ scroll position, or **«** to return to the pinned folder. Clicking a name still
 After clicking the keyboard button, use → to enter and ← to go back. While viewing a file,
 the arrows never change folders. Only the requested level is listed.
 See [instructions and screenshots](.scratch/dockecho-suite/folder-navigation/README.md).
+
+To narrow a folder preview, enable **文件与暂存 → 悬停时浏览文件夹** and
+**文件列表 → 筛选本层** (both off by default). Under **筛选范围**, choose
+**名称包含扩展名** (default) or **名称不含扩展名**. On a copy, hover over a local
+folder, click the keyboard button, press ⌘F and type part of the name.
+Spaces separate required terms. Press ↓ to select a match and ⌘Return to reveal
+the original in Finder. Only this level is searched. Returning from a subfolder
+restores the previous filter. Esc clears it, then closes the list.
 
 To compare local images or read a PDF, enable **文件与暂存 → 悬停时浏览文件夹** and **按空格预览文件**
 (both off by default). Click the list’s keyboard button, select a file with ↑/↓ and press Space.
