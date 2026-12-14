@@ -15,6 +15,7 @@ struct DisplayPreferences: Codable, Equatable {
     var pinSetID: UUID? // nil follows the global choice, including the system Dock.
     var hidesRunningApps = RunningExclusionDefaults.enabled
     var excludedRunningAppIDs = Set<String>()
+    var notificationBadge = NotificationBadgeMode.defaultValue
 
     var hiddenRunningIDs: Set<String> { hidesRunningApps ? excludedRunningAppIDs : [] }
 
@@ -67,6 +68,10 @@ extension DisplayPreferences {
             ?? RunningExclusionDefaults.enabled
         let ids = (try? values.decode(Set<String>.self, forKey: .excludedRunningAppIDs)) ?? []
         excludedRunningAppIDs = ids.filter(Self.canExcludeRunningApp)
+        // 旧版没有此字段，沿用数字；读不懂已有的选择时，不能意外暴露通知。
+        if values.contains(.notificationBadge) {
+            notificationBadge = (try? values.decode(NotificationBadgeMode.self, forKey: .notificationBadge)) ?? .hidden
+        }
     }
 }
 
