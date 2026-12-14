@@ -41,6 +41,10 @@ Use ↑/↓ and Return to find a control, or Esc to cancel. Searching for a disa
 feature points you to its prerequisite without switching it on. Only settings labels
 and keywords are searched. Queries are not saved.
 
+With VoiceOver on, pause in the search field to hear the search scope and
+number of matches, or that nothing matched. Use ↑/↓ to hear the selected
+position, setting and category without leaving the field.
+
 For a long task, enable **系统与快捷键 → 睡眠 → 临时保持唤醒** (off by default),
 then start it from the status menu. It prevents idle system sleep for 30 minutes
 by default (also 15, 60 or 120), not display sleep or locking.

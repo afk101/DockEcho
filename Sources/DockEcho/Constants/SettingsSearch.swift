@@ -12,6 +12,15 @@ struct SettingsSearchItem: Identifiable {
     var id: String { SettingsSearchStyle.prefix + key }
     var path: String { [category?.rawValue, section].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " › ") }
     var label: String { title + "，" + path }
+
+    // Some static settings titles are themselves app names. Use their fixed source order instead.
+    var announcementTitle: String {
+        if key == "login" { return "登录时启动" }
+        if let index = ProjectMenuPreference.recentOptions.firstIndex(where: { key == "recent-" + $0.id }) {
+            return "最近项目来源 \(index + 1)"
+        }
+        return title
+    }
 }
 
 enum SettingsSearchIndex {
@@ -276,6 +285,21 @@ enum SettingsSearchStyle {
     static let help = "按 ⌘F 搜索，空格组合关键词。用上下方向键选择，回车定位，Esc 取消。"
     static let results = "设置搜索结果"
     static let scope = "设置搜索范围"
+    static let scopes = ["全部", "本页"]
+    static let empty = "没有匹配的设置"
+    static let queryDelay: TimeInterval = 0.32
+    static let selectionDelay: TimeInterval = 0.12
     static let resultHeight: CGFloat = 48
     static let inset: CGFloat = 4
+
+    static func feedback(scope: Int, rows: [SettingsSearchItem], selected: Int) -> String? {
+        guard scopes.indices.contains(scope) else { return nil }
+        let range = scopes[scope]
+        if rows.isEmpty { return "\(range)，\(empty)。" }
+        guard rows.indices.contains(selected) else { return nil }
+        let item = rows[selected]
+        let destination = [item.announcementTitle, item.category?.rawValue, item.section]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "，")
+        return "\(range)，共 \(rows.count) 项。第 \(selected + 1) 项，\(destination)。"
+    }
 }

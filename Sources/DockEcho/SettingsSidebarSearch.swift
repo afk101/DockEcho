@@ -18,15 +18,21 @@ final class SettingsSearchWindow: NSWindow {
 final class SettingsSidebarSearch: NSObject, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private typealias Style = SettingsSearchStyle
     private let field = NSSearchField()
-    private let scope = NSSegmentedControl(labels: ["全部", "本页"], trackingMode: .selectOne, target: nil, action: nil)
+    private let scope = NSSegmentedControl(labels: Style.scopes, trackingMode: .selectOne, target: nil, action: nil)
     private let table = ResultTable()
-    private let empty = NSTextField(wrappingLabelWithString: "没有匹配的设置")
+    private let empty = NSTextField(wrappingLabelWithString: Style.empty)
     private let notice = NSTextField(wrappingLabelWithString: "")
     private weak var scroll: NSScrollView?
     private weak var categories: NSTableView?
     private var rows: [SettingsSearchItem] = []
+    private var pendingFeedback: DispatchWorkItem?
+    private var lastFeedback: String?
     var begin: (() -> Void)?
     var choose: ((SettingsSearchItem) -> Void)?
+    var shouldAnnounceResults: (NSWindow) -> Bool = {
+        $0.isVisible && $0.isKeyWindow && NSWorkspace.shared.isVoiceOverEnabled
+    }
+    var postAccessibility = NSAccessibility.post(element:notification:userInfo:)
     var protected = false { didSet { updateAvailability() } }
     var recording = false { didSet { updateAvailability() } }
     var transferring = false { didSet { updateAvailability() } }
@@ -35,9 +41,52 @@ final class SettingsSidebarSearch: NSObject, NSSearchFieldDelegate, NSTableViewD
         !protected && !recording && !transferring && field.window?.attachedSheet == nil
     }
 
+    func announce(_ message: String, in window: NSWindow) {
+        postAccessibility(window, .announcementRequested, [.announcement: message,
+                                                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
+    // Let AppKit handle a focused table. Only supplement the field editor, never move focus.
+    private var feedbackWindow: NSWindow? {
+        guard available, scroll?.documentView === table, let window = field.window,
+              let editor = field.currentEditor() as? NSTextView, window.firstResponder === editor,
+              !editor.hasMarkedText(), shouldAnnounceResults(window) else { return nil }
+        return window
+    }
+
+    @objc func cancelFeedback() {
+        cancelPendingFeedback()
+        lastFeedback = nil
+    }
+
+    private func cancelPendingFeedback() {
+        pendingFeedback?.cancel()
+        pendingFeedback = nil
+    }
+
+    private func scheduleFeedback(after delay: TimeInterval) {
+        guard feedbackWindow != nil else { cancelFeedback(); return }
+        pendingFeedback?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.deliverFeedback() }
+        pendingFeedback = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    // Read the live selection at delivery. Never retain the query or a rendered control's value.
+    private func deliverFeedback() {
+        pendingFeedback = nil
+        guard let window = feedbackWindow else { lastFeedback = nil; return }
+        guard let text = Style.feedback(scope: scope.selectedSegment, rows: rows, selected: table.selectedRow),
+              text != lastFeedback else { return }
+        lastFeedback = text
+        announce(text, in: window)
+    }
+
     func install(in pane: NSView, below heading: NSView, scroll: NSScrollView, categories: NSTableView) {
         self.scroll = scroll
         self.categories = categories
+        NotificationCenter.default.addObserver(self, selector: #selector(cancelFeedback),
+                                               name: NSApplication.willTerminateNotification, object: NSApp)
         field.identifier = .init(Style.prefix + "search")
         field.setAccessibilityLabel(Style.field)
         field.setAccessibilityHelp(Style.help)
@@ -120,6 +169,7 @@ final class SettingsSidebarSearch: NSObject, NSSearchFieldDelegate, NSTableViewD
     }
 
     func clear(resetScope: Bool = true) {
+        cancelFeedback()
         if let editor = field.currentEditor() as? NSTextView {
             editor.inputContext?.discardMarkedText()
             editor.string = ""
@@ -153,15 +203,26 @@ final class SettingsSidebarSearch: NSObject, NSSearchFieldDelegate, NSTableViewD
         guard available else { return }
         reload(field.stringValue)
         focus()
+        scheduleFeedback(after: Style.queryDelay)
     }
 
     func controlTextDidChange(_ notification: Notification) {
-        guard available, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        guard available, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else {
+            cancelFeedback()
+            return
+        }
         reload(field.stringValue)
+        scheduleFeedback(after: Style.queryDelay)
     }
 
+    // A scope switch also ends and restarts editing. Keep the last result for deduplication.
+    func controlTextDidEndEditing(_ notification: Notification) { cancelPendingFeedback() }
+
     func searchFieldDidEndSearching(_ sender: NSSearchField) {
-        if sender.stringValue.isEmpty { reload("") }
+        if sender.stringValue.isEmpty {
+            cancelFeedback()
+            reload("")
+        }
     }
 
     private func reload(_ query: String) {
@@ -186,13 +247,19 @@ final class SettingsSidebarSearch: NSObject, NSSearchFieldDelegate, NSTableViewD
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         guard available, !textView.hasMarkedText() else { return false }
         switch command {
-        case #selector(NSResponder.moveUp(_:)): select(table.selectedRow - 1)
-        case #selector(NSResponder.moveDown(_:)): select(table.selectedRow + 1)
+        case #selector(NSResponder.moveUp(_:)): moveSelection(-1)
+        case #selector(NSResponder.moveDown(_:)): moveSelection(1)
         case #selector(NSResponder.insertNewline(_:)): openResult()
         case #selector(NSResponder.cancelOperation(_:)): cancel()
         default: return false
         }
         return true
+    }
+
+    private func moveSelection(_ offset: Int) {
+        let previous = table.selectedRow
+        select(previous + offset)
+        if previous != table.selectedRow { scheduleFeedback(after: Style.selectionDelay) }
     }
 
     private func select(_ proposed: Int) {

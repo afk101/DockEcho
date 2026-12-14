@@ -12,6 +12,8 @@ private final class SearchSettingsUI {
     let field: NSSearchField
     let scope: NSSegmentedControl
     var window: NSWindow { ui.window }
+    var reading = true
+    private var announcements: [String] = []
 
     init(_ defaults: UserDefaults, choose: SettingsTransfer.Choose? = nil) throws {
         _ = NSApplication.shared
@@ -33,6 +35,24 @@ private final class SearchSettingsUI {
     func close() {
         window.close()
         settings.system.shortcuts.stop()
+    }
+
+    func collectAnnouncements() throws {
+        let search = try XCTUnwrap((window as? SettingsSearchWindow)?.search)
+        search.shouldAnnounceResults = { [weak self] _ in self?.reading == true }
+        search.postAccessibility = { [weak self] element, name, info in
+            XCTAssertTrue(element as? NSWindow === self?.window)
+            XCTAssertEqual(name, .announcementRequested)
+            XCTAssertEqual(info?[.priority] as? Int, NSAccessibilityPriorityLevel.medium.rawValue)
+            XCTAssertEqual(info?.count, 2)
+            self?.announcements.append(info?[.announcement] as? String ?? "")
+        }
+    }
+
+    func expectAnnouncements(_ expected: [String], file: StaticString = #filePath, line: UInt = #line) {
+        RunLoop.main.run(until: Date().addingTimeInterval(SettingsSearchStyle.queryDelay + 0.1))
+        XCTAssertEqual(announcements, expected, file: file, line: line)
+        announcements.removeAll()
     }
 
     func event(_ text: String, _ code: UInt16, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
@@ -74,6 +94,133 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testVoiceOverDistinguishesDelaysWithoutLeavingTheFieldAndReturnOnlyAnnouncesTheJump() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        f.defaults.set(true, forKey: FolderPreviewDefaults.enabled)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        try screen.collectAnnouncements()
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        let table = try screen.type("显示延迟")
+        let editor = try XCTUnwrap(screen.field.currentEditor())
+        let first = "全部，共 2 项。第 1 项，显示延迟，窗口预览。"
+        screen.expectAnnouncements([first])
+        try screen.key("\u{f701}", 125)
+        screen.expectAnnouncements(["全部，共 2 项。第 2 项，显示延迟，文件与暂存，文件夹。"])
+        XCTAssertTrue(screen.window.firstResponder === editor)
+        XCTAssertEqual(table.selectedRow, 1)
+        try screen.key("\u{f701}", 125)
+        screen.expectAnnouncements([])
+        try screen.key("\u{f700}", 126)
+        screen.expectAnnouncements([first])
+        XCTAssertTrue(screen.window.firstResponder === editor)
+        screen.window.sendEvent(try screen.event("\u{f701}", 125, flags: [.numericPad, .function]))
+        try screen.key("\r", 36)
+        screen.expectAnnouncements(["显示延迟，文件与暂存 › 文件夹"])
+        XCTAssertTrue(screen.window.firstResponder === (try screen.target("folder-delay")).control)
+        XCTAssertEqual(before, f.defaults.persistentDomain(forName: f.suite) as NSDictionary?)
+    }
+
+    func testVoiceOverCoalescesCommittedTextAndReportsScopeWithoutReadingTheQuery() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        try screen.collectAnnouncements()
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        let table = try screen.type("显")
+        let editor = try XCTUnwrap(screen.field.currentEditor() as? NSTextView)
+        for character in "示延迟" {
+            editor.insertText(String(character), replacementRange: editor.selectedRange())
+        }
+        let first = "全部，共 2 项。第 1 项，显示延迟，窗口预览。"
+        screen.expectAnnouncements([first])
+        screen.field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification,
+                                                                  object: screen.field))
+        screen.expectAnnouncements([])
+        screen.scope.selectedSegment = 1
+        XCTAssertTrue(screen.scope.sendAction(screen.scope.action, to: screen.scope.target))
+        screen.expectAnnouncements(["本页，没有匹配的设置。"])
+        XCTAssertEqual(table.numberOfRows, 0)
+        screen.scope.selectedSegment = 0
+        XCTAssertTrue(screen.scope.sendAction(screen.scope.action, to: screen.scope.target))
+        screen.expectAnnouncements([first])
+        for index in [1, 0] {
+            screen.scope.selectedSegment = index
+            XCTAssertTrue(screen.scope.sendAction(screen.scope.action, to: screen.scope.target))
+        }
+        screen.expectAnnouncements([])
+        try screen.type("/sample/PRIVATE-34")
+        screen.expectAnnouncements(["全部，没有匹配的设置。"])
+        try screen.type("窗口")
+        let ime = try XCTUnwrap(screen.field.currentEditor() as? NSTextView)
+        ime.setMarkedText("xian", selectedRange: NSRange(location: 4, length: 0),
+                          replacementRange: NSRange(location: 0, length: ime.string.utf16.count))
+        XCTAssertTrue(ime.hasMarkedText())
+        screen.expectAnnouncements([])
+        ime.insertText("显示延迟", replacementRange: ime.markedRange())
+        XCTAssertFalse(ime.hasMarkedText())
+        screen.expectAnnouncements([first])
+        XCTAssertEqual(before, f.defaults.persistentDomain(forName: f.suite) as NSDictionary?)
+    }
+
+    func testVoiceOverChecksTheReaderAtBothEndsAndCancelsWhenLeavingSearch() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        try screen.collectAnnouncements()
+        screen.reading = false
+        let table = try screen.type("显示延迟")
+        try screen.key("\u{f701}", 125)
+        screen.reading = true
+        screen.expectAnnouncements([])
+        try screen.type("显示延迟")
+        screen.reading = false
+        screen.expectAnnouncements([])
+        screen.reading = true
+        try screen.type("显示延迟")
+        XCTAssertTrue(screen.window.makeFirstResponder(table))
+        XCTAssertTrue(screen.window.performKeyEquivalent(with: try screen.event("f", 3, flags: .command)))
+        screen.expectAnnouncements([])
+        try screen.type("显示延迟")
+        try screen.key("\u{1b}", 53)
+        screen.expectAnnouncements([])
+        try screen.type("显示延迟")
+        screen.window.close()
+        screen.expectAnnouncements([])
+        XCTAssertTrue(screen.field.stringValue.isEmpty)
+    }
+
+    func testVoiceOverDropsPendingFeedbackAcrossRecordingImportAndPresentation() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        f.defaults.set(false, forKey: PreviewPrivacyKeys.presentation)
+        var finish: ((URL?) -> Void)?
+        let screen = try SearchSettingsUI(f.defaults) { _, _, reply in finish = reply }
+        defer { screen.close() }
+        try screen.collectAnnouncements()
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        try screen.type("显示延迟")
+        screen.settings.system.shortcuts.beginRecording(.toggleCopies)
+        XCTAssertFalse(screen.field.isEnabled)
+        screen.settings.system.shortcuts.cancelRecording()
+        screen.expectAnnouncements([])
+        try screen.type("显示延迟")
+        try screen.ui.click("导入预览…")
+        XCTAssertFalse(screen.field.isEnabled)
+        try XCTUnwrap(finish)(nil)
+        screen.expectAnnouncements([])
+        try screen.type("显示延迟")
+        screen.settings.privacy.presentationProtected = true
+        screen.settings.privacy.presentationProtected = false
+        screen.expectAnnouncements([])
+        XCTAssertEqual(before, f.defaults.persistentDomain(forName: f.suite) as NSDictionary?)
+        try screen.type("显示延迟")
+        screen.expectAnnouncements(["全部，共 2 项。第 1 项，显示延迟，窗口预览。"])
+    }
+
     func testRepairSearchExplainsPrerequisitesAndFocusesOnlyFirstMissingPin() throws {
         let f = ShortcutFixture(), apps = ToolApplications()
         defer { f.cleanUp(); apps.clean() }

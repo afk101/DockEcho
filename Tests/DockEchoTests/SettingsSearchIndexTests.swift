@@ -2,6 +2,14 @@ import XCTest
 @testable import DockEcho
 
 final class SettingsSearchIndexTests: XCTestCase {
+    func testSearchAnnouncementsUseStaticSourceNumbersInsteadOfAppNames() throws {
+        for (index, option) in ProjectMenuPreference.recentOptions.enumerated() {
+            let item = try XCTUnwrap(SettingsSearchIndex.item("recent-" + option.id))
+            XCTAssertEqual(item.announcementTitle, "最近项目来源 \(index + 1)")
+        }
+        XCTAssertEqual(SettingsSearchIndex.item("login")?.announcementTitle, "登录时启动")
+    }
+
     func testUniquePublicIDsAndReachableDependencies() {
         let rows = SettingsSearchIndex.items
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)

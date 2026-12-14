@@ -225,9 +225,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
                let row = SettingsSearchLocation(picker, in: detail)?.row {
                 row.scrollToVisible(row.bounds)
             }
-            NSAccessibility.post(element: window, notification: .announcementRequested,
-                                 userInfo: [.announcement: message.isEmpty ? item.label : message,
-                                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            search.announce(message.isEmpty ? item.label : message, in: window)
             return
         }
     }
@@ -533,6 +531,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         if defaults.vsCodeRecentProjectLimit != value { defaults.vsCodeRecentProjectLimit = value }
         refreshControls()
     }
+
+    func windowDidResignKey(_ notification: Notification) { search.cancelFeedback() }
 
     func windowWillClose(_ notification: Notification) {
         search.clear()
