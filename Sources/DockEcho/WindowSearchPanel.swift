@@ -179,6 +179,8 @@ class SearchPanel: NSPanel {
 final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let destination: String
     private let scopeName: String
+    private let locationMode: WindowSearchLocationMode
+    private var titleCounts = [String: Int]()
     let localOnly = WindowSearchPanel.filterButton("仅本屏", key: WindowSearchDefaults.localFilterKey)
     let minimizedOnly = WindowSearchPanel.filterButton("仅最小化", key: WindowSearchDefaults.minimizedFilterKey)
     private(set) var all: [WindowSearchResult] = []
@@ -187,7 +189,9 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     var onChoose: ((WindowSearchResult) -> Void)?
     var onMove: ((WindowSearchResult) -> Void)?
 
-    init(frame: NSRect, frontOnly: Bool, destination: String, moveHere: Bool = false) {
+    init(frame: NSRect, frontOnly: Bool, destination: String, moveHere: Bool = false,
+         locationMode: WindowSearchLocationMode = .off) {
+        self.locationMode = locationMode
         self.destination = destination
         scopeName = frontOnly ? "仅前台应用" : "全部应用"
         let compact = frame.width < WindowSearchLayout.compactWidth
@@ -231,6 +235,8 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         onMove = nil
         all.removeAll()
         filtered.removeAll()
+        titleCounts.removeAll()
+        if locationMode != .off { refreshLocationCells() }
         super.clear()
     }
 
@@ -273,10 +279,48 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         loading = !finished
         all.append(contentsOf: results)
         // Late applications append; they cannot change the window under the selection.
-        filtered.append(contentsOf: matches(results))
-        table.noteNumberOfRowsChanged()
+        let added = matches(results)
+        filtered.append(contentsOf: added)
+        if locationMode == .duplicates, !added.isEmpty {
+            countTitles(added)
+            refreshLocationCells()
+        }
+        if locationMode == .off || added.isEmpty {
+            table.noteNumberOfRowsChanged()
+        } else {
+            // noteNumberOfRowsChanged alone can leave an already visible empty row without a cell.
+            let rows = IndexSet(integersIn: (filtered.count - added.count)..<filtered.count)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                table.insertRows(at: rows, withAnimation: [])
+            }
+        }
         if table.selectedRow == -1 { select(0) }
         updateStatus()
+    }
+
+    private func countTitles(_ results: [WindowSearchResult]) {
+        for result in results { titleCounts[result.displayTitle, default: 0] += 1 }
+    }
+
+    // Paint late twins in place. Never reload the selection or invalidate a pending Return.
+    private func refreshLocationCells() {
+        table.enumerateAvailableRowViews { view, row in
+            guard let cell = view.view(atColumn: 0) as? WindowSearchLocationCell else { return }
+            if self.filtered.indices.contains(row) {
+                self.updateLocation(cell, for: self.filtered[row])
+            } else {
+                cell.show(nil)
+                cell.toolTip = nil
+            }
+        }
+    }
+
+    private func updateLocation(_ cell: WindowSearchLocationCell, for result: WindowSearchResult) {
+        guard cell.diagram.location == nil else { return }
+        if locationMode == .all || titleCounts[result.displayTitle, default: 0] > 1 {
+            cell.show(result.location)
+        }
     }
 
     private func matches(_ results: [WindowSearchResult]) -> [WindowSearchResult] {
@@ -305,6 +349,10 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         scope.stringValue = scopeName
         let previous = selected
         filtered = matches(all)
+        if locationMode == .duplicates {
+            titleCounts.removeAll(keepingCapacity: true)
+            countTitles(filtered)
+        }
         table.reloadData()
         let row = previous.flatMap { result in filtered.firstIndex { $0.window.isSame(as: result.window) } }
         select(row ?? 0)
@@ -330,23 +378,29 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         // AppKit can ask for a stale row during a layout pass; don't expose a different result.
         guard filtered.indices.contains(row) else { return nil }
-        let cell = filtered[row].cell()
+        let result = filtered[row]
+        let slot = locationMode != .off && result.location != nil && !result.window.isMinimized
+        let cell = result.cell(reserveLocation: slot)
         cell.toolTip = cell.textField?.stringValue
+        if let cell = cell as? WindowSearchLocationCell { updateLocation(cell, for: result) }
         return cell
     }
 }
 
 extension WindowSearchResult {
+    fileprivate var displayTitle: String { window.title.isEmpty ? WindowSearchDefaults.untitled : window.title }
+
     /// Search and pins show the same origin and restoration state.
-    @MainActor func cell() -> NSTableCellView {
-        Self.cell(app: app, title: window.title, screenLabel: screenLabel, badge: window.isMinimized ? "已最小化" : nil)
+    @MainActor func cell(reserveLocation: Bool = false) -> NSTableCellView {
+        Self.cell(app: app, title: window.title, screenLabel: screenLabel,
+                  badge: window.isMinimized ? "已最小化" : nil, reserveLocation: reserveLocation)
     }
 
     @MainActor static func cell(app: WindowSearchApp, title name: String, screenLabel: String,
-                                badge: String?) -> NSTableCellView {
+                                badge: String?, reserveLocation: Bool = false) -> NSTableCellView {
         typealias C = WindowSearchLayout
-        let cell = NSTableCellView()
-        let title = NSTextField(labelWithString: name.isEmpty ? "无标题窗口" : name)
+        let cell = reserveLocation ? WindowSearchLocationCell() : NSTableCellView()
+        let title = NSTextField(labelWithString: name.isEmpty ? WindowSearchDefaults.untitled : name)
         title.font = SettingsWindowFont.label
         let detail = NSTextField(labelWithString: "\(app.name)  ·  \(screenLabel)")
         detail.font = .preferredFont(forTextStyle: .callout)
@@ -370,6 +424,13 @@ extension WindowSearchResult {
             marker.font = .preferredFont(forTextStyle: .callout)
             marker.setContentCompressionResistancePriority(.required, for: .horizontal)
             content.addArrangedSubview(marker)
+        }
+        if let row = cell as? WindowSearchLocationCell {
+            row.diagram.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row.diagram.setContentHuggingPriority(.required, for: .horizontal)
+            content.addArrangedSubview(NSView())
+            content.setCustomSpacing(0, after: labels)
+            content.addArrangedSubview(row.diagram)
         }
         cell.textField = title
         cell.imageView = icon
