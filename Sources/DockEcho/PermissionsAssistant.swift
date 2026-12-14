@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// A permission the assistant explains, in the order shown: permissions that need DockEcho
 /// to be quit and reopened come last.
@@ -6,13 +7,12 @@ enum AssistantPermission: CaseIterable {
     case accessibility
     case screenRecording
 
-    /// macOS only applies Screen Recording to a process started after it was granted.
-    var needsRelaunch: Bool { self == .screenRecording }
+    var name: String { self == .accessibility ? "辅助功能" : "屏幕录制" }
 
-    var isGranted: Bool {
+    var impact: String {
         switch self {
-        case .accessibility: return Permissions.accessibility
-        case .screenRecording: return Permissions.screenRecording
+        case .accessibility: return "缺少权限时，窗口列表、移窗和程序坞跟随受限。"
+        case .screenRecording: return "缺少权限时，缩略图改用图标，同屏保留系统程序坞。"
         }
     }
 
@@ -24,7 +24,7 @@ enum AssistantPermission: CaseIterable {
         }
     }
 
-    var title: String { "Allow \(sectionName)" }
+    var title: String { "\(name) · \(sectionName)" }
 
     var symbols: [String] {
         switch self {
@@ -35,74 +35,53 @@ enum AssistantPermission: CaseIterable {
 
     var color: NSColor { self == .accessibility ? .systemBlue : .systemPink }
 
-    var explanation: String {
-        switch self {
-        case .accessibility:
-            return "DockEcho uses it to list the windows of each app, bring the one you pick to the front "
-                + "on the display you are using, close windows from the previews, and follow the real Dock "
-                + "from one display to another."
-        case .screenRecording:
-            return "DockEcho uses it to draw preview thumbnails and, when the same-display option is on, "
-                + "to show the live background in a narrow band behind the copy. Nothing is saved or sent. "
-                + "Without it, previews use app icons and titles, and the original Dock stays visible."
-        }
-    }
-
     var steps: [String] {
+        let settings = "在“隐私与安全性”中找到 \(sectionName)，打开 DockEcho。"
         switch self {
         case .accessibility:
             return [
-                "Click Open System Settings. macOS adds DockEcho to the list (and may show its own alert: you can close it).",
-                "In Privacy & Security › \(sectionName), turn DockEcho on. Your password may be asked.",
-                "DockEcho is not in the list? Click + and choose DockEcho.app. It is on but not detected? "
-                    + "Remove it with −, then add it again.",
+                "需要授权时，点“申请并打开系统设置”。macOS 可能会显示提示。",
+                settings,
+                "若列表里没有 DockEcho，点 + 添加应用。返回后重新检查。",
             ]
         case .screenRecording:
             return [
-                "Click Open System Settings. macOS adds DockEcho to the list.",
-                "In Privacy & Security › \(sectionName), turn DockEcho on.",
-                "macOS then offers to quit DockEcho: choose Later, and click Quit & Reopen below.",
+                "需要授权时，点“申请并打开系统设置”。",
+                settings,
+                "按照系统提示退出并重新打开 DockEcho，或稍后手动重开。",
             ]
         }
     }
 
-    func requestAndOpenSettings() {
+    func requestAndOpenSettings(using actions: PermissionActions) {
         switch self {
-        case .accessibility:
-            Permissions.requestAccessibility()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Permissions.openAccessibilitySettings() }
-        case .screenRecording:
-            Permissions.requestScreenRecording()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Permissions.openScreenRecordingSettings() }
+        case .accessibility: actions.requestAccessibility()
+        case .screenRecording: _ = actions.requestRecording()
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PermissionStatusText.settingsDelay) { actions.open(self) }
     }
 }
 
 /// First-launch window: a welcome page, then one page per missing permission.
+@MainActor
 final class PermissionsAssistant: NSObject, NSWindowDelegate {
     private static let hideKey = "hidePermissionsAssistant"
     private static let size = NSSize(width: 600, height: 570)
 
-    static var missingPermissions: [AssistantPermission] {
-        AssistantPermission.allCases.filter { !$0.isGranted }
-    }
-
-    /// Shown at launch while a permission is missing, unless the user opted out.
-    static var shouldShowAtLaunch: Bool {
-        !UserDefaults.standard.bool(forKey: hideKey) && !missingPermissions.isEmpty
-    }
-
-    private enum Page {
-        case welcome
-        case permission(AssistantPermission)
+    /// A startup suggestion uses the system reports, not title visibility or past captures.
+    static func missingAtLaunch(status: PermissionStatus, defaults: UserDefaults) -> [AssistantPermission] {
+        guard !defaults.bool(forKey: hideKey) else { return [] }
+        status.refresh()
+        return AssistantPermission.allCases.filter { status.snapshot.reported($0) != true }
     }
 
     var onClose: (() -> Void)?
 
-    private let permissions: [AssistantPermission]
-    private let pages: [Page]
+    private var permissions = AssistantPermission.allCases
     private var index = 0
-    private var timer: Timer?
+    private let status: PermissionStatus
+    private let defaults: UserDefaults
+    private var observation: AnyCancellable?
 
     private let window: NSWindow
 
@@ -123,21 +102,19 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     private let mock = SettingsMockView()
     private let stepsLabel = NSTextField(wrappingLabelWithString: "")
     private let statusIcon = NSImageView()
-    private let statusLabel = NSTextField(labelWithString: "")
-    private let openButton = NSButton(title: "Open System Settings", target: nil, action: nil)
+    private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let openButton = NSButton(title: "申请并打开系统设置…", target: nil, action: nil)
+    private let recheckButton = NSButton(title: PermissionStatusText.recheck, target: nil, action: nil)
+    private let relaunchButton = NSButton(title: "退出并重新打开", target: nil, action: nil)
 
     // Footer
-    private let hideCheckbox = NSButton(checkboxWithTitle: "Don't show at launch", target: nil, action: nil)
-    private let backButton = NSButton(title: "Back", target: nil, action: nil)
-    private let nextButton = NSButton(title: "Next", target: nil, action: nil)
+    private let hideCheckbox = NSButton(checkboxWithTitle: "启动时不再显示", target: nil, action: nil)
+    private let backButton = NSButton(title: "上一步", target: nil, action: nil)
+    private let nextButton = NSButton(title: "下一步", target: nil, action: nil)
 
-    /// Missing permissions only; all of them when opened from the menu with nothing missing.
-    init(requesting permission: AssistantPermission? = nil) {
-        // A window search only needs Accessibility. Do not probe screen recording for it.
-        let missing = permission.map { [$0] } ?? Self.missingPermissions
-        permissions = missing.isEmpty ? AssistantPermission.allCases : missing
-        pages = [.welcome] + permissions.map { .permission($0) }
-        if permission != nil { index = 1 }
+    init(status: PermissionStatus, defaults: UserDefaults) {
+        self.status = status
+        self.defaults = defaults
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
@@ -146,17 +123,21 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         window.delegate = self
         buildContent()
         render()
+        observation = status.$snapshot.sink { [weak self] in self?.refreshStatus($0) }
     }
 
-    func show() {
+    /// The status menu offers both pages; a window search asks only about Accessibility.
+    func show(permissions: [AssistantPermission], welcome: Bool) {
+        guard !permissions.isEmpty else { return }
+        if self.permissions != permissions || !welcome {
+            self.permissions = permissions
+            index = welcome ? 0 : 1
+            render()
+        }
+        refresh()
         if !window.isVisible { centerOnScreen() }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        if timer == nil {
-            let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refreshStatus() }
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
-        }
     }
 
     /// Exactly centered on the screen with the menu bar (NSWindow.center() sits higher).
@@ -168,8 +149,6 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        timer?.invalidate()
-        timer = nil
         onClose?()
     }
 
@@ -192,11 +171,16 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         separator.boxType = .separator
         content.addSubview(separator)
 
-        hideCheckbox.frame = NSRect(x: 32, y: 530, width: 240, height: 20)
-        hideCheckbox.state = UserDefaults.standard.bool(forKey: Self.hideKey) ? .on : .off
+        hideCheckbox.frame = NSRect(x: 32, y: 530, width: 160, height: 20)
+        hideCheckbox.state = defaults.bool(forKey: Self.hideKey) ? .on : .off
         hideCheckbox.target = self
         hideCheckbox.action = #selector(toggleHide)
         content.addSubview(hideCheckbox)
+
+        relaunchButton.frame = NSRect(x: 185, y: 524, width: 133, height: 30)
+        relaunchButton.target = self
+        relaunchButton.action = #selector(relaunch)
+        content.addSubview(relaunchButton)
 
         backButton.frame = NSRect(x: width - 32 - 140 - 8 - 90, y: 524, width: 90, height: 30)
         backButton.bezelStyle = .rounded
@@ -257,7 +241,7 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         view.addSubview(counterLabel)
 
         titleLabel.frame = NSRect(x: 104, y: 48, width: 470, height: 30)
-        titleLabel.font = .systemFont(ofSize: 22, weight: .bold)
+        titleLabel.font = .systemFont(ofSize: 19, weight: .bold)
         titleLabel.lineBreakMode = .byTruncatingTail
         view.addSubview(titleLabel)
 
@@ -269,17 +253,22 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         mock.frame = NSRect(x: 32, y: 158, width: 536, height: 196)
         view.addSubview(mock)
 
-        stepsLabel.frame = NSRect(x: 32, y: 366, width: 536, height: 96)
+        stepsLabel.frame = NSRect(x: 32, y: 366, width: 536, height: 82)
         view.addSubview(stepsLabel)
 
-        statusIcon.frame = NSRect(x: 32, y: 476, width: 18, height: 18)
+        statusIcon.frame = NSRect(x: 32, y: 459, width: 18, height: 18)
         statusIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         view.addSubview(statusIcon)
-        statusLabel.frame = NSRect(x: 56, y: 477, width: 310, height: 18)
+        statusLabel.frame = NSRect(x: 56, y: 450, width: 245, height: 48)
         statusLabel.font = .systemFont(ofSize: 13, weight: .medium)
         view.addSubview(statusLabel)
 
-        openButton.frame = NSRect(x: width - 32 - 200, y: 470, width: 200, height: 30)
+        recheckButton.frame = NSRect(x: 302, y: 455, width: 89, height: 30)
+        recheckButton.target = self
+        recheckButton.action = #selector(recheck)
+        view.addSubview(recheckButton)
+
+        openButton.frame = NSRect(x: 398, y: 455, width: 170, height: 30)
         openButton.bezelStyle = .rounded
         openButton.target = self
         openButton.action = #selector(openSettings)
@@ -289,17 +278,21 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
     // MARK: Pages
 
     private var currentPermission: AssistantPermission? {
-        if case .permission(let p) = pages[index] { return p }
-        return nil
+        index == 0 ? nil : permissions[index - 1]
+    }
+
+    private func refresh(recheck: Bool = false) {
+        status.refresh(recheck: recheck, includeScreen: permissions.contains(.screenRecording))
     }
 
     private func render() {
         backButton.isHidden = index == 0
+        relaunchButton.isHidden = currentPermission != .screenRecording
         guard let page = currentPermission else {
             window.title = "Welcome to DockEcho"
             welcomeView.isHidden = false
             permissionView.isHidden = true
-            nextButton.title = "Next"
+            nextButton.title = "下一步"
             return
         }
         window.title = "DockEcho Permissions"
@@ -310,14 +303,13 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         iconView.image = page.symbols.lazy.compactMap {
             NSImage(systemSymbolName: $0, accessibilityDescription: page.sectionName)
         }.first
-        let number = (permissions.firstIndex(of: page) ?? 0) + 1
         counterLabel.stringValue = permissions.count > 1
-            ? "PERMISSION \(number) OF \(permissions.count)" : "PERMISSION"
+            ? "PERMISSION \(index) OF \(permissions.count)" : "PERMISSION"
         titleLabel.stringValue = page.title
-        explanationLabel.stringValue = page.explanation
         mock.sectionTitle = page.sectionName
         stepsLabel.attributedStringValue = numbered(page.steps)
-        refreshStatus()
+        nextButton.title = index < permissions.count ? "下一步" : "完成"
+        refreshStatus(status.snapshot)
     }
 
     private func numbered(_ steps: [String]) -> NSAttributedString {
@@ -333,24 +325,14 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
         ])
     }
 
-    /// Live status of the current permission, and the label of the main button.
-    private func refreshStatus() {
+    private func refreshStatus(_ snapshot: PermissionSnapshot) {
         guard let page = currentPermission else { return }
-        let granted = page.isGranted
-        if granted {
-            setStatus("checkmark.circle.fill", .systemGreen, "Access granted")
-        } else if page.needsRelaunch {
-            setStatus("arrow.clockwise.circle.fill", .systemOrange, "Turn it on, then quit and reopen DockEcho")
-        } else {
-            setStatus("clock.fill", .systemOrange, "Waiting for access…")
-        }
-        mock.isGranted = granted
-
-        if index < pages.count - 1 {
-            nextButton.title = "Next"
-        } else {
-            nextButton.title = page.needsRelaunch && !granted ? "Quit & Reopen" : "Done"
-        }
+        let confirmed = snapshot.confirmed(page)
+        relaunchButton.isHidden = page != .screenRecording || confirmed || snapshot.protected
+        explanationLabel.stringValue = snapshot.guidance(page)
+        setStatus(confirmed ? "checkmark.circle.fill" : "info.circle", confirmed ? .systemGreen : .labelColor,
+                  "\(snapshot.report(page))\n\(snapshot.result(page))")
+        mock.isGranted = confirmed
     }
 
     private func setStatus(_ symbol: String, _ color: NSColor, _ text: String) {
@@ -361,29 +343,34 @@ final class PermissionsAssistant: NSObject, NSWindowDelegate {
 
     // MARK: Actions
 
-    @objc private func openSettings() { currentPermission?.requestAndOpenSettings() }
+    @objc private func openSettings() { currentPermission?.requestAndOpenSettings(using: status.actions) }
+
+    @objc private func recheck() { refresh(recheck: true) }
+
+    @objc private func relaunch() {
+        guard currentPermission == .screenRecording else { return }
+        Relauncher.quitAndReopen()
+    }
 
     @objc private func toggleHide() {
-        UserDefaults.standard.set(hideCheckbox.state == .on, forKey: Self.hideKey)
+        defaults.set(hideCheckbox.state == .on, forKey: Self.hideKey)
     }
 
     @objc private func back() {
         guard index > 0 else { return }
         index -= 1
+        if currentPermission != nil { refresh() }
         render()
     }
 
     @objc private func next() {
-        if index < pages.count - 1 {
+        if index < permissions.count {
             index += 1
+            refresh()
             render()
             return
         }
-        if let page = currentPermission, page.needsRelaunch, !page.isGranted {
-            Relauncher.quitAndReopen()
-        } else {
-            window.close()
-        }
+        window.close()
     }
 }
 
@@ -405,30 +392,13 @@ private final class FlippedView: NSView {
 }
 
 /// A miniature System Settings window: Privacy & Security selected, the permission's list,
-/// and DockEcho's switch turning on and off under the pointer.
+/// and a static illustration that never blinks to “on” while access is unconfirmed.
 final class SettingsMockView: NSView {
     var sectionTitle = "" { didSet { needsDisplay = true } }
     /// Once access is granted, the switch stays on.
     var isGranted = false { didSet { if isGranted != oldValue { needsDisplay = true } } }
 
-    private var blinkOn = false
-    private var timer: Timer?
-
     override var isFlipped: Bool { true }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        timer?.invalidate()
-        timer = nil
-        guard window != nil else { return }
-        let t = Timer(timeInterval: 1.1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.blinkOn.toggle()
-            if !self.isGranted { self.needsDisplay = true }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
-    }
 
     override func draw(_ dirtyRect: NSRect) {
         let b = bounds.insetBy(dx: 1, dy: 1)
@@ -474,7 +444,7 @@ final class SettingsMockView: NSView {
         let right = b.maxX - 14
         text("‹   " + sectionTitle, NSPoint(x: x0, y: b.minY + 28), size: 13, weight: .bold,
              color: .labelColor, width: right - x0)
-        text("Allow the applications below:", NSPoint(x: x0, y: b.minY + 52), size: 11,
+        text("操作示意，并非实际系统设置", NSPoint(x: x0, y: b.minY + 52), size: 11,
              color: .secondaryLabelColor, width: right - x0)
 
         let list = NSRect(x: x0, y: b.minY + 74, width: right - x0, height: 94)
@@ -502,7 +472,7 @@ final class SettingsMockView: NSView {
         text("DockEcho", NSPoint(x: row2.minX + 38, y: row2.midY - 8), size: 12, weight: .semibold,
              color: .labelColor, width: 200)
         let switchCenter = NSPoint(x: row2.maxX - 26, y: row2.midY)
-        drawSwitch(center: switchCenter, on: isGranted || blinkOn)
+        drawSwitch(center: switchCenter, on: isGranted)
 
         // + − buttons
         NSColor.separatorColor.setFill()

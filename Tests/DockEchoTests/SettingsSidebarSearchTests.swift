@@ -74,6 +74,28 @@ private final class SearchSettingsUI {
 
 @MainActor
 final class SettingsSidebarSearchTests: XCTestCase {
+    func testPermissionSearchFocusAndRecheckNeverApplyASetting() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        let status = screen.settings.permissions
+        _ = try screen.type("权限状态")
+        try screen.key("\u{1b}", 53)
+        XCTAssertTrue(screen.field.stringValue.isEmpty)
+        for query in ["权限状态", "辅助功能", "屏幕录制"] {
+            let location = try screen.find(query, at: PermissionStatusText.searchKey, page: .general, in: f)
+            let button = try XCTUnwrap(location.control as? NSButton)
+            XCTAssertEqual(button.title, "重新检查")
+            XCTAssertTrue(screen.window.firstResponder === button)
+        }
+        status.thumbnailSucceeded()
+        try screen.key(" ", 49)
+        XCTAssertEqual(status.snapshot.thumbnail, .earlier)
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+    }
+
     func testCopyStatusSearchKeepsTheChosenScreenAndNeverEnablesIt() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

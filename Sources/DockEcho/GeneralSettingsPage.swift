@@ -47,6 +47,7 @@ struct GeneralSettingsPage: View {
                                isOn: $keepSize)
                     .disabled(!recoveryEnabled)
             }
+            PermissionStatusGroup(status: settings.permissions)
         }
     }
 }
@@ -171,5 +172,49 @@ struct FitExceptionSettings: View {
         exceptions = FitExceptions(defaults)
         expanded = exceptions?.bundleIDs.isEmpty == false
         feedback = saved ? nil : "名单已变更，请核对后重试。"
+    }
+}
+
+@MainActor
+private struct PermissionStatusGroup: View {
+    @ObservedObject var status: PermissionStatus
+
+    var body: some View {
+        SettingsGroup {
+            HStack {
+                Text(PermissionStatusText.title).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                SettingsButton(title: PermissionStatusText.recheck) { status.refresh(recheck: true) }
+                    .fixedSize()
+            }
+            .padding(.vertical, SettingsWindowLayout.rowSpacing)
+            ForEach(AssistantPermission.allCases, id: \.self) { permission in
+                Divider()
+                row(permission)
+            }
+        }
+        .settingsSearchTarget(PermissionStatusText.searchKey)
+        .onAppear { status.refresh() }
+    }
+
+    private func row(_ permission: AssistantPermission) -> some View {
+        let snapshot = status.snapshot
+        return VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+            HStack(spacing: SettingsWindowLayout.iconGap) {
+                Text(permission.name).fontWeight(.medium)
+                Text(snapshot.report(permission)).font(.callout)
+                Spacer()
+                SettingsButton(title: PermissionStatusText.settings,
+                               label: "打开\(permission.name)系统设置") {
+                    status.actions.open(permission)
+                }.fixedSize()
+            }
+            Label(snapshot.result(permission),
+                  systemImage: snapshot.confirmed(permission) ? "checkmark.circle" : "info.circle")
+                .font(.callout)
+            Text(snapshot.guidance(permission)).font(.callout).foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
 }

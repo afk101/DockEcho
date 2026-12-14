@@ -10,6 +10,7 @@ struct DockEchoSettings {
     let previews: PreviewPreferences
     let privacy: PreviewPrivacy
     let folders: FolderPreviewPreferences
+    var permissions: PermissionStatus
     let system: SystemSettingsGroups
     let setMoveEnabled: (Bool) -> Void
 }
@@ -91,6 +92,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     func show() {
         if !window.isVisible {
             refreshControls()
+            if categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .general) { settings.permissions.refresh() }
             if categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .displays) { showDetail(.displays) }
             settings.system.login.refresh()
             settings.system.shortcuts.refreshAvailability()

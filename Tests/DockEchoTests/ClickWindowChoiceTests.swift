@@ -201,6 +201,9 @@ private final class ChoiceWindows {
         defer { c.hideNow() }
         c.canReadChoice = { true }
         c.resolveChoice = source.request
+        let status = PermissionStatus(privacy: c.privacy, reports: { _ in (true, true) }, probe: { $0(true) })
+        status.refresh()
+        c.onThumbnailSuccess = status.thumbnailSucceeded
         var focused = [AXUIElement](), allowed: (() -> Bool)?
         c.focusChoice = { info, check in focused.append(info.element); allowed = check }
         var panel: PreviewPanel?
@@ -222,10 +225,12 @@ private final class ChoiceWindows {
         let pixel = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         deliveries[0](12, pixel)
+        XCTAssertEqual(status.snapshot.thumbnail, .unverified)
         retired.onSelect?(false)
         XCTAssertTrue(thumb.image === initial)
         XCTAssertTrue(c.isChoosing)
         deliveries[1](12, pixel)
+        XCTAssertTrue(status.snapshot.confirmed(.screenRecording))
         XCTAssertFalse(thumb.image === initial)
         source.live = [source.a, source.replacement]
         current.onSelect?(false)

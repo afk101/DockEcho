@@ -29,6 +29,7 @@ enum DockHover {
 final class PreviewController {
     typealias Capture = ([CGWindowID], CGFloat, @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>?
     private let capture: Capture?
+    var onThumbnailSuccess: (() -> Void)?
     private let defaults: UserDefaults
     private var choice: ClickWindowChoice?
     private var choiceObservers = Set<AnyCancellable>()
@@ -348,8 +349,9 @@ final class PreviewController {
             guard let self, current(), let window = windows.first(where: { $0.windowID == id }) else { return false }
             return self.validateVisible([window])
         }
-        let deliver: (CGWindowID, CGImage) -> Void = { id, image in
+        let deliver: (CGWindowID, CGImage) -> Void = { [weak self] id, image in
             guard allowed(id) else { return }
+            self?.onThumbnailSuccess?()
             receive(id, image)
         }
         let ids = windows.map(\.windowID)

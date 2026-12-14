@@ -25,8 +25,12 @@ extension DockEchoSettings {
         let privacy = privacy ?? PreviewPrivacy(defaults: defaults) { _ in
             [PreviewPrivacyDisplay(id: "SAMPLE", name: "示例屏幕", frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))]
         }
+        let actions = PermissionActions(accessibilityAvailable: { XCTFail("AX access"); return false },
+            requestAccessibility: { XCTFail("AX request") }, requestRecording: { XCTFail("recording request"); return false },
+            open: { _ in XCTFail("open System Settings") })
         return Self(controller: controller, previews: PreviewPreferences(defaults: defaults),
                     privacy: privacy, folders: FolderPreviewPreferences(defaults: defaults),
+                    permissions: PermissionStatus(privacy: privacy, reports: { _ in (false, false) }, probe: { $0(nil) }, actions: actions),
                     system: SystemSettingsGroups(login: LoginItemSettings(service: login),
                                                  updates: updates, shortcuts: manager),
                     setMoveEnabled: { defaults.set($0, forKey: GeneralPreference.openOnClickedDisplay.key) })

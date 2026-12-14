@@ -33,6 +33,8 @@ enum SettingsSearchIndex {
         add("undo-limit", .general, "跨屏移动", "撤销时限", "秒 时间", after: "undo")
         add("offscreen", .general, "屏外窗口", "启用找回屏外窗口", "移回 丢失 显示器 断开")
         add("keep-size", .general, "屏外窗口", "只找回能保留原大小的窗口", "不缩小", after: "offscreen")
+        add(PermissionStatusText.searchKey, .general, "", PermissionStatusText.title,
+            "辅助功能 屏幕录制 录屏 重新检查 Accessibility Screen Recording")
         add("export", .general, "迁移通用设置", "保存到本机", "导出设置 JSON 备份")
         add("import", .general, "迁移通用设置", "从文件导入", "导入预览 JSON 恢复")
 

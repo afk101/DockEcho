@@ -12,3 +12,13 @@ enum LoginItemConstants {
     static let legacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.users?LoginItems")!
     static let usersPane = URL(fileURLWithPath: "/System/Library/PreferencePanes/Accounts.prefPane")
 }
+
+enum PermissionStatusText {
+    static let title = "权限状态"
+    static let searchKey = "permission-status"
+    static let recheck = "重新检查"
+    static let settings = "系统设置…"
+    static let coalescingInterval: TimeInterval = 1
+    static let probeDeadline: TimeInterval = 1
+    static let settingsDelay: TimeInterval = 0.3
+}

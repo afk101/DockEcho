@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller: DockController(realDock: realDock, privacy: previews.privacy),
         previews: previews.preferences, privacy: previews.privacy,
         folders: folderPreviews.preferences,
+        permissions: PermissionStatus(privacy: previews.privacy),
         system: SystemSettingsGroups(login: LoginItemSettings(service: .system),
                                      updates: ReleaseSettings(), shortcuts: DockEchoShortcuts()),
         setMoveEnabled: { WindowMover.isEnabled = $0 }
@@ -17,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: DockController { settings.controller }
     private lazy var settingsWindow = DockEchoSettingsWindow(settings: settings)
     private lazy var windowSearch = WindowSearchController(defaults: controller.defaults, privacy: settings.privacy) {
-        [weak self] in self?.showAssistant(requesting: .accessibility)
+        [weak self] in self?.showAssistant(permissions: [.accessibility], welcome: false)
     }
     private lazy var menuSearch = MenuSearchController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
@@ -30,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var undoItem: NSMenuItem?
     private let idleSleep: IdleSleepSession
     private var idleSleepItem: NSMenuItem?
-    private let permissionState: () -> (accessibility: Bool, recording: Bool)
+    private var permissionObservation: AnyCancellable?
     private let notifications: NotificationCenter
     private var commandsStarted = false
     private let realDock = RealDockWatcher()
@@ -51,8 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let displayItem = NSMenuItem(title: GeneralPreference.openOnClickedDisplay.title, action: nil, keyEquivalent: "")
     private let fitItem = NSMenuItem(title: GeneralPreference.keepWindowsClearOfDock.title, action: nil, keyEquivalent: "")
     private let accessItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let accessibilityItem = NSMenuItem(title: "Accessibility…", action: nil, keyEquivalent: "")
-    private let screenRecordingItem = NSMenuItem(title: "Screen Recording…", action: nil, keyEquivalent: "")
+    private var permissionRows = [(permission: AssistantPermission, status: NSMenuItem)]()
 
     private let trayItem = NSMenuItem(title: FileTrayConstants.menuTitle, action: nil, keyEquivalent: "")
     private let pinsItem = NSMenuItem(title: WindowPinDefaults.menuTitle, action: nil, keyEquivalent: "")
@@ -68,13 +68,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
          offscreen: OffscreenController? = nil, moveUndo: MoveUndo? = nil,
          idleSleep: IdleSleepSession? = nil,
          presentMoveNotice: @escaping @MainActor (MoveUndoPanel) -> Void = { $0.orderFrontRegardless() },
-         permissionState: @escaping () -> (Bool, Bool) = { (Permissions.accessibility, Permissions.screenRecording) }) {
+         permissionState: (() -> (Bool, Bool))? = nil) {
         self.idleSleep = idleSleep ?? IdleSleepSession()
         self.presentMoveNotice = presentMoveNotice
         self.notifications = notifications
-        self.permissionState = permissionState
         super.init()
         if let settings { self.settings = settings }
+        if let permissionState {
+            self.settings.permissions = PermissionStatus(privacy: self.settings.privacy, reports: { includeScreen in
+                let (ax, recording) = permissionState()
+                return (ax, includeScreen ? recording : nil)
+            }, probe: { $0(nil) }, actions: self.settings.permissions.actions)
+        }
         if let windowSearch { self.windowSearch = windowSearch }
         if let menuSearch { self.menuSearch = menuSearch }
         if let windowPins { self.windowPins = windowPins }
@@ -87,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.applicationIconImage = Logo.image(size: 512)
 
         previews.windowPins = windowPins
+        previews.onThumbnailSuccess = { [weak self] in self?.settings.permissions.thumbnailSucceeded() }
         controller.previews = previews
         controller.folderPreviews = folderPreviews
         controller.onHover = { [weak self] hover in self?.routeHover(hover) }
@@ -110,7 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         focusedMove.reservations = previews.windowPairs.reservations
         fitter.start()
         // Missing permissions are explained in a window rather than with bare system prompts.
-        if PermissionsAssistant.shouldShowAtLaunch { showPermissionsAssistant() }
+        let missing = PermissionsAssistant.missingAtLaunch(status: settings.permissions, defaults: controller.defaults)
+        if !missing.isEmpty { showAssistant(permissions: missing) }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.menu = startCommands()
@@ -220,16 +227,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configure(previewsItem, #selector(togglePreviews))
         mainMenu.addItem(previewsItem)
 
-        let permissions = NSMenu(title: "Permissions")
-        add(permissions, "Permissions Assistant…", #selector(showPermissionsAssistant))
-        permissions.addItem(.separator())
-        configure(accessibilityItem, #selector(openAccessibility))
-        permissions.addItem(accessibilityItem)
-        configure(screenRecordingItem, #selector(openScreenRecording))
-        permissions.addItem(screenRecordingItem)
-        let permissionsRoot = NSMenuItem(title: "Permissions", action: nil, keyEquivalent: "")
-        permissionsRoot.submenu = permissions
+        let permissionsMenu = NSMenu(title: "Permissions")
+        add(permissionsMenu, "Permissions Assistant…", #selector(showPermissionsAssistant))
+        add(permissionsMenu, PermissionStatusText.recheck, #selector(recheckPermissions))
+        for permission in AssistantPermission.allCases {
+            permissionsMenu.addItem(.separator())
+            let status = add(permissionsMenu, "", #selector(showPermissionDetails(_:)))
+            status.representedObject = permission
+            status.toolTip = "查看\(permission.name)说明"
+            permissionRows.append((permission, status))
+            let action = permission == .accessibility ? #selector(openAccessibility) : #selector(openScreenRecording)
+            add(permissionsMenu, "申请\(permission.name)…", action).toolTip = permission.sectionName
+        }
+        let permissionsRoot = NSMenuItem(title: permissionsMenu.title, action: nil, keyEquivalent: "")
+        permissionsRoot.submenu = permissionsMenu
         mainMenu.addItem(permissionsRoot)
+        permissionObservation = settings.permissions.$snapshot.sink { [weak self] in self?.showPermissionStatus($0) }
 
         mainMenu.addItem(.separator())
         diagnosticsItem = add(mainMenu, "Copy Diagnostics", #selector(copyDiagnostics))
@@ -271,7 +284,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
         runningMenu.removeAllItems()
         // A retained menu must release the reusable command rows before the next startCommands.
-        accessibilityItem.menu?.removeAllItems()
+        permissionObservation = nil
+        permissionRows.first?.status.menu?.removeAllItems()
+        permissionRows.removeAll()
         controller.panels.pinSetMenu.retireStatusItem()
         mainMenu.removeAllItems()
         idleSleepItem = nil
@@ -351,13 +366,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         moveUndo.settingsChanged()
         refreshCommands()
         updateCopyStatusItem()
-        let access = permissionState()
-        accessItem.title = "⚠️ Grant \(Permissions.accessibilityName) Access…"
-        accessItem.isHidden = access.accessibility || [displayItem, fitItem, previewsItem].allSatisfy { $0.state == .off }
-        accessibilityItem.title = "\(Permissions.accessibilityName)…"
-        accessibilityItem.state = access.accessibility ? .on : .off
-        screenRecordingItem.state = access.recording ? .on : .off
+        settings.permissions.refresh()
+        // Avoid moving the main menu's action targets when a late AX reply arrives.
+        let snapshot = settings.permissions.snapshot
+        accessItem.title = "检查辅助功能权限…"
+        let needsAttention = snapshot.accessibility == false || snapshot.dockRead == .unavailable
+        accessItem.isHidden = !needsAttention || [displayItem, fitItem, previewsItem].allSatisfy { $0.state == .off }
     }
+
+    private func showPermissionStatus(_ snapshot: PermissionSnapshot) {
+        for (permission, item) in permissionRows {
+            let title = "\(permission.name) · \(snapshot.report(permission)) · \(snapshot.result(permission))"
+            let detail = snapshot.guidance(permission)
+            let label = NSMutableAttributedString(string: title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
+            label.append(NSAttributedString(string: "\n" + detail, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.secondaryLabelColor
+            ]))
+            item.title = title
+            item.attributedTitle = label
+            item.setAccessibilityLabel(title + "，" + detail)
+            item.state = snapshot.confirmed(permission) ? .on : .off
+        }
+    }
+
+    @objc private func showPermissionDetails(_ sender: NSMenuItem) {
+        guard let permission = sender.representedObject as? AssistantPermission else { return }
+        showAssistant(permissions: [permission], welcome: false)
+    }
+
+    @objc private func recheckPermissions() { settings.permissions.refresh(recheck: true) }
 
     private func refreshIdleSleep() {
         let defaults = controller.defaults
@@ -575,27 +613,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.panels.launchPanel.show()
     }
 
-    @objc private func showPermissionsAssistant() { showAssistant(requesting: nil) }
+    @objc private func showPermissionsAssistant() { showAssistant(permissions: AssistantPermission.allCases) }
 
-    private func showAssistant(requesting permission: AssistantPermission?) {
-        if let assistant {
-            assistant.show()
-            return
+    private func showAssistant(permissions: [AssistantPermission], welcome: Bool = true) {
+        if assistant == nil {
+            assistant = PermissionsAssistant(status: settings.permissions, defaults: controller.defaults)
+            assistant?.onClose = { [weak self] in self?.assistant = nil }
         }
-        let newAssistant = PermissionsAssistant(requesting: permission)
-        newAssistant.onClose = { [weak self] in self?.assistant = nil }
-        assistant = newAssistant
-        newAssistant.show()
+        assistant?.show(permissions: permissions, welcome: welcome)
     }
 
     @objc private func openAccessibility() {
-        if !Permissions.accessibility { Permissions.requestAccessibility() }
-        Permissions.openAccessibilitySettings()
+        let status = settings.permissions
+        // Keep the explicit request's existing runtime check out of the status display.
+        let available = controller.defaults.presentationProtected
+            ? status.snapshot.accessibility == true : status.actions.accessibilityAvailable()
+        if !available { status.actions.requestAccessibility() }
+        status.actions.open(.accessibility)
     }
 
     @objc private func openScreenRecording() {
         // The system prompt only appears once; after that, the settings pane is the way.
-        if !Permissions.requestScreenRecording() { Permissions.openScreenRecordingSettings() }
+        let actions = settings.permissions.actions
+        if !actions.requestRecording() { actions.open(.screenRecording) }
     }
 
     /// Copies a description of the displays and copies, to help diagnose display problems.

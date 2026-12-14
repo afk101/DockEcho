@@ -313,7 +313,7 @@ See [native views, sampling rules and local checks](.scratch/dockecho-suite/over
   display whose copy was clicked, its main window is moved and centered there (shrunk if
   needed); if it already has one there, that window is raised. For an app being launched,
   DockEcho waits up to 15 s for its first window. Needs Accessibility access; the menu shows
-  a "Grant … Access" item when the permission is missing.
+  **检查辅助功能权限…** when macOS has not confirmed access.
 
 ## Recover one offscreen window
 
@@ -398,24 +398,35 @@ Permissions:
 - **Screen Recording** (for the thumbnails): without it, each window shows its app icon and
   title instead. On recent macOS versions the system may ask again from time to time to
   confirm this access.
-- Both are under Menu > Permissions; the menu uses the name of your macOS version.
+- **通用 → 权限状态**, the **Permissions** menu and the assistant show the same information.
+
+### Check permissions without requesting them
+
+Press **⌘F** in Settings and type **权限状态**, **辅助功能** or **屏幕录制**. Press Return,
+then Space on **重新检查**. The first line shows what macOS reports. The next line
+shows the result of reading the Dock or of a normal preview. An inconclusive Dock
+read is **未知** (unknown), even if macOS reports access. A checkmark requires both
+a positive report and a successful check or preview.
+
+Rechecking or returning to DockEcho after changing settings puts an earlier thumbnail
+success in the past (**本次运行曾生成缩略图，当前未验证**). To verify it again, hover
+over an app with a window and thumbnail previews enabled. The check itself never
+reads other apps’ window titles, captures pixels, starts a backdrop, asks for access
+or restarts DockEcho. During presentation protection it only reads system reports.
+These observations are not saved or transferred.
 
 ### Permissions assistant
-When a permission is missing at launch, DockEcho opens a window, centered on the screen,
-instead of firing system prompts. It starts with a welcome page (the DockEcho icon, name,
-credits and version), followed by one page per missing permission, each with what it is used for, a miniature
-of the System Settings list showing DockEcho's switch, the steps, a live status (granted /
-waiting) and an Open System Settings button. **Next** goes to the following page.
-Screen Recording, which macOS only applies after the app is quit and reopened, comes last:
-its page ends with **Quit & Reopen**. "Don't show at launch" turns the window off; it can
-always be opened again from Menu > Permissions > Permissions Assistant…, or from the
-"Grant … Access" item shown in the menu when a needed permission is missing.
+
+If macOS has not confirmed a permission at launch, the assistant explains it unless
+you selected **启动时不再显示**. Open **Permissions → Permissions Assistant…** for
+both pages or select a status row for one. **系统设置…** in General opens the
+corresponding pane only. Use **申请…** in the menu or **申请并打开系统设置…** in the
+assistant to request access. If macOS asks you to reopen DockEcho, use the separate
+**退出并重新打开** button or reopen it yourself. **完成** just closes the assistant.
 
 ### If a permission is granted but DockEcho does not see it
-The checkmarks in Menu > Permissions reflect what actually works: DockEcho reads the Dock's
-accessibility tree, and counts Screen Recording as granted once a capture has succeeded,
-instead of trusting only what macOS reports (on macOS 27 and with rebuilt apps, the two can
-disagree). Menu > Copy Diagnostics shows both values.
+A system report can disagree with a real operation, especially after a rebuild.
+**Copy Diagnostics** is a separate, explicit check of runtime access.
 
 First, make sure DockEcho runs from `/Applications` (`./build.sh --install`). The other
 usual cause is the signature. macOS ties these permissions to the app's signature; an
