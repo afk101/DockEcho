@@ -3,6 +3,25 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewPreferencesTests: XCTestCase {
+    func testMinimizeIsOptInAndRemembersTheDisplayChoiceWhenDisabled() throws {
+        let name = "DockEcho.PreviewMinimize." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: PreviewDefaults.originalFirst)
+        let preferences = PreviewPreferences(defaults: defaults)
+        XCTAssertFalse(preferences.minimizeEnabled)
+        XCTAssertEqual(preferences.minimizeVisibility, .hover)
+        preferences.minimizeEnabled = true
+        preferences.minimizeVisibility = .always
+        preferences.minimizeEnabled = false
+        let reopened = PreviewPreferences(defaults: defaults)
+        XCTAssertFalse(reopened.minimizeEnabled)
+        XCTAssertEqual(reopened.minimizeVisibility, .always)
+        XCTAssertTrue(reopened.originalFirst)
+        defaults.set("invalid", forKey: PreviewDefaults.minimizeVisibility)
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).minimizeVisibility, .hover)
+    }
+
     @MainActor func testMenuAndSettingsShareOldKeyAndReloadChoices() throws {
         _ = NSApplication.shared
         let name = "DockEcho.PreviewTests." + UUID().uuidString

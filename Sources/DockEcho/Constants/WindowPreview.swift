@@ -27,6 +27,10 @@ enum PreviewSort: String, CaseIterable {
     var label: String { self == .system ? "系统顺序" : "窗口标题" }
 }
 
+enum PreviewMinimizeVisibility: String {
+    case hover, always
+}
+
 enum PreviewDefaults {
     static let enabled = GeneralPreference.showWindowPreviews.key       // Keep the original menu preference.
     static let delay = "windowPreviewDelay"
@@ -35,6 +39,9 @@ enum PreviewDefaults {
     static let size = "windowPreviewSize"
     static let sort = "windowPreviewSort"
     static let magnify = "windowPreviewMagnify"
+    static let minimizeEnabled = "windowPreviewMinimizeEnabled"
+    static let minimizeVisibility = "windowPreviewMinimizeVisibility"
+    static let minimizeTitle = "最小化／还原按钮"
     static let originalFirst = "windowPreviewOriginalFirst"
     static let pairEnabled = "windowPreviewPairEnabled"
     static let pairSide = "windowPreviewSelectedSide"

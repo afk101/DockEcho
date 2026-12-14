@@ -79,7 +79,30 @@ struct PreviewSettingsPage: View {
             }
             Divider()
             SettingsToggle("悬停放大", detail: "指向窗口可查看大图。需要屏幕录制权限。", isOn: $preferences.magnify)
+            Divider()
+            minimizeButton
         }
+    }
+
+    private var minimizeButton: some View {
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+            HStack(spacing: SettingsWindowLayout.controlGap) {
+                SettingsButton(title: PreviewDefaults.minimizeTitle, checked: preferences.minimizeEnabled) {
+                    preferences.minimizeEnabled.toggle()
+                }.fixedSize()
+                Spacer(minLength: 0)
+                Picker("按钮显示方式", selection: $preferences.minimizeVisibility) {
+                    Text("悬停显示").tag(PreviewMinimizeVisibility.hover)
+                    Text("常显").tag(PreviewMinimizeVisibility.always)
+                }
+                .disabled(!preferences.minimizeEnabled)
+                .accessibilityLabel("最小化／还原按钮显示方式")
+            }
+            Text("在缩略图或标题列表中操作单扇窗口。还原时留在原屏。")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
 
     private var clickDetail: String {
