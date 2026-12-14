@@ -86,7 +86,10 @@ struct IdleSleepSettingsGroup: View {
 
 @MainActor
 struct ShortcutSettingsGroup: View {
+    private typealias Move = FocusedWindowMoveDefaults
     @ObservedObject var shortcuts: DockEchoShortcuts
+    @AppStorage(Move.target) private var target = FocusedWindowTarget.next
+    @AppStorage(Move.shrink) private var shrink = Move.shrinkByDefault
 
     var body: some View {
         SettingsGroup("全局快捷键") {
@@ -110,6 +113,8 @@ struct ShortcutSettingsGroup: View {
                     .disabled(!shortcuts.canRecord(.openWindowPins))
             }
             Divider()
+            focusedWindowSettings
+            Divider()
             Text(ShortcutConstants.recordingHint + "录制时按 Esc 取消。")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -131,6 +136,48 @@ struct ShortcutSettingsGroup: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             shortcuts.cancelRecording()
         }
+    }
+
+    private var focusedWindowSettings: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                row(.moveFocusedWindow)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(SettingsSearchStyle.prefix + Move.shortcutKey)
+            .background {
+                SettingsSearchTarget(key: Move.shortcutKey)
+                    .padding(.horizontal, -SettingsSearchStyle.inset)
+                    .disabled(!shortcuts.canRecord(.moveFocusedWindow))
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Divider()
+                SettingsRow(Move.targetTitle, detail: target == .next ? Move.nextHelp : Move.pointerHelp) {
+                    Picker(Move.targetLabel, selection: $target) {
+                        Text("下一屏").tag(FocusedWindowTarget.next)
+                        Text("指针所在屏").tag(FocusedWindowTarget.pointer)
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .settingsSearchTarget(Move.targetKey)
+                Divider()
+                SettingsRow(Move.fitTitle) {
+                    Picker(Move.fitLabel, selection: $shrink) {
+                        Text("跳过").tag(false)
+                        Text("必要时缩小").tag(true)
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .settingsSearchTarget(Move.fitKey)
+            }
+            .padding(.leading, SettingsWindowLayout.rowInset)
+            .disabled(shortcuts.recording != nil)
+        }
+        .environment(\.settingsSearchPage, nil)
     }
 
     private var pinDetail: String {
@@ -171,8 +218,10 @@ struct ShortcutSettingsGroup: View {
         if command == .openWindowPins && !shortcuts.canRecord(command) {
             return "需在“窗口预览”启用固定窗口。演示保护期间暂停，保留快捷键。"
         }
+        if command == .moveFocusedWindow && !shortcuts.canRecord(command) { return Move.pausedHelp }
         if shortcuts.recording == command { return "请按组合键，或按 Esc 取消。" }
         if let feedback = shortcuts.feedback[command] { return feedback }
+        if command == .moveFocusedWindow { return Move.help }
         return command == .openWindowPins ? "在指针所在屏打开列表，按回车在原屏唤起窗口。" : nil
     }
 }
