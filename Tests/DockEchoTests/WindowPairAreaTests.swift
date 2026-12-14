@@ -21,6 +21,8 @@ final class WindowPairAreaTests: XCTestCase {
         let plain = try XCTUnwrap(area([]))
         XCTAssertEqual(plain.half(.left), CGRect(x: -1501, y: -275, width: 750, height: 929))
         XCTAssertEqual(plain.half(.right), CGRect(x: -751, y: -275, width: 751, height: 929))
+        XCTAssertEqual(plain.half(.top), CGRect(x: -1501, y: -275, width: 1501, height: 464))
+        XCTAssertEqual(plain.half(.bottom), CGRect(x: -1501, y: 189, width: 1501, height: 465))
         XCTAssertEqual(area([copy(.bottom, inset: 30)]), plain)
         XCTAssertEqual(area([copy(.left)])?.usable, CGRect(x: -1423, y: -275, width: 1423, height: 929))
         XCTAssertEqual(area([copy(.right)])?.usable, CGRect(x: -1501, y: -275, width: 1423, height: 929))
@@ -33,6 +35,9 @@ final class WindowPairAreaTests: XCTestCase {
             XCTAssertEqual(area.half(.left).union(area.half(.right)), area.usable)
             XCTAssertEqual(area.half(.left).maxX, area.half(.right).minX)
             XCTAssertFalse(area.half(.left).intersects(area.half(.right)))
+            XCTAssertEqual(area.half(.top).union(area.half(.bottom)), area.usable)
+            XCTAssertEqual(area.half(.top).maxY, area.half(.bottom).minY)
+            XCTAssertFalse(area.half(.top).intersects(area.half(.bottom)))
         }
     }
 
@@ -56,7 +61,7 @@ final class WindowPairAreaTests: XCTestCase {
         let layout = try XCTUnwrap(area([copy(.right)]))
         let samples = [CGRect(x: -1480, y: 90, width: 1200, height: 460),
                        CGRect(x: -380, y: 150, width: 340, height: 380),
-                       display.frame, layout.half(.left), layout.half(.right)]
+                       display.frame] + PairSide.allCases.map(layout.half)
         for old in samples {
             for new in samples {
                 var current = old

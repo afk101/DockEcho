@@ -19,10 +19,27 @@ final class PreviewSettingsTests: XCTestCase {
         let switches = controls.compactMap { $0 as? NSSwitch }
         let pickers = controls.compactMap { $0 as? NSPopUpButton }
         XCTAssertEqual(switches.count, 7)
-        XCTAssertEqual(pickers.count, 5)
+        XCTAssertEqual(pickers.count, 6)
+        guard switches.count == 7, pickers.count == 6 else { return }
         XCTAssertFalse(defaults.windowPinsEnabled)
         XCTAssertTrue(defaults.windowPinsOnCopies)
         XCTAssertFalse(switches[5].isEnabled, "副本上的图钉仍从属于固定窗口")
+        let minimize = try XCTUnwrap(controls.compactMap { $0 as? NSButton }.first { $0.title == "最小化／还原按钮" })
+        let visibility = pickers[4]
+        XCTAssertEqual(minimize.accessibilityLabel(), "最小化／还原按钮")
+        XCTAssertEqual(minimize.state, .off)
+        XCTAssertFalse(visibility.isEnabled)
+        XCTAssertEqual(visibility.titleOfSelectedItem, "悬停显示")
+        minimize.performClick(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertTrue(visibility.isEnabled)
+        XCTAssertTrue(controller.preferences.minimizeEnabled)
+        XCTAssertEqual(controller.preferences.minimizeVisibility, .hover)
+        let choices = try XCTUnwrap(visibility.menu)
+        let always = try XCTUnwrap(choices.item(withTitle: "常显"))
+        choices.performActionForItem(at: choices.index(of: always))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(visibility.titleOfSelectedItem, "常显")
         let pair = try XCTUnwrap(switches.last)
         let side = try XCTUnwrap(pickers.last)
         XCTAssertFalse(controller.preferences.pairEnabled)
@@ -32,12 +49,14 @@ final class PreviewSettingsTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertTrue(side.isEnabled)
         let directions = try XCTUnwrap(side.menu)
-        for title in ["左侧", "右侧", "左侧"] {
+        XCTAssertEqual(directions.items.map(\.title), ["左侧", "右侧", "上半", "下半"])
+        for (title, value) in [("左侧", PairSide.left), ("右侧", .right), ("上半", .top), ("下半", .bottom), ("左侧", .left)] {
             let item = try XCTUnwrap(directions.item(withTitle: title))
             directions.performActionForItem(at: directions.index(of: item))
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             XCTAssertEqual(side.titleOfSelectedItem, title)
-            XCTAssertEqual(controller.preferences.pairSide, title == "左侧" ? .left : .right)
+            XCTAssertEqual(controller.preferences.pairSide, value)
+            XCTAssertEqual(PreviewPreferences(defaults: defaults).pairSide, value)
         }
         pair.performClick(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
@@ -51,6 +70,8 @@ final class PreviewSettingsTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertFalse(pickers[2].isEnabled, "The list has no thumbnails to resize")
         let reopened = PreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        XCTAssertTrue(reopened.minimizeEnabled)
+        XCTAssertEqual(reopened.minimizeVisibility, .always)
         XCTAssertFalse(reopened.pairEnabled)
         XCTAssertEqual(reopened.pairSide, .left)
         XCTAssertEqual(reopened.delay, 0.5)
@@ -63,6 +84,8 @@ final class PreviewSettingsTests: XCTestCase {
         try XCTUnwrap(switches.first).performClick(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertFalse(controller.isEnabled)
+        XCTAssertFalse(minimize.isEnabled)
+        XCTAssertFalse(visibility.isEnabled)
         XCTAssertFalse(PreviewPreferences(defaults: defaults).enabled)
     }
 
@@ -77,9 +100,15 @@ final class PreviewSettingsTests: XCTestCase {
         func size(_ width: CGFloat) -> NSSize {
             NSHostingView(rootView: PreviewSettingsPage(preferences: preferences).frame(width: width)).fittingSize
         }
-        let narrow = size(340), wide = size(560)
-        XCTAssertEqual(narrow.width, 340)
+        preferences.pairEnabled = true
+        let narrow = size(320), wide = size(560)
+        XCTAssertEqual(narrow.width, 320)
         XCTAssertGreaterThan(narrow.height, wide.height)
         XCTAssertGreaterThan(wide.height, 300)
+        for side in PairSide.allCases {
+            preferences.pairSide = side
+            XCTAssertEqual(size(320), narrow)
+            XCTAssertEqual(size(560), wide)
+        }
     }
 }

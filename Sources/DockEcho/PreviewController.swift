@@ -46,6 +46,9 @@ final class PreviewController {
     private var lastPoint = NSPoint.zero
     private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
+    private var previewApp: NSRunningApplication?
+    private var minimizeRead: Task<Void, Never>?
+    private var nextMinimizeCheck: TimeInterval = 0
     private var placement: PreviewPlacement?
     private weak var zoomTarget: PreviewTileView?
     private var zoomPanel: PreviewZoomPanel?
@@ -65,6 +68,9 @@ final class PreviewController {
         preferences.onEnabledChange = { [weak self] enabled in
             if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
         }
+        // A keyboard change in Settings need not move the pointer out of the old panel.
+        preferences.onMinimizeChange = { [weak self] in self?.hideNow() }
+        panel.content.onMinimizeReveal = { [weak self] in self?.nextMinimizeCheck = 0 }
         panel.content.onSelect = { [weak self] info, option in self?.select(info, option: option) }
         panel.content.onCommand = { [weak self] info, command in self?.perform(command, for: info) }
         // A click anywhere else (on the real Dock too) dismisses the previews. Clicks in
@@ -77,6 +83,7 @@ final class PreviewController {
     deinit {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         tracker?.invalidate()
+        minimizeRead?.cancel()
     }
 
     func requestPermissionsIfNeeded() {
@@ -137,10 +144,12 @@ final class PreviewController {
 
     private func clearPanel() {
         clearZoom()
+        cancelMinimizeRead()
         tracker?.invalidate()
         tracker = nil
         outsideSince = nil
         target = nil
+        previewApp = nil
         placement = nil
         switchCandidate = nil
         panel.orderOut(nil)
@@ -165,8 +174,10 @@ final class PreviewController {
                                                orientation: newTarget.orientation) else { hideNow(); return }
 
         work.cancelAll()
+        cancelMinimizeRead()
         clearZoom()
         target = newTarget
+        previewApp = app
         self.placement = placement
         let groups = PreviewGroup.make(windows, local: ScreenGeometry.displayID(newTarget.screen),
                                        sort: preferences.sort)
@@ -176,7 +187,8 @@ final class PreviewController {
             dismiss: dismissal(for: newTarget))
         let size = panel.content.show(appName: app.localizedName ?? "", groups: groups, placeholder: icon,
                                       available: placement.region.size, mode: preferences.mode, size: preferences.size,
-                                      pinMenu: pinMenu(for: app, target: newTarget), preparePair: preparePair)
+                                      pinMenu: pinMenu(for: app, target: newTarget), preparePair: preparePair,
+                                      minimizeVisibility: preferences.minimizeEnabled ? preferences.minimizeVisibility : nil)
         panel.setFrame(placement.frame(for: size), display: false)
         guard validateVisible(windows) else { return }
         panel.orderFrontRegardless()
@@ -273,6 +285,7 @@ final class PreviewController {
         }
         let point = mouseLocation()
         if acceptSwitch(at: point, from: t) { return }
+        refreshMinimizeButtons()
         trackZoom(at: point)
         let zone = panel.frame.union(t.anchor).insetBy(dx: -6, dy: -6)
         if zone.contains(point) {
@@ -388,8 +401,8 @@ final class PreviewController {
         guard let screen = target?.screen else { return }
         switch command {
         case .close: close(info); return
-        case .minimize: WindowActions.minimize(info)
-        case .restore: WindowActions.focus(info)
+        case .minimize: changeMinimization(info, restore: false); return
+        case .restore: changeMinimization(info, restore: true); return
         case .arrange(let layout): WindowActions.arrange(info, to: layout, on: screen)
         case .move(let id):
             guard let destination = ScreenGeometry.screen(withID: id) else { return }
@@ -401,6 +414,69 @@ final class PreviewController {
             WindowActions.minimizeAll(windows)
         }
         hideNow()
+    }
+
+    private func cancelMinimizeRead() {
+        minimizeRead?.cancel()
+        minimizeRead = nil
+        nextMinimizeCheck = 0
+    }
+
+    /// Only inspect visible buttons, off the pointer path. Share one AX window list per pass.
+    private func refreshMinimizeButtons() {
+        guard preferences.minimizeEnabled, minimizeRead == nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= nextMinimizeCheck else { return }
+        nextMinimizeCheck = now + PreviewPanelConstants.minimizeCheckInterval
+        let tiles = panel.content.visibleMinimizeTiles
+        guard !tiles.isEmpty else { return }
+        guard let check = minimizeCheck() else { hideNow(); return }
+        let windows = tiles.map(\.info)
+        let current = work.isCurrent()
+        let apply: @MainActor ([Bool?]) -> Void = { [weak self] states in
+            guard let self, current() else { return }
+            self.minimizeRead = nil
+            guard !self.panel.content.isTrackingMenu else { return }
+            for (tile, state) in zip(tiles, states) { tile.updateMinimizeState(state) }
+        }
+        minimizeRead = Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return }
+            let members = AX.windows(of: check.app.processIdentifier)
+            var states = [Bool?]()
+            for info in windows {
+                guard !Task.isCancelled else { return }
+                states.append(check.state(of: info, among: members))
+            }
+            if !Task.isCancelled { await apply(states) }
+        }
+    }
+
+    private func minimizeCheck() -> PreviewMinimizeCheck? {
+        guard isEnabled, let target, let app = previewApp, !app.isTerminated,
+              app.bundleIdentifier == target.bundleID else { return nil }
+        let policy = privacy.policy()
+        let destination = ScreenGeometry.displayKey(target.screen)
+        guard policy.allowsPanel(on: destination, bundleID: target.bundleID, frame: panel.frame) else { return nil }
+        let context = WindowSearchContext(policy: policy, destination: destination, panel: panel.frame)
+        return PreviewMinimizeCheck(app: app, context: context)
+    }
+
+    /// Keep the intent shown on the button or menu. Never reinterpret a stale press as a toggle.
+    private func changeMinimization(_ info: WindowInfo, restore: Bool) {
+        guard let check = minimizeCheck(),
+              check.state(of: info, among: AX.windows(of: info.pid)) == restore else { hideNow(); return }
+        hideNow()
+        guard restore else { WindowActions.minimize(info); return }
+
+        // The menu may have seen a newer state than the tile. Passing the verified state
+        // also tells focus not to raise an already-restored window if the AX write loses a race.
+        let current = work.isCurrent()
+        WindowActions.focus(info.withMinimized(true)) { [weak self] in
+            guard let self, self.isEnabled, current() else { return false }
+            let policy = self.privacy.policy()
+            return policy.rules == check.context.policy.rules && policy.displays == check.context.policy.displays &&
+                check.state(of: info, among: AX.windows(of: info.pid)) != nil
+        }
     }
 
     private func close(_ info: WindowInfo) {
@@ -425,5 +501,29 @@ final class PreviewController {
         }
         work.pendingCloseCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + PreviewSwitchConstants.closeCheckDelay, execute: check)
+    }
+}
+
+/// Use the original process and exact AX member, not the title, list order or an inferred ID alone.
+private struct PreviewMinimizeCheck {
+    let app: NSRunningApplication
+    let context: WindowSearchContext
+
+    func state(of info: WindowInfo, among windows: [AXUIElement]) -> Bool? {
+        let element = info.element
+        let target = MoveTarget(element: element, pid: info.pid, windowID: info.windowID)
+        guard !app.isTerminated, app.processIdentifier == info.pid,
+              target.isListed(in: windows, currentID: AX.windowID(element)),
+              let height = context.policy.displays.first?.frame.height,
+              let frame = WindowSearchCatalog.windowFrame(element, pid: info.pid, height: height),
+              context.source(at: frame) != nil, AX.bool(element, "AXFullScreen") == false,
+              AX.isSettable(element, kAXMinimizedAttribute) else { return nil }
+        return AX.bool(element, kAXMinimizedAttribute)
+    }
+}
+
+extension WindowInfo {
+    func withMinimized(_ minimized: Bool) -> WindowInfo {
+        WindowInfo(element: element, windowID: windowID, pid: pid, title: title, isMinimized: minimized)
     }
 }

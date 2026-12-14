@@ -1,14 +1,19 @@
 import AppKit
+import Carbon.HIToolbox
 
 /// Dock copies and the independent command present the same nonactivating panel.
 class FileTray: NSPanel {
     static let shared = FileTray(store: FileTrayStore(), defaults: .standard)
     let tray: FileTrayView
+    private let reader: TrayPreviewReader
+    private var preview: TrayPreviewView? { contentView as? TrayPreviewView }
     private let publish: TrayCopyJob.Publish
     private var review: TrayCopyView?
     private var batch: TrayCopyBatch?
 
-    init(store: FileTrayStore, defaults: UserDefaults, publish: @escaping TrayCopyJob.Publish = TrayCopyJob.publish) {
+    init(store: FileTrayStore, defaults: UserDefaults, reader: TrayPreviewReader = TrayPreviewReader(),
+         publish: @escaping TrayCopyJob.Publish = TrayCopyJob.publish) {
+        self.reader = reader
         self.publish = publish
         tray = FileTrayView(store: store, defaults: defaults)
         super.init(contentRect: NSRect(origin: .zero, size: FileTrayConstants.initialSize),
@@ -31,11 +36,14 @@ class FileTray: NSPanel {
                                                name: FileTrayConstants.itemsChanged, object: store)
         NotificationCenter.default.addObserver(self, selector: #selector(endReview),
                                                name: NSWindow.willCloseNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(endPreview),
+                                               name: NSWindow.willCloseNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(checkEnabled),
                                                name: UserDefaults.didChangeNotification, object: defaults)
     }
 
     @objc private func checkEnabled() {
+        if let preview, !preview.allowed { endPreview() }
         if !tray.defaults.canCopyFromTray || review?.catalogChanged == true { endReview() }
         tray.updateSelection()
         if tray.defaults.presentationProtected {
@@ -47,6 +55,7 @@ class FileTray: NSPanel {
 
     func show(on target: NSScreen?) {
         guard tray.defaults.fileTrayAvailable else { hide(); return }
+        endPreview()
         tray.isHidden = false
         if let target = target ?? NSScreen.main, !isVisible || screen != target {
             let area = target.visibleFrame
@@ -59,6 +68,25 @@ class FileTray: NSPanel {
         tray.refresh()
         makeKeyAndOrderFront(nil)
         makeFirstResponder(review?.table ?? tray.table)
+    }
+
+    fileprivate func previewSelection() {
+        guard contentView === tray, !tray.isHidden, tray.defaults.canPreviewFromTray,
+              let page = TrayPreviewView(tray: tray, reader: reader) else { return }
+        page.back = { [weak self] in self?.endPreview() }
+        contentView = page
+        guard makeFirstResponder(page) else { endPreview(); return }
+        page.showItem()
+    }
+
+    @objc private func endPreview() {
+        guard let page = preview else { return }
+        page.retire()
+        contentView = tray
+        guard tray.defaults.fileTrayAvailable else { return }
+        makeFirstResponder(tray.table)
+        tray.layoutSubtreeIfNeeded()
+        tray.table.scroll(page.origin)
     }
 
     @objc private func reviewCopy() {
@@ -81,6 +109,7 @@ class FileTray: NSPanel {
     }
 
     @objc private func selectionChanged() {
+        endPreview()
         if batch?.jobs.isEmpty == true { endReview() }
     }
 
@@ -101,18 +130,33 @@ class FileTray: NSPanel {
         endReview()
     }
 
+    override func orderOut(_ sender: Any?) {
+        endPreview()
+        super.orderOut(sender)
+    }
+
     override func cancelOperation(_ sender: Any?) {
+        if preview != nil { endPreview(); return }
         if let review { review.cancelOrBack() } else { hide() }
     }
 
     override func becomeKey() {
         super.becomeKey()
-        tray.refresh()
+        if preview == nil { tray.refresh() }
     }
 }
 
 final class FileTrayTable: NSTableView {
     var canExport: ((IndexSet) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == kVK_Space,
+              event.modifierFlags.intersection([.command, .option, .control, .shift, .function]).isEmpty,
+              let panel = window as? FileTray, event.window === panel, panel.isKeyWindow,
+              panel.firstResponder === self, panel.tray.defaults.canPreviewFromTray
+        else { super.keyDown(with: event); return }
+        if !event.isARepeat { panel.previewSelection() }
+    }
 
     // Reject a mixed valid/stale selection as a unit before AppKit asks for individual writers.
     override func canDragRows(with rowIndexes: IndexSet, at mouseDownPoint: NSPoint) -> Bool {
@@ -252,6 +296,9 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         copyButton.isEnabled = !copyButton.isHidden && table.numberOfSelectedRows > 0 && !waitingForCopy
         note.stringValue = copyButton.isHidden ? "拖出只会复制。移除或清空不会删除原件。"
             : waitingForCopy ? "正在结束上次复制…" : "拖出只复制，清空不删原件。"
+        let preview = available && defaults.canPreviewFromTray
+        if preview && !waitingForCopy { note.stringValue = "空格预览 · 拖出只复制" }
+        table.setAccessibilityHelp(preview ? "选中图片或 PDF 后按空格预览。拖出只会复制。" : nil)
         guard available else {
             count.stringValue = ""
             removeButton.isEnabled = false
@@ -281,7 +328,7 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         return url as NSURL
     }
 
-    private func folderLabel(for url: URL) -> String {
+    func folderLabel(for url: URL) -> String {
         let parent = url.deletingLastPathComponent()
         let path = (parent.path as NSString).abbreviatingWithTildeInPath
         let components = (path as NSString).pathComponents

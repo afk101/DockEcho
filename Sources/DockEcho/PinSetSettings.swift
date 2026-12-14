@@ -49,6 +49,8 @@ struct PinSetSettings: View {
             }
             if store.canSwitch {
                 Divider()
+                CopyPinSettings().defaultAppStorage(store.defaults)
+                Divider()
                 selection
                 if let group = store.selected {
                     editor(group).id(group.id)
@@ -157,5 +159,18 @@ struct PinSetSettings: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, SettingsWindowLayout.rowSpacing)
+    }
+}
+
+private struct CopyPinSettings: View {
+    @AppStorage(CopyPinDefaults.enabled) private var enabled = false
+    @AppStorage(CopyPinDefaults.includeRecent) private var includeRecent = false
+
+    var body: some View {
+        SettingsToggle(CopyPinDefaults.title, detail: "右键点副本中的运行应用，追加到本屏工具集末尾。共用这组的屏幕会同步。",
+                       isOn: $enabled)
+        Divider()
+        SettingsToggle(CopyPinDefaults.recentTitle, detail: "也可固定副本中已退出的最近应用。", isOn: $includeRecent)
+            .disabled(!enabled)
     }
 }

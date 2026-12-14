@@ -55,14 +55,14 @@ final class WindowPairControllerTests: XCTestCase {
             prefs.pairEnabled = true
             for bundle in [f.members[0].owner.bundleID, f.members[1].owner.bundleID] {
                 privacy.excludeApp(bundle, true)
-                XCTAssertNil(prepare(pairs, f)?(info))
+                XCTAssertNil(prepare(pairs, f)?.command(info))
                 privacy.excludeApp(bundle, false)
             }
             privacy.excludeDisplay(f.screen.key, true)
-            XCTAssertNil(prepare(pairs, f)?(info))
+            XCTAssertNil(prepare(pairs, f)?.command(info))
             privacy.excludeDisplay(f.screen.key, false)
             privacy.hideMirrors = true
-            XCTAssertNil(prepare(pairs, f)?(info))
+            XCTAssertNil(prepare(pairs, f)?.command(info))
             privacy.hideMirrors = false
             privacy.presentationProtected = true
             XCTAssertNil(prepare(pairs, f))
@@ -71,7 +71,7 @@ final class WindowPairControllerTests: XCTestCase {
             XCTAssertNil(prepare(pairs, f))
             privacy.paused = false
             pairs.frontmost = { WindowSearchApp(pid: getpid(), bundleID: "self", name: "DockEcho") }
-            XCTAssertNil(try XCTUnwrap(prepare(pairs, f))(info))
+            XCTAssertNil(try XCTUnwrap(prepare(pairs, f)).command(info))
             XCTAssertTrue(f.writes.isEmpty)
         }
     }
@@ -81,9 +81,9 @@ final class WindowPairControllerTests: XCTestCase {
             prefs.pairEnabled = true
             let beforePanel = try XCTUnwrap(prepare(pairs, f))
             f.focus = 2
-            XCTAssertNil(beforePanel(tile(f.members[0])))
+            XCTAssertNil(beforePanel.command(tile(f.members[0])))
             f.focus = 1
-            let action = try XCTUnwrap(beforePanel(tile(f.members[0])))
+            let action = try XCTUnwrap(beforePanel.command(tile(f.members[0])))
             action.run(tile(f.members[2]))
             XCTAssertFalse(pairs.busy)
             f.focus = 2
@@ -101,7 +101,7 @@ final class WindowPairControllerTests: XCTestCase {
             prefs.pairEnabled = true
             let info = tile(f.members[0])
             for invalidation in 0...4 {
-                let action = try XCTUnwrap(prepare(pairs, f)?(info))
+                let action = try XCTUnwrap(prepare(pairs, f)?.command(info))
                 switch invalidation {
                 case 0: privacy.presentationProtected = true; privacy.presentationProtected = false
                 case 1: prefs.pairEnabled = false; prefs.pairEnabled = true
@@ -116,12 +116,55 @@ final class WindowPairControllerTests: XCTestCase {
         }
     }
 
+    func testVerticalMenuRejectsOldOrientationBeforePlacingNewPair() throws {
+        try exercise { f, prefs, _, pairs in
+            prefs.pairEnabled = true
+            prefs.pairSide = .top
+            let info = tile(f.members[0])
+            let old = try XCTUnwrap(prepare(pairs, f))
+            let retained = try XCTUnwrap(old.command(info))
+            prefs.pairSide = .bottom
+            XCTAssertNil(old.command(info))
+            retained.run(info)
+            XCTAssertFalse(pairs.busy)
+            XCTAssertTrue(f.writes.isEmpty)
+
+            let menu = try XCTUnwrap(prepare(pairs, f))
+            XCTAssertEqual(menu.side, .bottom)
+            try XCTUnwrap(menu.command(info)).run(info)
+            finish(pairs)
+            XCTAssertEqual(f.frames, [f.area.half(.bottom), f.area.half(.top), f.original[2]])
+        }
+    }
+
+    func testDisabledMenuKeepsSelectedOrientationWhenFocusUnavailable() throws {
+        try exercise { f, prefs, _, pairs in
+            prefs.pairEnabled = true
+            pairs.frontmost = { nil }
+            let panel = PreviewPanel()
+            let info = tile(f.members[0])
+            for (side, title) in [(PairSide.right, "与当前窗口并排"), (.left, "与当前窗口并排"),
+                                  (.top, "与当前窗口上下排列（所选在上）"), (.bottom, "与当前窗口上下排列（所选在下）")] {
+                prefs.pairSide = side
+                _ = panel.content.show(appName: "样本", groups: [PreviewGroup(label: "本屏", windows: [info])],
+                    placeholder: NSImage(), available: NSSize(width: 320, height: 200), mode: .list,
+                    size: .medium, preparePair: prepare(pairs, f))
+                let scroll = try XCTUnwrap(panel.content.subviews.compactMap { $0 as? NSScrollView }.first)
+                let tile = try XCTUnwrap(scroll.documentView?.subviews.compactMap { $0 as? PreviewTileView }.first)
+                let items = tile.windowMenu().items.filter { $0.title.hasPrefix("与当前窗口") }
+                XCTAssertEqual(items.map(\.title), [title])
+                XCTAssertFalse(try XCTUnwrap(items.first).isEnabled)
+            }
+            XCTAssertTrue(f.writes.isEmpty)
+        }
+    }
+
     func testDragChangedDisplayOrShelfStopsQueuedWrites() throws {
         for fault in 0...3 {
             try exercise { f, prefs, _, pairs in
                 prefs.pairEnabled = true
                 let info = tile(f.members[0])
-                let action = try XCTUnwrap(prepare(pairs, f)?(info))
+                let action = try XCTUnwrap(prepare(pairs, f)?.command(info))
                 pairs.present = { _ in }
                 action.run(info)
                 switch fault {
@@ -151,7 +194,7 @@ final class WindowPairControllerTests: XCTestCase {
             prefs.pairEnabled = true
             privacy.excludeDisplay("neighbor", true)
             let info = tile(f.members[0])
-            let action = try XCTUnwrap(prepare(pairs, f)?(info))
+            let action = try XCTUnwrap(prepare(pairs, f)?.command(info))
             action.run(info)
             finish(pairs)
             XCTAssertEqual(f.frames, [f.area.half(.right), f.area.half(.left), f.original[2]])

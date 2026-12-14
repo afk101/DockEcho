@@ -55,14 +55,38 @@ final class PairFixture {
 final class WindowPairTests: XCTestCase {
     func testTwoSpecificWindowsSwapSidesAndLeavePeerUnchanged() throws {
         let f = PairFixture()
-        for side in [PairSide.left, .right] {
+        for (side, peer) in [(PairSide.left, PairSide.right), (.right, .left), (.top, .bottom), (.bottom, .top)] {
             let pair = try XCTUnwrap(f.propose(side))
             XCTAssertEqual(pair.apply(using: f.access) { true }, .placed)
-            XCTAssertEqual(f.frames, [f.area.half(side), f.area.half(side == .left ? .right : .left), f.original[2]])
+            XCTAssertEqual(f.frames, [f.area.half(side), f.area.half(peer), f.original[2]])
             XCTAssertEqual(Set(f.writes), [0, 1])
             f.writes = []
             XCTAssertEqual(try XCTUnwrap(f.propose(side)).apply(using: f.access) { true }, .placed)
             XCTAssertTrue(f.writes.isEmpty)
+        }
+    }
+
+    func testVerticalPairNeedsTwoNonemptyHalves() throws {
+        let f = PairFixture()
+        let shelf = DockReservation(screenFrame: f.screen.frame,
+            visibleFrame: ScreenGeometry.cocoa(fromQuartz: f.screen.visible, primaryHeight: 800),
+            orientation: .bottom, inset: 779)
+        f.area = try XCTUnwrap(WindowPairArea(display: f.screen, reservations: [shelf], primaryHeight: 800))
+        XCTAssertEqual(f.area.usable.height, 1)
+        XCTAssertNil(f.propose(.top))
+        XCTAssertNil(f.propose(.bottom))
+        XCTAssertTrue(f.writes.isEmpty)
+    }
+
+    func testVerticalSecondWindowRefusalRestoresSelectedWithoutTouchingThird() throws {
+        for side in [PairSide.top, .bottom] {
+            let f = PairFixture()
+            f.refused = [3]
+            let pair = try XCTUnwrap(f.propose(side))
+            XCTAssertEqual(pair.apply(using: f.access) { true }, .restored)
+            XCTAssertEqual(Array(f.writes.prefix(3)), [0, 0, 1])
+            XCTAssertEqual(f.frames, f.original)
+            XCTAssertFalse(f.writes.contains(2))
         }
     }
 

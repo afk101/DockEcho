@@ -25,6 +25,10 @@ extension IconsView {
             guard project.isAvailable, let fileID else { return false }
             return fileID.isEqual(project.currentFileID)
         }
+
+        func choice(pinned: Bool) -> ProjectQuickPickItem {
+            ProjectQuickPickItem(project, pinned: pinned) { IconsView.openProject(self) }
+        }
     }
 
     func addRecentProjects(to menu: NSMenu, for item: DockItem, defaults: UserDefaults = .standard,
@@ -34,24 +38,36 @@ extension IconsView {
         let recent = collection.recent(excluding: pins, history: history)
         let titles = ProjectTarget.menuTitles(for: pins + recent)
 
-        func row(_ project: ProjectTarget, action: Selector) -> NSMenuItem {
+        func selection(_ project: ProjectTarget) -> ProjectAction {
+            ProjectAction(project: project, collection: collection, receiver: receiver, fileID: project.currentFileID)
+        }
+        func row(_ selection: ProjectAction, action: Selector) -> NSMenuItem {
+            let project = selection.project
             let title = titles[project.url] ?? project.url.lastPathComponent
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
             entry.target = self
             entry.toolTip = project.url.path
-            entry.representedObject = ProjectAction(project: project, collection: collection,
-                                                    receiver: receiver, fileID: project.currentFileID)
+            entry.representedObject = selection
             return entry
         }
 
-        let visiblePins = pins.filter(\.isAvailable)
+        let visiblePins = pins.filter(\.isAvailable).map(selection)
+        let recentActions = recent.map(selection)
+        if defaults.bool(forKey: ProjectQuickPickDefaults.enabled) {
+            let choices = visiblePins.map { $0.choice(pinned: true) } + recentActions.map { $0.choice(pinned: false) }
+            let entry = menu.addItem(withTitle: ProjectQuickPickDefaults.menuTitle,
+                                     action: #selector(findProject(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = ProjectQuickPickSnapshot(collection, items: choices)
+            menu.addItem(.separator())
+        }
         for project in visiblePins {
             let entry = row(project, action: #selector(menuOpenProject(_:)))
             entry.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "已固定")
             menu.addItem(entry)
         }
         if !visiblePins.isEmpty { menu.addItem(.separator()) }
-        for project in recent { menu.addItem(row(project, action: #selector(menuOpenProject(_:)))) }
+        for project in recentActions { menu.addItem(row(project, action: #selector(menuOpenProject(_:)))) }
         if !recent.isEmpty { menu.addItem(.separator()) }
 
         guard collection.canPin else { return }
@@ -62,15 +78,21 @@ extension IconsView {
         menu.addItem(choose)
         if !recent.isEmpty {
             let pin = NSMenu()
-            for project in recent { pin.addItem(row(project, action: #selector(pinProject(_:)))) }
+            for project in recentActions { pin.addItem(row(project, action: #selector(pinProject(_:)))) }
             menu.addItem(withTitle: "从最近使用中固定", action: nil, keyEquivalent: "").submenu = pin
         }
         if !pins.isEmpty {
             let unpin = NSMenu()
-            for project in pins { unpin.addItem(row(project, action: #selector(unpinProject(_:)))) }
+            for project in pins { unpin.addItem(row(selection(project), action: #selector(unpinProject(_:)))) }
             menu.addItem(withTitle: "取消固定", action: nil, keyEquivalent: "").submenu = unpin
         }
         menu.addItem(.separator())
+    }
+
+    @objc private func findProject(_ sender: NSMenuItem) {
+        guard let snapshot = sender.representedObject as? ProjectQuickPickSnapshot,
+              let screen = window?.screen else { return }
+        ProjectQuickPickPanel.show(snapshot, on: screen)
     }
 
     @objc private func choosePinnedProject(_ sender: NSMenuItem) {
@@ -116,8 +138,12 @@ extension IconsView {
     }
 
     @objc private func menuOpenProject(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? ProjectAction,
-              !action.collection.defaults.presentationProtected else { return }
+        guard let action = sender.representedObject as? ProjectAction else { return }
+        Self.openProject(action)
+    }
+
+    private static func openProject(_ action: ProjectAction) {
+        guard !action.collection.defaults.presentationProtected else { return }
         guard action.isCurrent else {
             action.receiver.report("项目已不可用", action.project.url.path)
             return

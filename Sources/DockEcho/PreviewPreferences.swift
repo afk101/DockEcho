@@ -6,6 +6,7 @@ final class PreviewPreferences: ObservableObject {
     private typealias Key = PreviewDefaults
     private let defaults: UserDefaults
     var onEnabledChange: ((Bool) -> Void)?
+    var onMinimizeChange: (() -> Void)?
 
     @Published var enabled: Bool {
         didSet {
@@ -20,6 +21,20 @@ final class PreviewPreferences: ObservableObject {
     @Published var size: PreviewSize { didSet { defaults.savePreviewValue(size.rawValue, forKey: Key.size) } }
     @Published var sort: PreviewSort { didSet { defaults.savePreviewValue(sort.rawValue, forKey: Key.sort) } }
     @Published var magnify: Bool { didSet { defaults.set(magnify, forKey: Key.magnify) } }
+    @Published var minimizeEnabled: Bool {
+        didSet {
+            guard minimizeEnabled != oldValue else { return }
+            defaults.savePreviewValue(minimizeEnabled, forKey: Key.minimizeEnabled)
+            onMinimizeChange?()
+        }
+    }
+    @Published var minimizeVisibility: PreviewMinimizeVisibility {
+        didSet {
+            guard minimizeVisibility != oldValue else { return }
+            defaults.savePreviewValue(minimizeVisibility.rawValue, forKey: Key.minimizeVisibility)
+            onMinimizeChange?()
+        }
+    }
     @Published var originalFirst: Bool { didSet { defaults.savePreviewValue(originalFirst, forKey: Key.originalFirst) } }
 
     @Published var pairEnabled: Bool { didSet { defaults.set(pairEnabled, forKey: Key.pairEnabled) } }
@@ -46,6 +61,8 @@ final class PreviewPreferences: ObservableObject {
         size = PreviewSize(rawValue: defaults.integer(forKey: Key.size)) ?? Key.defaultSize
         sort = defaults.string(forKey: Key.sort).flatMap(PreviewSort.init) ?? Key.defaultSort
         magnify = defaults.bool(forKey: Key.magnify)
+        minimizeEnabled = defaults.object(forKey: Key.minimizeEnabled) as? Bool ?? false
+        minimizeVisibility = defaults.string(forKey: Key.minimizeVisibility).flatMap(PreviewMinimizeVisibility.init) ?? .hover
         originalFirst = defaults.bool(forKey: Key.originalFirst)
     }
 

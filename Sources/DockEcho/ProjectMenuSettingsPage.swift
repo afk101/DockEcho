@@ -3,6 +3,8 @@ import SwiftUI
 /// Place below the existing quantity editor. The host supplies scrolling, margins and the defaults domain.
 struct ProjectMenuSettingsPage: View {
     @AppStorage(ProjectMenuPreference.pinningKey) private var pinning = ProjectMenuPreference.pinningDefault
+    @AppStorage(ProjectQuickPickDefaults.enabled) private var quickPick = false
+    @AppStorage(ProjectQuickPickDefaults.nameOnly) private var nameOnly = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
@@ -21,6 +23,23 @@ struct ProjectMenuSettingsPage: View {
             SettingsGroup(ProjectMenuSettingsText.pins) {
                 SettingsToggle(ProjectMenuSettingsText.pinTitle, detail: ProjectMenuSettingsText.pinDetail,
                                isOn: $pinning)
+            }
+            SettingsGroup("项目查找") {
+                SettingsButton(title: "在副本右键菜单中显示“\(ProjectQuickPickDefaults.menuTitle)”", checked: quickPick) {
+                    quickPick.toggle()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, SettingsWindowLayout.rowSpacing)
+                Divider()
+                SettingsRow("匹配范围", detail: "只查找该应用菜单中的固定项和最近项目。") {
+                    Picker("匹配范围", selection: $nameOnly) {
+                        Text("名称和路径").tag(false)
+                        Text("仅名称").tag(true)
+                    }
+                    .labelsHidden().pickerStyle(.segmented)
+                    .fixedSize()
+                    .disabled(!quickPick)
+                }
             }
         }
     }

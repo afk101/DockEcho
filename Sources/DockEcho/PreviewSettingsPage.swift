@@ -38,13 +38,14 @@ struct PreviewSettingsPage: View {
             }
             SettingsGroup("双窗并排") {
                 SettingsToggle("启用双窗并排",
-                    detail: "在预览中右键选“\(PreviewDefaults.pairMenuTitle)”。两扇窗口都要在本屏，且能移动和调整大小。",
+                    detail: "右键点按预览，将所选窗口与当前窗口左右或上下排列。两扇窗口都要在本屏，且能移动和调整大小。",
                     isOn: $preferences.pairEnabled)
                 Divider()
-                SettingsRow("所选窗口的位置") {
-                    Picker("所选窗口的位置", selection: $preferences.pairSide) {
-                        Text("左侧").tag(PairSide.left)
-                        Text("右侧").tag(PairSide.right)
+                SettingsRow(PreviewDefaults.pairSideTitle) {
+                    Picker(PreviewDefaults.pairSideTitle, selection: $preferences.pairSide) {
+                        ForEach(PairSide.allCases, id: \.self) { side in
+                            Text(side.label).tag(side)
+                        }
                     }
                     .disabled(!preferences.pairEnabled)
                 }
@@ -79,7 +80,30 @@ struct PreviewSettingsPage: View {
             }
             Divider()
             SettingsToggle("悬停放大", detail: "指向窗口可查看大图。需要屏幕录制权限。", isOn: $preferences.magnify)
+            Divider()
+            minimizeButton
         }
+    }
+
+    private var minimizeButton: some View {
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+            HStack(spacing: SettingsWindowLayout.controlGap) {
+                SettingsButton(title: PreviewDefaults.minimizeTitle, checked: preferences.minimizeEnabled) {
+                    preferences.minimizeEnabled.toggle()
+                }.fixedSize()
+                Spacer(minLength: 0)
+                Picker("按钮显示方式", selection: $preferences.minimizeVisibility) {
+                    Text("悬停显示").tag(PreviewMinimizeVisibility.hover)
+                    Text("常显").tag(PreviewMinimizeVisibility.always)
+                }
+                .disabled(!preferences.minimizeEnabled)
+                .accessibilityLabel("最小化／还原按钮显示方式")
+            }
+            Text("在缩略图或标题列表中操作单扇窗口。还原时留在原屏。")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
 
     private var clickDetail: String {

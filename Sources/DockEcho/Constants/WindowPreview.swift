@@ -27,6 +27,29 @@ enum PreviewSort: String, CaseIterable {
     var label: String { self == .system ? "系统顺序" : "窗口标题" }
 }
 
+enum PreviewMinimizeVisibility: String {
+    case hover, always
+}
+
+extension PairSide {
+    var label: String {
+        switch self {
+        case .left: return "左侧"
+        case .right: return "右侧"
+        case .top: return "上半"
+        case .bottom: return "下半"
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .left, .right: return PreviewDefaults.pairMenuTitle
+        case .top: return "与当前窗口上下排列（所选在上）"
+        case .bottom: return "与当前窗口上下排列（所选在下）"
+        }
+    }
+}
+
 enum PreviewDefaults {
     static let enabled = GeneralPreference.showWindowPreviews.key       // Keep the original menu preference.
     static let delay = "windowPreviewDelay"
@@ -35,11 +58,15 @@ enum PreviewDefaults {
     static let size = "windowPreviewSize"
     static let sort = "windowPreviewSort"
     static let magnify = "windowPreviewMagnify"
+    static let minimizeEnabled = "windowPreviewMinimizeEnabled"
+    static let minimizeVisibility = "windowPreviewMinimizeVisibility"
+    static let minimizeTitle = "最小化／还原按钮"
     static let originalFirst = "windowPreviewOriginalFirst"
     static let pairEnabled = "windowPreviewPairEnabled"
     static let pairSide = "windowPreviewSelectedSide"
     static let defaultPairSide = PairSide.right
     static let pairMenuTitle = "与当前窗口并排"
+    static let pairSideTitle = "所选窗口的位置"
     static let pairBottomClearance: CGFloat = 1
 
     static let enabledByDefault = GeneralPreference.showWindowPreviews.defaultValue
@@ -70,7 +97,10 @@ extension PreviewPanelConstants {
     static let iconSide: CGFloat = 30
     static let fallbackSide: CGFloat = 60
     static let buttonSide: CGFloat = 24
+    static let buttonGap: CGFloat = 4
+    static let minimizeCheckInterval: TimeInterval = 0.5
     static let titleHeight: CGFloat = 18
+    static let captionSeparator = " · "
     static let captionOpacity: CGFloat = 0.78
     static let captionHeight: CGFloat = 16
 }

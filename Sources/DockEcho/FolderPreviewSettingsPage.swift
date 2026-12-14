@@ -3,7 +3,7 @@ import SwiftUI
 /// The page edits the same model used to schedule (and dismiss) a hover.
 final class FolderPreviewPreferences: ObservableObject {
     private typealias Key = FolderPreviewDefaults
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     var onChange: (() -> Void)?
 
     @Published var enabled: Bool { didSet { save(enabled, for: Key.enabled) } }
@@ -35,6 +35,7 @@ struct FolderPreviewSettingsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
+            ShelfFolderSettings(defaults: preferences.defaults)
             SettingsGroup {
                 SettingsToggle("悬停时浏览文件夹", detail: "指向程序坞副本上的固定文件夹时显示。单击图标仍在访达中打开。",
                                isOn: $preferences.enabled)

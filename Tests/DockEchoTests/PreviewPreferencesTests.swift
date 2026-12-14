@@ -3,6 +3,51 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewPreferencesTests: XCTestCase {
+    func testPairUsesExistingKeysAndFallsBackToRightWithoutOptingIn() throws {
+        let name = "DockEcho.PairSide." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = PreviewPreferences(defaults: defaults)
+        XCTAssertFalse(prefs.pairEnabled)
+        XCTAssertEqual(prefs.pairSide, .right)
+        for value in ["left", "right", "top", "bottom"] {
+            defaults.set(value, forKey: "windowPreviewSelectedSide")
+            let reopened = PreviewPreferences(defaults: defaults)
+            XCTAssertEqual(reopened.pairSide.rawValue, value)
+            XCTAssertFalse(reopened.pairEnabled)
+            let item = PortableSetting.side(reopened.pairSide)
+            XCTAssertEqual(try JSONDecoder().decode(PortableSetting.self, from: JSONEncoder().encode(item)), item)
+        }
+        defaults.set("future", forKey: "windowPreviewSelectedSide")
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).pairSide, .right)
+        XCTAssertNil(defaults.object(forKey: "windowPreviewPairEnabled"))
+    }
+
+    func testMinimizeIsOptInAndRemembersTheDisplayChoiceWhenDisabled() throws {
+        let name = "DockEcho.PreviewMinimize." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: PreviewDefaults.originalFirst)
+        let preferences = PreviewPreferences(defaults: defaults)
+        XCTAssertFalse(preferences.minimizeEnabled)
+        XCTAssertEqual(preferences.minimizeVisibility, .hover)
+        var invalidations = 0
+        preferences.onMinimizeChange = { invalidations += 1 }
+        preferences.minimizeVisibility = .hover
+        preferences.minimizeEnabled = false
+        XCTAssertEqual(invalidations, 0)
+        preferences.minimizeEnabled = true
+        preferences.minimizeVisibility = .always
+        preferences.minimizeEnabled = false
+        XCTAssertEqual(invalidations, 3)
+        let reopened = PreviewPreferences(defaults: defaults)
+        XCTAssertFalse(reopened.minimizeEnabled)
+        XCTAssertEqual(reopened.minimizeVisibility, .always)
+        XCTAssertTrue(reopened.originalFirst)
+        defaults.set("invalid", forKey: PreviewDefaults.minimizeVisibility)
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).minimizeVisibility, .hover)
+    }
+
     @MainActor func testMenuAndSettingsShareOldKeyAndReloadChoices() throws {
         _ = NSApplication.shared
         let name = "DockEcho.PreviewTests." + UUID().uuidString

@@ -61,13 +61,15 @@ extension PreviewTileView {
         add("在本屏左侧平铺", .arrange(.left), enabled: resizable)
         add("在本屏右侧平铺", .arrange(.right), enabled: resizable)
         if let preparePair {
-            let command = resizable && !minimized ? preparePair(info) : nil
-            let item = menu.addItem(withTitle: PreviewDefaults.pairMenuTitle, action: #selector(performPair(_:)),
+            let command = resizable && !minimized ? preparePair.command(info) : nil
+            let item = menu.addItem(withTitle: preparePair.side.menuTitle, action: #selector(performPair(_:)),
                                     keyEquivalent: "")
             item.target = self
             item.representedObject = command
             item.isEnabled = command != nil
-            if command == nil { item.toolTip = "请选择本屏上另一扇能移动和调整大小的普通窗口。" }
+            item.toolTip = command == nil
+                ? "请选择本屏上另一扇能移动和调整大小的普通窗口。"
+                : "所选窗口在\(preparePair.side.label)，当前窗口在\(preparePair.side.opposite.label)。"
         }
         menu.addItem(.separator())
         for (index, display) in PreviewDisplay.connected.enumerated() {
