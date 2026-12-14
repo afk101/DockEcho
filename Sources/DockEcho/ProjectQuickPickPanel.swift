@@ -1,0 +1,142 @@
+import AppKit
+
+/// The menu already resolved the resource and installation. Keep its action,
+/// never use the displayed (possibly duplicate or truncated) strings as keys.
+struct ProjectQuickPickItem {
+    let name: String
+    let parent: String
+    let path: String
+    let pinned: Bool
+    let isFolder: Bool
+    let open: @MainActor () -> Void
+
+    init(_ project: ProjectTarget, pinned: Bool, open: @escaping @MainActor () -> Void) {
+        name = project.url.lastPathComponent
+        parent = project.url.deletingLastPathComponent().path
+        path = project.url.path
+        self.pinned = pinned
+        isFolder = project.isFolder
+        self.open = open
+    }
+
+    func matches(_ terms: [Substring], nameOnly: Bool) -> Bool {
+        let text = nameOnly ? name : path
+        return terms.allSatisfy { text.localizedStandardContains($0) }
+    }
+}
+
+final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    private let nameOnly: Bool
+    private var items: [ProjectQuickPickItem]
+    private var filtered = [ProjectQuickPickItem]()
+    private let cells = NSHashTable<ProjectQuickPickCell>.weakObjects()
+
+    init(frame: NSRect, application: String, nameOnly: Bool, items: [ProjectQuickPickItem]) {
+        self.nameOnly = nameOnly
+        self.items = items
+        super.init(frame: frame, scope: application, placeholder: nameOnly ? "项目名称" : "名称或路径",
+                   results: "固定项和最近项目", hint: "↑↓ 选择    ↩ 打开    esc 取消")
+        scope.lineBreakMode = .byTruncatingMiddle
+        scope.toolTip = application
+        scope.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        scope.widthAnchor.constraint(lessThanOrEqualToConstant: frame.width * ProjectQuickPickLayout.scopeFraction).isActive = true
+        query.delegate = self
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(click)
+        onDismiss = { [weak self] in self?.clear() }
+        filter()
+    }
+
+    func controlTextDidChange(_ obj: Notification) { filter() }
+
+    private func filter() {
+        let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
+        filtered = items.filter { $0.matches(terms, nameOnly: nameOnly) }
+        table.reloadData()
+        select(0)
+        status.stringValue = "\(filtered.count) 项"
+        empty.isHidden = !filtered.isEmpty
+        empty.stringValue = items.isEmpty ? "此应用没有可用的固定项或最近项目" : "没有匹配的项目"
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        navigate(command, in: textView) { self.choose(self.table.selectedRow) }
+    }
+
+    @objc private func click() { choose(table.clickedRow) }
+
+    private func choose(_ index: Int) {
+        guard filtered.indices.contains(index) else { return }
+        let selection = filtered[index]
+        clear()
+        selection.open()
+    }
+
+    override func clear() {
+        items.removeAll()
+        filtered.removeAll()
+        cells.allObjects.forEach { $0.clear() }
+        scope.toolTip = nil
+        status.stringValue = ""
+        empty.stringValue = ""
+        super.clear()
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { filtered.count }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { WindowResultHighlight() }
+
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        let cell = ProjectQuickPickCell(filtered[row])
+        cells.add(cell)
+        return cell
+    }
+}
+
+final class ProjectQuickPickCell: NSTableCellView {
+    let parent = NSTextField(labelWithString: "")
+
+    init(_ item: ProjectQuickPickItem) {
+        super.init(frame: .zero)
+        let title = NSTextField(labelWithString: item.name)
+        title.font = SettingsWindowFont.label
+        title.setAccessibilityLabel((item.pinned ? "已固定，" : "") + item.name + "，" + item.parent)
+        setAccessibilityLabel(item.path)
+        toolTip = item.path
+        parent.stringValue = item.parent
+        parent.font = .preferredFont(forTextStyle: .callout)
+        parent.textColor = .secondaryLabelColor
+        let symbol = item.pinned ? "pin.fill" : (item.isFolder ? "folder" : "doc")
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!)
+        icon.contentTintColor = item.pinned ? .controlAccentColor : .secondaryLabelColor
+        for label in [title, parent] {
+            label.lineBreakMode = .byTruncatingMiddle
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        let line = NSStackView(views: [icon, title, parent])
+        line.spacing = WindowSearchLayout.inset
+        line.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(line)
+        textField = title
+        imageView = icon
+        NSLayoutConstraint.activate([
+            line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: WindowSearchLayout.inset),
+            line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -WindowSearchLayout.inset),
+            line.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: ProjectQuickPickLayout.icon),
+            title.widthAnchor.constraint(equalTo: widthAnchor, multiplier: ProjectQuickPickLayout.nameFraction)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func clear() {
+        setAccessibilityLabel(nil)
+        textField?.stringValue = ""
+        textField?.setAccessibilityLabel(nil)
+        parent.stringValue = ""
+        imageView?.image = nil
+        toolTip = nil
+    }
+}
