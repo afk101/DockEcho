@@ -773,7 +773,7 @@ final class DockController: ObservableObject {
         guard let profile = profiles[id] else { return }
         let items = modelItems(for: profile.preferences)
         let copy = DockModel.contents(items, on: profile.key, mode: profile.preferences.runningItems,
-                                      sample: windowSample.latest)
+                                      sample: windowSample.latest, hiddenRunningIDs: profile.preferences.hiddenRunningIDs)
         window.updateWindowCounts(style.appearance.showsWindowCounts ? copy.counts : [:])
         // A digit change must not rebuild the layer tree or cancel an in-progress hover or gesture.
         // A global switch must likewise leave a copy with unchanged pins alone.

@@ -205,11 +205,19 @@ enum DockModel {
 
     /// Project the complete ordered model. Never destructively filter the source or its recents.
     static func contents(_ items: [DockItem], on display: String, mode: RunningItemMode,
-                         sample: DockWindowCounts?) -> (items: [DockItem], counts: [String: Int]) {
-        guard mode == .local else { return (items, sample?.all ?? [:]) }
-        guard let sample, let local = sample.local[display] else { return (items, [:]) }
-        let visible = items.filter { !$0.runningOnly || local[$0.id] != nil || sample.unplaced.contains($0.id) }
-        return (visible, local)
+                         sample: DockWindowCounts?, hiddenRunningIDs: Set<String> = [])
+        -> (items: [DockItem], counts: [String: Int]) {
+        let local = mode == .local ? sample?.local[display] : nil
+        let counts = (mode == .mirror ? sample?.all : local) ?? [:]
+        guard local != nil || !hiddenRunningIDs.isEmpty else { return (items, counts) }
+        let visible = items.filter { item in
+            guard item.runningOnly else { return true }
+            // 没有可靠的窗口样本时仍遵守本屏名单，只放宽窗口位置限制。
+            guard !hiddenRunningIDs.contains(item.id) else { return false }
+            guard let local else { return true }
+            return local[item.id] != nil || sample?.unplaced.contains(item.id) == true
+        }
+        return (visible, counts)
     }
 }
 
