@@ -7,6 +7,7 @@ enum DockOrientation: String, Codable {
 /// Settings of the real Dock (System Settings > Desktop & Dock), read from com.apple.dock.
 struct DockSettings: Equatable {
     var tileSize: CGFloat = 64                 // tilesize
+    var iconSpacing = DockIconSpacing.standard // 仅副本使用，不读写系统程序坞
     var magnification = false                  // magnification
     var largeSize: CGFloat = 128               // largesize
     var orientation: DockOrientation = .bottom // orientation

@@ -16,6 +16,7 @@ final class DisplaySettingsTests: XCTestCase {
         ]
         let cases: [[String: Any]] = [
             ["orientation": "top"], ["autohide": 1], ["tileSize": "48"], ["tileSize": 129],
+            ["iconSpacing": "future"], ["iconSpacing": 1], ["iconSpacing": ["loose"]],
             ["orientation": 1, "autohide": "yes", "tileSize": false]
         ]
         for invalid in cases {

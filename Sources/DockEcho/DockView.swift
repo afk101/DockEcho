@@ -8,7 +8,7 @@ struct DockMetrics {
     var orientation: DockOrientation { settings.orientation }
     var base: CGFloat { settings.tileSize }
     var maxScale: CGFloat { settings.maxScale }
-    var spacing: CGFloat { max(2, base * 0.12) }
+    var spacing: CGFloat { settings.iconSpacing.gap(for: base) }
     var hPad: CGFloat { base * 0.27 }
     var shelfThickness: CGFloat { base * 1.42 }
     var iconEdge: CGFloat { base * 0.27 }
@@ -31,26 +31,43 @@ struct DockMetrics {
     }
 
     func baseLayout(_ items: [DockItem]) -> (centers: [CGFloat], total: CGFloat) {
-        var x = hPad
         var centers: [CGFloat] = []
+        let total = shelfLength(items) { centers.append($0) }
+        return (centers, total)
+    }
+
+    /// 拟合及边缘检测只需要总长，不必为每个候选尺寸分配一组中心点。
+    func shelfLength(_ items: [DockItem], center: (CGFloat) -> Void = { _ in }) -> CGFloat {
+        let gap = spacing
+        var x = hPad
         for item in items {
             let w = width(of: item)
-            centers.append(x + w / 2)
-            x += w + spacing
+            center(x + w / 2)
+            x += w + gap
         }
-        return (centers, items.isEmpty ? hPad * 2 : x - spacing + hPad)
+        return items.isEmpty ? hPad * 2 : x - gap + hPad
     }
 
     func windowLength(_ items: [DockItem]) -> CGFloat {
-        baseLayout(items).total + headroom * 2
+        shelfLength(items) + headroom * 2
+    }
+
+    func overflows(_ items: [DockItem], available: CGFloat) -> Bool {
+        // 逐格相加的舍入误差不算溢出。例如 73 个 16 点宽松图标恰好占 1384 点。
+        shelfLength(items) - available > available.ulp * CGFloat(items.count + 1)
     }
 
     /// Shrinks the icons when the Dock does not fit on the screen (like the real Dock).
     static func fitted(_ settings: DockSettings, items: [DockItem], available: CGFloat) -> DockSettings {
         var s = settings
-        while s.tileSize > 24 {
-            if DockMetrics(settings: s).baseLayout(items).total + 40 <= available { break }
-            s.tileSize -= 2
+        while s.tileSize > DisplayPreferenceConstants.preferredFitLimit {
+            if DockMetrics(settings: s).shelfLength(items) + DisplayPreferenceConstants.fitReserve <= available { return s }
+            s.tileSize -= DisplayPreferenceConstants.fitStep
+        }
+        // 到达旧下限后不再预留放大空间。只有底板本身仍超长才继续逐点缩小。
+        let minimum = DisplayPreferenceConstants.iconSizes.lowerBound
+        while s.tileSize > minimum, DockMetrics(settings: s).overflows(items, available: available) {
+            s.tileSize = max(minimum, s.tileSize - DisplayPreferenceConstants.fineFitStep)
         }
         return s
     }
@@ -622,7 +639,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// On the shelf the whole tile column can be hovered, even above its ink. Outside
     /// the shelf only an actual (possibly magnified) icon can intercept travel to the panel.
     private func hoverSlot(at point: NSPoint) -> (index: Int, area: NSRect)? {
-        let shelf = makeRect(mainCenter: mainLength / 2, mainSize: metrics.baseLayout(items).total,
+        let shelf = makeRect(mainCenter: mainLength / 2, mainSize: metrics.shelfLength(items),
                              cross: 0, crossSize: metrics.shelfThickness)
         let onShelf = shelf.contains(point)
         for i in rects.indices where items[i].isTile {
@@ -696,7 +713,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// Like the real Dock: the hover starts on the shelf, then lasts while the pointer stays on
     /// the shelf or on the (magnified) icons.
     private func isInActiveZone(_ p: NSPoint) -> Bool {
-        let total = metrics.baseLayout(items).total
+        let total = metrics.shelfLength(items)
         let originMain = (mainLength - total) / 2
         let main = mainCoord(p)
         let cross: CGFloat
@@ -1201,7 +1218,7 @@ final class DockRootView: NSView {
         super.layout()
         icons.frame = bounds
         let m = icons.metrics
-        let total = m.baseLayout(icons.items).total
+        let total = m.shelfLength(icons.items)
         let t = m.shelfThickness
         switch m.orientation {
         case .bottom: shelf.frame = NSRect(x: (bounds.width - total) / 2, y: 0, width: total, height: t)

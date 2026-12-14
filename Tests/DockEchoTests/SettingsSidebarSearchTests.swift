@@ -161,9 +161,10 @@ final class SettingsSidebarSearchTests: XCTestCase {
         refresh([b, a])
         XCTAssertTrue(screen.window.firstResponder === original)
         refresh([a])
-        for key in [badge, "enabled", "position", "icon-size", "running", "running-exclusions", "reset-display"] {
+        for key in [badge, "enabled", "position", "icon-size", "icon-spacing", "running", "running-exclusions", "reset-display"] {
             XCTAssertFalse(try location(key).enabled, key)
         }
+        _ = try screen.find("图标间距", at: "screen", page: .displays, in: f)
         XCTAssertTrue(try location("theme").enabled)
         let target = try screen.find("通知角标", at: "screen", page: .displays, in: f)
         let picker = try XCTUnwrap(target.control as? NSPopUpButton)
@@ -183,6 +184,16 @@ final class SettingsSidebarSearchTests: XCTestCase {
         try screen.ui.choose("仅圆点")
         XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults).notificationBadge, .dot)
         let keyA = DisplayPreferenceConstants.keyPrefix + a.id
+        XCTAssertEqual(f.defaults.data(forKey: keyA), before?[keyA] as? Data)
+
+        let spacing = try screen.find("宽松", at: "icon-spacing", page: .displays, in: f)
+        let control = try XCTUnwrap(spacing.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === control)
+        XCTAssertEqual(control.selectedSegment, 1)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        XCTAssertTrue(screen.window.firstResponder === control)
+        XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults).iconSpacing, .loose)
         XCTAssertEqual(f.defaults.data(forKey: keyA), before?[keyA] as? Data)
 
         refresh([a])

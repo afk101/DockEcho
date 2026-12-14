@@ -3,7 +3,7 @@ import XCTest
 @testable import DockEcho
 
 /// Supplement the Mac's first screen with local NSScreen objects, never a virtual display driver.
-private final class SampleScreen: NSScreen {
+final class SampleScreen: NSScreen {
     let number: CGDirectDisplayID
     let bounds: NSRect
     init(_ number: CGDirectDisplayID, _ bounds: NSRect) {

@@ -294,6 +294,7 @@ struct DisplaySettingsPage: View {
         let profile = model.edit(display)
         let editID = model.editID
         let overlap = profile.wrappedValue.hideOnOverlap
+        let layout = model.selected.flatMap { controller.iconLayout(for: $0) }
         SettingsToggle("在此屏幕显示副本", detail: overlap
             ? "系统程序坞移到这里时，只显示系统程序坞。"
             : "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
@@ -346,13 +347,39 @@ struct DisplaySettingsPage: View {
             """, isOn: profile.hideOnOverlap)
         Divider()
         sizeRow("图标大小", value: profile.tileSize, range: DisplayPreferenceConstants.iconSizes,
-                automatic: "跟随系统", fallback: controller.settings.tileSize)
+                automatic: "跟随系统", fallback: controller.settings.tileSize, detail: iconSizeDetail(layout))
+            .monospacedDigit()
+        Divider()
+        spacingRow(profile.iconSpacing, overflows: layout?.overflows == true)
         Divider()
         SettingsRow("重置本屏", detail: "重置这块屏幕的所有设置，包括保留的自定底板。") {
+            let isDefault = profile.wrappedValue == DisplayPreferences()
             SettingsButton(title: "恢复此屏默认设置") {
                 profile.wrappedValue = DisplayPreferences()
             }
-            .fixedSize().disabled(profile.wrappedValue == DisplayPreferences())
+            // 只改了间距也会启用重置；⌘F 跳到此按钮后，原地禁用聚焦按钮会触发布局循环。
+            .fixedSize().disabled(isDefault).id(isDefault)
+        }
+    }
+
+    private func iconSizeDetail(_ layout: DockWindow.IconLayout?) -> String {
+        let size = model.profile.tileSize
+        let requested = (size ?? controller.settings.tileSize).formatted()
+        let source = size == nil ? "跟随系统" : "设定"
+        let actual = layout.map { "\n实际 \($0.size.formatted()) 点" } ?? ""
+        return "\(source) \(requested) 点\(actual)"
+    }
+
+    private func spacingRow(_ spacing: Binding<DockIconSpacing>, overflows: Bool) -> some View {
+        let minimum = Int(DisplayPreferenceConstants.iconSizes.lowerBound)
+        let detail = overflows ? "本屏空间不足，部分图标可能被裁切。" : "图标过多时自动缩小，最小 \(minimum) 点。"
+        return SettingsRow(DockIconSpacing.title, detail: detail) {
+            Picker(DockIconSpacing.title, selection: spacing) {
+                ForEach(DockIconSpacing.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityHint(detail)
         }
     }
 
@@ -417,6 +444,7 @@ struct DisplaySettingsPage: View {
             VStack(spacing: 0) {
                 DockAppearancePreview(style: style, showIndicators: controller.settings.showIndicators,
                                       activeMark: model.activeAppMark, badge: model.profile.notificationBadge,
+                                      iconSpacing: local ? model.profile.iconSpacing : .standard,
                                       scope: local ? (custom ? ShelfEditor.custom : ShelfEditor.follow) : ShelfEditor.global)
                 shelfRows(editor, style: style)
                     .disabled(local && (!model.canCustomize || !custom))
@@ -568,11 +596,11 @@ struct DisplaySettingsPage: View {
     }
 
     private func sizeRow(_ title: String, value: Binding<CGFloat?>, range: ClosedRange<CGFloat>,
-                         automatic: String, fallback: CGFloat) -> some View {
+                         automatic: String, fallback: CGFloat, detail: String? = nil) -> some View {
         let follows = Binding(get: { value.wrappedValue == nil },
                               set: { value.wrappedValue = $0 ? nil : fallback.rounded() })
         let points = Binding(get: { value.wrappedValue ?? fallback }, set: { value.wrappedValue = $0.rounded() })
-        return SettingsRow(title, detail: value.wrappedValue.map { "\(Int($0)) 点" }) {
+        return SettingsRow(title, detail: detail ?? value.wrappedValue.map { "\(Int($0)) 点" }) {
             HStack {
                 Slider(value: points, in: range) { Text(title) }
                     .labelsHidden()

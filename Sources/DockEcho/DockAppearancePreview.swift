@@ -6,6 +6,7 @@ struct DockAppearancePreview: View {
     let showIndicators: Bool
     let activeMark: ActiveAppMark
     let badge: NotificationBadgeMode
+    var iconSpacing = DockIconSpacing.standard
     var scope = ShelfEditor.global
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -25,7 +26,8 @@ struct DockAppearancePreview: View {
         let theme = shelfScheme == .dark ? "深色" : "浅色"
         let material = style.usesSolidShelf ? "实色" : "半透明 \(Int((style.shelfOpacity * 100).rounded()))%"
         let border = style.shelfOpacity == 0 ? "底板已隐藏" : style.effectiveShelfBorder.label
-        return "\(scope) · \(theme) · \(material) · \(border)"
+        let sample = "\(iconSpacing.label)间距 · 固定 \(Int(metrics.base)) 点示例，非实际尺寸"
+        return "\(scope) · \(theme) · \(material) · \(border)\n\(sample)"
     }
 
     var body: some View {
@@ -39,7 +41,7 @@ struct DockAppearancePreview: View {
             .frame(width: DisplayPreferenceConstants.displayPickerWidth)
             .accessibilityHint("仅切换预览背景，不改变副本。")
         }
-        HStack(spacing: metrics.spacing) {
+        HStack(spacing: iconSpacing.gap(for: metrics.base)) {
             ForEach(DockPreviewSample.items, id: \.id) { item in
                 tile(item)
             }

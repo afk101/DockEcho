@@ -31,6 +31,13 @@ final class DockPanels {
 }
 
 final class DockWindow: NSPanel {
+    struct IconLayout: Equatable {
+        let screenFrame: NSRect
+        let size: CGFloat
+        let overflows: Bool
+    }
+
+    private(set) var iconLayout: IconLayout?
     private let root = DockRootView()
     private(set) var items: [DockItem] = []
     private var settings = DockSettings()
@@ -80,22 +87,26 @@ final class DockWindow: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     func update(items source: [DockItem], settings newSettings: DockSettings, on screen: NSScreen,
-                centerTiles: Bool = false, style: DockStyle = DockStyle(), hideOnOverlap: Bool = false) {
+                centerTiles: Bool = false, style: DockStyle = DockStyle(), hideOnOverlap: Bool = false,
+                resizingIcons: Bool = false) {
         // A pinned file can disclose its contents through the icon alone. Keep the source intact.
         let newItems = root.icons.defaults.presentationProtected
             ? source.filter { $0.kind != .folder && !$0.opensPanel } : source
+        let vertical = newSettings.orientation != .bottom
+        let available = vertical ? screen.frame.height : screen.frame.width
+        let fitted = DockMetrics.fitted(style.applying(to: newSettings), items: newItems, available: available)
+        // 在长栏上拖动滑块时，多个设定值可能得到同一实际尺寸。保留图层和正在进行的交互。
+        if resizingIcons, fitted == settings, newItems == items, screen.frame == screenFrame { return }
+
         items = newItems
         reduceMotion = style.reduceMotion
         screenFrame = screen.frame
         displayID = ScreenGeometry.displayID(screen)
-
-        let vertical = newSettings.orientation != .bottom
-        let available = vertical ? screen.frame.height : screen.frame.width
-        let fitted = DockMetrics.fitted(style.applying(to: newSettings), items: newItems, available: available)
-
         let wasAutohide = settings.autohide && overlapShelf == nil
         settings = fitted
         metrics = DockMetrics(settings: fitted)
+        iconLayout = newItems.isEmpty ? nil : IconLayout(screenFrame: screenFrame, size: metrics.base,
+                                                        overflows: metrics.overflows(newItems, available: available))
         let wasHovering = root.icons.hovering
         root.configure(items: newItems, settings: fitted, centerTiles: centerTiles, style: style)
 
@@ -217,7 +228,7 @@ final class DockWindow: NSPanel {
     }
 
     private func zone(depth: CGFloat, extra: CGFloat) -> NSRect {
-        let total = metrics.baseLayout(items).total + extra * 2
+        let total = metrics.shelfLength(items) + extra * 2
         switch metrics.orientation {
         case .bottom:
             return NSRect(x: shownFrame.midX - total / 2, y: screenFrame.minY, width: total, height: depth)
@@ -466,19 +477,32 @@ final class DockController: ObservableObject {
         syncMirrors(refreshExisting: true)
     }
 
-    /// 仅角标或底板变化时，保留窗口、图层与进行中的点击。先确认没有其他布局变化。
+    /// 角标或底板变化时保留图层与进行中的点击。大小、间距变化只重排对应的已有副本。
     private func updateInPlace(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) -> Bool {
         guard previous.count == profiles.count else { return false }
+        var resizing = Set<CGDirectDisplayID>()
         for (id, profile) in profiles {
             guard var old = previous[id], old.key == profile.key else { return false }
             old.preferences.notificationBadge = profile.preferences.notificationBadge
             old.preferences.shelf = profile.preferences.shelf
-            guard old.preferences == profile.preferences else { return false }
+            if old.preferences != profile.preferences {
+                old.preferences.tileSize = profile.preferences.tileSize
+                old.preferences.iconSpacing = profile.preferences.iconSpacing
+                guard old.preferences == profile.preferences else { return false }
+                resizing.insert(id)
+            }
         }
         for (id, profile) in profiles where previous[id]?.preferences.notificationBadge != profile.preferences.notificationBadge {
             windows[id]?.updateBadges(badgeLabels, mode: profile.preferences.notificationBadge)
         }
         updateShelves(from: previous, oldStyle: oldStyle)
+        if !resizing.isEmpty {
+            for screen in connectedScreens() {
+                let id = ScreenGeometry.displayID(screen)
+                guard resizing.contains(id), let window = windows[id] else { continue }
+                layout(window, on: screen, change: .iconSize)
+            }
+        }
         return true
     }
 
@@ -800,6 +824,7 @@ final class DockController: ObservableObject {
 
     private func removeCopy(_ id: CGDirectDisplayID) {
         guard let window = windows.removeValue(forKey: id) else { return }
+        if window.iconLayout != nil { objectWillChange.send() }
         badgeGeneration &+= 1
         window.retireBadges()
         panels.dragWindows?.removed(window)
@@ -870,7 +895,7 @@ final class DockController: ObservableObject {
         updateWindowSampling()
     }
 
-    private enum LayoutChange { case all, sample, pins }
+    private enum LayoutChange { case all, sample, pins, iconSize }
 
     private func layoutWindows(change: LayoutChange = .all) {
         for screen in connectedScreens() {
@@ -890,11 +915,20 @@ final class DockController: ObservableObject {
         // A global switch must likewise leave a copy with unchanged pins alone.
         let projected = DockModel.addingShelf(shelf, to: copy.items,
             visible: shelf.enabled && privacy.policy().allowsPanel(on: profile.key))
-        guard change == .all || window.items != projected else { return }
+        guard change == .all || change == .iconSize || window.items != projected else { return }
         if change == .pins { resetPinHover(in: window) }
+        let previous = window.iconLayout
         window.update(items: projected, settings: profile.preferences.applying(to: settings), on: screen,
                       centerTiles: cover.coveredDisplay == id, style: profile.preferences.resolvedStyle(style),
-                      hideOnOverlap: profile.preferences.hideOnOverlap)
+                      hideOnOverlap: profile.preferences.hideOnOverlap, resizingIcons: change == .iconSize)
+        if window.iconLayout != previous { objectWillChange.send() }
+    }
+
+    /// 只读最终条目已布局的副本。未创建、换屏中或几何尚未同步时不提供估计值。
+    func iconLayout(for display: DisplayChoice) -> DockWindow.IconLayout? {
+        guard !changingScreens, let id = profiles.first(where: { $0.value.key == display.id })?.key,
+              let layout = windows[id]?.iconLayout, layout.screenFrame == display.frame else { return nil }
+        return layout
     }
 
     func reservations() -> [DockReservation] {

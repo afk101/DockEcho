@@ -26,6 +26,10 @@ enum DisplayPreferenceConstants {
     static let defaultTheme = DockAppearance.Theme.system
     static let defaultShowsWindowCounts = false
     static let iconSizes: ClosedRange<CGFloat> = 16...128
+    static let preferredFitLimit: CGFloat = 24
+    static let fitReserve: CGFloat = 40
+    static let fitStep: CGFloat = 2
+    static let fineFitStep: CGFloat = 1
     static let appearanceKey = "dockAppearance"
     static let opacity: ClosedRange<CGFloat> = 0...1
     static let defaultOpacity: CGFloat = 1
@@ -38,6 +42,30 @@ enum DisplayPreferenceConstants {
     static let disconnected = "原屏幕已断开"
     static let percentWidth: CGFloat = 46
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")
+}
+
+enum DockIconSpacing: String, CaseIterable, Codable {
+    case compact, standard, loose
+
+    static let title = "图标间距"
+    static let minimum: CGFloat = 2
+
+    var label: String {
+        switch self {
+        case .compact: return "紧凑"
+        case .standard: return "标准"
+        case .loose: return "宽松"
+        }
+    }
+
+    func gap(for size: CGFloat) -> CGFloat {
+        let fraction: CGFloat = switch self {
+        case .compact: 0.08
+        case .standard: 0.12
+        case .loose: 0.18
+        }
+        return max(Self.minimum, size * fraction)
+    }
 }
 
 /// 仅保存在本机。迁移 v1 严格校验旧外观属性表，不能向其中追加字段。

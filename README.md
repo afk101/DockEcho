@@ -160,6 +160,12 @@ without changing the display or enabling customization. Per-display styles stay 
 this Mac and require a stable display ID. **恢复默认外观** resets global settings only;
 **恢复此屏默认设置** also clears that display's saved style.
 
+Select a display and search for **图标间距** (icon spacing). Choose **紧凑** (compact),
+**标准** (standard, the default) or **宽松** (loose) independently of the shelf style.
+**图标大小** keeps your choice or follows macOS. **实际** shows the resting icon size
+on an existing copy. A long row can shrink to 16 points without changing your setting.
+If it still won't fit, **本屏空间不足** warns that some icons may be clipped.
+
 Under **底板材质**, choose **实色** to block the backdrop. Switch back to **半透明**
 (default) to restore the saved opacity, including 0%. Reduce Transparency on macOS
 forces a solid shelf without changing either setting. The material stays on this Mac.

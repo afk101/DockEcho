@@ -10,6 +10,7 @@ struct DisplayPreferences: Codable, Equatable {
     var orientation: DockOrientation?
     var autohide: Bool?
     var tileSize: CGFloat?
+    var iconSpacing = DockIconSpacing.standard
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
     var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
     var pinSetID: UUID? // nil follows the global choice, including the system Dock.
@@ -57,6 +58,7 @@ struct DisplayPreferences: Codable, Equatable {
 
     func applying(to system: DockSettings) -> DockSettings {
         var settings = system
+        settings.iconSpacing = iconSpacing
         if let orientation { settings.orientation = orientation }
         if let autohide { settings.autohide = autohide }
         if let tileSize, DisplayPreferenceConstants.iconSizes.contains(tileSize) {
@@ -79,6 +81,7 @@ extension DisplayPreferences {
         orientation = try? values.decode(DockOrientation.self, forKey: .orientation)
         autohide = try? values.decode(Bool.self, forKey: .autohide)
         tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
+        iconSpacing = (try? values.decode(DockIconSpacing.self, forKey: .iconSpacing)) ?? .standard
         runningItems = (try? values.decode(RunningItemMode.self, forKey: .runningItems))
             ?? DisplayPreferenceConstants.defaultRunningItems
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))
