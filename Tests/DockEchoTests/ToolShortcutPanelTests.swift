@@ -12,7 +12,12 @@ final class ToolShortcutPanelTests: XCTestCase {
     private var viewport: NSRect? = NSRect(x: 100, y: 100, width: 316, height: 290)
     private var targets = [CGDirectDisplayID?]()
     private var windows = [NSPanel]()
-    private lazy var tools = ToolPanel(defaults: f.defaults, audioHAL: hal, viewport: { [unowned self] screen in
+    private var launches = [URL]()
+    private lazy var receiver = ToolLauncher { [unowned self] url, _ in
+        self.launches.append(url)
+        return (url, "example.synthetic")
+    }
+    private lazy var tools = ToolPanel(defaults: f.defaults, audioHAL: hal, appLauncher: receiver, viewport: { [unowned self] screen in
         self.targets.append(screen.map(ScreenGeometry.displayID))
         return self.viewport
     }, present: { [unowned self] in self.windows.append($0) })
@@ -173,9 +178,34 @@ final class ToolShortcutPanelTests: XCTestCase {
         XCTAssertEqual(clip.bounds.minY, 0, accuracy: 1)
         XCTAssertTrue(windows.allSatisfy { $0 === panel })
         XCTAssertTrue(hal.state.writes.isEmpty)
+        XCTAssertTrue(launches.isEmpty)
         XCTAssertEqual(hal.state.current, 41)
         f.defaults.set(false, forKey: ToolPreferences.enabledKey)
         XCTAssertNil(panel.contentView)
+    }
+
+    func testLauncherFocusKeepsNumberShortcutButDoesNotLaunchOnEntry() throws {
+        _ = NSApplication.shared
+        defer { clean() }
+        try configure()
+        f.defaults.set(ToolDestination.launcher.rawValue, forKey: ToolPreferences.shortcutDestinationKey)
+        tools.showFromShortcut(on: try XCTUnwrap(NSScreen.screens.first))
+        let panel = try XCTUnwrap(windows.first)
+        let ui = LaunchGroupUI(window: panel)
+        awaitOutput { self.tools.audio.outputs != nil }
+        ui.settle()
+        let marker = try XCTUnwrap(panel.firstResponder as? ToolShortcutFocus.Marker)
+        XCTAssertTrue(marker.accessibilityHelp()?.contains("⌘1") == true)
+        XCTAssertTrue(launches.isEmpty)
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "1",
+            charactersIgnoringModifiers: "1", isARepeat: false, keyCode: UInt16(kVK_ANSI_1)))
+        XCTAssertTrue(panel.performKeyEquivalent(with: key))
+        ui.settle()
+        let data = try XCTUnwrap(f.defaults.data(forKey: ToolPreferences.applicationsKey))
+        XCTAssertEqual(launches, ToolLauncher.pins(in: data).map(\.url))
+        XCTAssertEqual(launches.count, 1)
+        XCTAssertTrue(hal.state.writes.isEmpty)
     }
 
     func testLateInitialAudioReadCannotReclaimLauncherFocusOrRevealItAgain() throws {

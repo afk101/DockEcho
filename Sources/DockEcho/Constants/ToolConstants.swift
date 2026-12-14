@@ -38,6 +38,13 @@ enum ToolDestination: String, CaseIterable {
         case .launcher: return "应用启动器"
         }
     }
+
+    var focusHelp: String {
+        switch self {
+        case .top, .audioOutput: return "按 Tab 移到控件，按 Esc 关闭。"
+        case .launcher: return "按 ⌘1 至 ⌘9 打开对应的固定应用，按 Esc 关闭。"
+        }
+    }
 }
 
 enum ToolShortcutSettings {

@@ -56,12 +56,12 @@ struct ToolShortcutFocus: NSViewRepresentable {
         let view = Marker()
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.group)
-        view.setAccessibilityHelp("按 Tab 移到控件，按 Esc 关闭。")
         return view
     }
 
     func updateNSView(_ view: Marker, context: Context) {
         view.setAccessibilityLabel(request.notice ?? "小工具，\(request.destination.title)")
+        view.setAccessibilityHelp(request.destination.focusHelp)
         DispatchQueue.main.async { [weak view] in
             if let view { navigation.position(view, for: request, waiting: waiting) }
         }

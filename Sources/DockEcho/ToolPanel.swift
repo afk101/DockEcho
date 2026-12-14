@@ -17,6 +17,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
 
     private let defaults: UserDefaults
     let audio: ToolAudioOutput
+    private let appLauncher: ToolLauncher
     private let navigation = ToolPanelNavigation()
     private let viewport: (NSScreen?) -> NSRect?
     private let present: (NSPanel) -> Void
@@ -24,10 +25,11 @@ final class ToolPanel: NSObject, NSWindowDelegate {
     private var bounds = NSRect.zero
     private var contentHeight = ToolLayout.initialHeight
 
-    init(defaults: UserDefaults, audioHAL: AudioOutputHAL = CoreAudioOutput(), viewport: @escaping (NSScreen?) -> NSRect?,
-         present: @escaping (NSPanel) -> Void) {
+    init(defaults: UserDefaults, audioHAL: AudioOutputHAL = CoreAudioOutput(), appLauncher: ToolLauncher = ToolLauncher(),
+         viewport: @escaping (NSScreen?) -> NSRect?, present: @escaping (NSPanel) -> Void) {
         self.defaults = defaults
         self.audio = ToolAudioOutput(audioHAL)
+        self.appLauncher = appLauncher
         self.viewport = viewport
         self.present = present
         super.init()
@@ -89,7 +91,7 @@ final class ToolPanel: NSObject, NSWindowDelegate {
         window.animationBehavior = .none
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        let content = ToolsContent(defaults: defaults, audio: audio, navigation: navigation,
+        let content = ToolsContent(defaults: defaults, audio: audio, appLauncher: appLauncher, navigation: navigation,
                                    close: { [weak self] in self?.close() }) { [weak self, weak window] height in
             guard let self, let window, window === self.panel, height > 0 else { return }
             self.contentHeight = ceil(height)
@@ -133,6 +135,7 @@ struct ToolsContent: View {
     @AppStorage(ToolPreferences.clockKey) private var clock = ToolPreferences.showsClock
     var defaults: UserDefaults = .standard
     @ObservedObject var audio: ToolAudioOutput
+    let appLauncher: ToolLauncher
     @ObservedObject var navigation: ToolPanelNavigation
     let close: () -> Void
     let resize: (CGFloat) -> Void
@@ -169,7 +172,7 @@ struct ToolsContent: View {
                     .background { focusTarget(.audioOutput).padding(-ToolLayout.gap / 2) }
             }
             if launcher {
-                LauncherCard(defaults: defaults)
+                LauncherCard(defaults: defaults, launcher: appLauncher)
                     .background { focusTarget(.launcher).padding(-ToolLayout.gap / 2) }
             }
             if !clock && !weather && !music && audio.session == nil && !launcher {
