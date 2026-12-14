@@ -4,6 +4,18 @@ enum NotificationBadgeMode: String, Codable, CaseIterable {
     case number, dot, hidden
 
     static let defaultValue = Self.number
+    static let title = "本屏通知角标"
+    static let detail = "只改副本右上角，需辅助功能权限。演示保护时隐藏。"
+    static let searchKey = "display-notification-badge"
+    static let aliases = "通知徽标 未读数 数字 仅圆点 红点 隐藏 右上角 badge"
+
+    var label: String {
+        switch self {
+        case .number: return "数字"
+        case .dot: return "仅圆点"
+        case .hidden: return "隐藏"
+        }
+    }
 }
 
 extension DockBadgeConstants {

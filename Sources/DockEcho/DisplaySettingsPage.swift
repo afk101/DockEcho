@@ -189,6 +189,8 @@ struct DisplaySettingsPage: View {
         .defaultAppStorage(controller.defaults)
         .onDisappear { model.cancelRunningSelection() }
         Divider()
+        notificationBadgeRow(profile.notificationBadge)
+        Divider()
         SettingsRow("位置") {
             Picker("位置", selection: profile.orientation) {
                 Text("跟随系统").tag(DockOrientation?.none)
@@ -225,6 +227,20 @@ struct DisplaySettingsPage: View {
         }
     }
 
+    private func notificationBadgeRow(_ selection: Binding<NotificationBadgeMode>) -> some View {
+        SettingsRow(NotificationBadgeMode.title, detail: NotificationBadgeMode.detail) {
+            Picker(NotificationBadgeMode.title, selection: selection) {
+                ForEach(NotificationBadgeMode.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: DisplayPreferenceConstants.displayPickerWidth)
+            .accessibilityHint("系统程序坞有非零数字时才显示圆点。不改变系统通知设置。")
+        }
+        .environment(\.settingsSearchPage, nil)
+        .settingsSearchTarget(NotificationBadgeMode.searchKey)
+    }
+
     private func appearanceGroup(_ preferences: Binding<DockAppearance>) -> some View {
         SettingsGroup("所有副本的外观") {
             SettingsRow("主题") {
@@ -256,7 +272,7 @@ struct DisplaySettingsPage: View {
             Divider()
             activeAppRow
             Divider()
-            SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，右上角保留通知。",
+            SettingsToggle("显示窗口数量", detail: "左下角显示可见窗口数，不含最小化窗口。本屏模式只统计本屏，与通知角标无关。",
                            isOn: preferences.showsWindowCounts)
             Divider()
             resetButton("恢复默认外观", disabled: model.usesDefaultAppearance, action: model.resetAppearance)
