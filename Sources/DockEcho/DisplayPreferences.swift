@@ -111,7 +111,7 @@ struct DockAppearance: Codable, Equatable {
 }
 
 /// Accessibility overrides are applied at display time, never written to preferences.
-struct DockStyle {
+struct DockStyle: Equatable {
     var appearance = DockAppearance()
     var reduceMotion = false
     var reduceTransparency = false
