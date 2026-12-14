@@ -32,12 +32,14 @@ enum ShortcutAction: String, CaseIterable {
     case toggleCopies = "shortcutToggleCopies"
     case openFileTray = "shortcutOpenFileTray"
     case openWindowSearch = "shortcutOpenWindowSearch"
+    case openWindowPins = "shortcutOpenWindowPins"
 
     var title: String {
         switch self {
         case .toggleCopies: return "显示或隐藏副本"
         case .openFileTray: return "打开鼠标所在屏的文件暂存"
         case .openWindowSearch: return "搜索窗口"
+        case .openWindowPins: return WindowPinDefaults.title
         }
     }
 }
@@ -52,5 +54,6 @@ extension Notification.Name {
     static let dockEchoToggleCopiesRequested = Notification.Name("DockEcho.toggleCopiesRequested")
     static let dockEchoOpenFileTrayRequested = Notification.Name("DockEcho.openFileTrayRequested")
     static let dockEchoOpenWindowSearchRequested = Notification.Name("DockEcho.openWindowSearchRequested")
+    static let dockEchoOpenWindowPinsRequested = Notification.Name("DockEcho.openWindowPinsRequested")
     static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
 }

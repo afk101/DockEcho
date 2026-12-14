@@ -1,0 +1,106 @@
+import AppKit
+import Combine
+import XCTest
+@testable import DockEcho
+
+@MainActor
+final class WindowPinShortcutTests: XCTestCase {
+    func testOptInConflictAndLocalOnlyPreferenceAcrossRestart() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let action = ShortcutAction.openWindowPins
+        XCTAssertEqual(action.rawValue, "shortcutOpenWindowPins")
+        let keys = f.makeManager()
+        keys.start()
+        defer { keys.stop() }
+        XCTAssertFalse(keys.canRecord(action))
+        f.defaults.set(true, forKey: WindowPinDefaults.enabled)
+        keys.refreshAvailability()
+        XCTAssertTrue(keys.canRecord(action))
+        XCTAssertTrue(keys.choices.isEmpty)
+        XCTAssertEqual(f.registrar.attempts, 0)
+
+        keys.beginRecording(.toggleCopies)
+        keys.finishRecording(f.first)
+        keys.beginRecording(action)
+        keys.finishRecording(f.second)
+        let saved = try XCTUnwrap(f.defaults.data(forKey: action.rawValue))
+        keys.beginRecording(action)
+        try XCTUnwrap(f.registrar.callbacks[f.first])()
+        XCTAssertTrue(keys.feedback[action]?.contains("仍使用原快捷键") == true)
+        XCTAssertEqual(f.defaults.data(forKey: action.rawValue), saved)
+        XCTAssertEqual(Set(f.registrar.callbacks.keys), [f.first, f.second])
+        XCTAssertFalse(SettingsArchive(defaults: f.defaults).items.map(\.id).contains(action.rawValue))
+        let archive = Data(#"["DockEcho",1,[["shortcutOpenWindowPins",2,2304,true]]]"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(SettingsArchive.self, from: archive)) {
+            XCTAssertEqual($0 as? TransferError, .field)
+        }
+
+        keys.stop()
+        let reopened = f.makeManager()
+        reopened.start()
+        defer { reopened.stop() }
+        XCTAssertEqual(reopened.choices[action]?.key, f.second)
+        XCTAssertNotNil(f.registrar.callbacks[f.second])
+        reopened.setEnabled(false, for: action)
+        reopened.stop()
+        reopened.start()
+        XCTAssertEqual(reopened.choices[action]?.enabled, false)
+        XCTAssertNil(f.registrar.callbacks[f.second])
+        XCTAssertNotNil(f.registrar.callbacks[f.first])
+    }
+
+    func testPointerAtPressAndReleaseDuringFeatureOrPrivacyChanges() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let action = ShortcutAction.openWindowPins
+        f.defaults.set(true, forKey: WindowPinDefaults.enabled)
+        f.defaults.set(false, forKey: WindowPinDefaults.onCopies)
+        let keys = f.makeManager()
+        keys.start()
+        defer { keys.stop() }
+        keys.beginRecording(action)
+        keys.finishRecording(f.first)
+        var displays = [CGDirectDisplayID]()
+        let observer = f.center.publisher(for: .dockEchoOpenWindowPinsRequested).sink { note in
+            if let display = note.userInfo?[ShortcutConstants.displayIDKey] as? CGDirectDisplayID {
+                displays.append(display)
+            }
+        }
+        defer { observer.cancel() }
+        let open = try XCTUnwrap(f.registrar.callbacks[f.first])
+        open()
+        f.display = nil
+        open()
+        f.display = 0
+        open()
+        f.display = 31
+        open()
+        XCTAssertEqual(displays, [12, 31])
+
+        for (setting, disabled) in [(WindowPinDefaults.enabled, false), (PreviewPrivacyKeys.presentation, true)] {
+            let stale = try XCTUnwrap(f.registrar.callbacks[f.first])
+            keys.beginRecording(action)
+            f.defaults.set(disabled, forKey: setting)
+            stale() // Recheck even before the defaults observer fires.
+            XCTAssertNil(keys.recording)
+            XCTAssertFalse(keys.canRecord(action))
+            XCTAssertNil(f.registrar.callbacks[f.first])
+            f.defaults.set(!disabled, forKey: setting)
+            keys.refreshAvailability()
+            stale()
+            XCTAssertEqual(displays, [12, 31])
+        }
+        try XCTUnwrap(f.registrar.callbacks[f.first])()
+        XCTAssertEqual(displays, [12, 31, 31])
+
+        f.defaults.set(true, forKey: PreviewPrivacyKeys.presentation)
+        keys.refreshAvailability()
+        f.registrar.rejected[f.first] = .conflict
+        f.defaults.set(false, forKey: PreviewPrivacyKeys.presentation)
+        keys.refreshAvailability()
+        XCTAssertNil(f.registrar.callbacks[f.first])
+        XCTAssertEqual(keys.choices[action]?.key, f.first)
+        XCTAssertTrue(keys.feedback[action]?.contains("未生效") == true)
+    }
+}
