@@ -47,12 +47,37 @@ final class PairFixture {
         return true
     }
 
-    func propose(_ side: PairSide = .left, as selected: PairWindow? = nil) -> WindowPair? {
-        WindowPair(selected: selected ?? members[0], current: members[1], side: side, area: area, access: access)
+    func propose(_ side: PairSide = .left, ratio: PairRatio = .halves, as selected: PairWindow? = nil) -> WindowPair? {
+        WindowPair(selected: selected ?? members[0], current: members[1], side: side, ratio: ratio,
+                   area: area, access: access)
     }
 }
 
 final class WindowPairTests: XCTestCase {
+    func testCurrentGetsWholePointsAndSelectedGetsTheExactRemainderOnAnySide() throws {
+        let f = PairFixture()
+        let display = MoveDisplay(id: 1, key: "square", frame: CGRect(x: 0, y: 0, width: 1501, height: 1600),
+                                  visible: CGRect(x: 0, y: 20, width: 1501, height: 1502))
+        f.area = try XCTUnwrap(WindowPairArea(display: display, reservations: [], primaryHeight: 1600))
+        for side in PairSide.allCases {
+            let pair = try XCTUnwrap(f.propose(side, ratio: .currentTwoThirds))
+            XCTAssertEqual(pair.apply(using: f.access) { true }, .placed)
+            let selected = f.frames[0], current = f.frames[1]
+            let axis: KeyPath<CGRect, CGFloat> = side == .left || side == .right ? \.width : \.height
+            XCTAssertEqual(current[keyPath: axis], 1000, side.rawValue)
+            XCTAssertEqual(selected[keyPath: axis], 501, side.rawValue)
+            XCTAssertEqual(selected.union(current), CGRect(x: 0, y: 20, width: 1501, height: 1501))
+            XCTAssertFalse(selected.intersects(current))
+            XCTAssertEqual(f.frames[2], f.original[2])
+            switch side {
+            case .left: XCTAssertEqual(selected.maxX, current.minX)
+            case .right: XCTAssertEqual(selected.minX, current.maxX)
+            case .top: XCTAssertEqual(selected.maxY, current.minY)
+            case .bottom: XCTAssertEqual(selected.minY, current.maxY)
+            }
+        }
+    }
+
     func testTwoSpecificWindowsSwapSidesAndLeavePeerUnchanged() throws {
         let f = PairFixture()
         for (side, peer) in [(PairSide.left, PairSide.right), (.right, .left), (.top, .bottom), (.bottom, .top)] {
@@ -75,6 +100,8 @@ final class WindowPairTests: XCTestCase {
         XCTAssertEqual(f.area.usable.height, 1)
         XCTAssertNil(f.propose(.top))
         XCTAssertNil(f.propose(.bottom))
+        XCTAssertNil(f.propose(.top, ratio: .currentTwoThirds))
+        XCTAssertNil(f.propose(.bottom, ratio: .currentTwoThirds))
         XCTAssertTrue(f.writes.isEmpty)
     }
 
@@ -178,7 +205,7 @@ final class WindowPairTests: XCTestCase {
         let f = PairFixture()
         f.frames[0].size.width = 800
         let start = f.frames
-        let pair = try XCTUnwrap(f.propose())
+        let pair = try XCTUnwrap(f.propose(ratio: .currentTwoThirds))
         var readsAfterReturn = [CGWindowID]()
         let read = f.access.windows.read
         f.access.windows.read = { [unowned f] target in
@@ -193,13 +220,27 @@ final class WindowPairTests: XCTestCase {
     }
 
     func testRefusalDuringRecoveryDoesNotStopIndependentRestoration() throws {
+        for ratio in PairRatio.allCases {
+            let f = PairFixture()
+            f.refused = [4, 5]
+            let pair = try XCTUnwrap(f.propose(ratio: ratio))
+            XCTAssertEqual(pair.apply(using: f.access) { true }, .incomplete)
+            XCTAssertEqual(f.frames[0], f.original[0])
+            XCTAssertNotEqual(f.frames[1], f.original[1])
+            XCTAssertEqual(f.frames[2], f.original[2])
+        }
+    }
+
+    func testSecondResizeRefusalDoesNotRestoreThroughAStaleTarget() throws {
         let f = PairFixture()
-        f.refused = [4, 5]
-        let pair = try XCTUnwrap(f.propose())
+        f.refused = [4]
+        let pair = try XCTUnwrap(f.propose(ratio: .currentTwoThirds))
+        f.access.onDesktop = { [unowned f] target in
+            f.writes.count < 4 || target.windowID != f.members[0].target.windowID
+        }
         XCTAssertEqual(pair.apply(using: f.access) { true }, .incomplete)
-        XCTAssertEqual(f.frames[0], f.original[0])
-        XCTAssertNotEqual(f.frames[1], f.original[1])
-        XCTAssertEqual(f.frames[2], f.original[2])
+        XCTAssertEqual(f.writes, [0, 0, 1, 1, 1])
+        XCTAssertEqual(f.frames[1...], f.original[1...])
     }
 
     func testInterveningEditIsNotOverwrittenAndLastReadChecksBoth() throws {

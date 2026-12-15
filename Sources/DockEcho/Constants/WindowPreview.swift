@@ -36,6 +36,10 @@ enum PreviewMinimizeVisibility: String {
     case hover, always
 }
 
+enum PairRatio: String, CaseIterable {
+    case halves, currentTwoThirds
+}
+
 extension PairSide {
     var label: String {
         switch self {
@@ -85,6 +89,7 @@ enum PreviewDefaults {
     static let pairEnabled = "windowPreviewPairEnabled"
     static let pairSide = "windowPreviewSelectedSide"
     static let defaultPairSide = PairSide.right
+    static let defaultPairRatio = PairRatio.halves
     static let pairMenuTitle = "与当前窗口并排"
     static let pairSideTitle = "所选窗口的位置"
     static let pairBottomClearance: CGFloat = 1

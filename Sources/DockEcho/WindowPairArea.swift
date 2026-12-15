@@ -62,6 +62,29 @@ struct WindowPairArea: Equatable {
         }
     }
 
+    func split(selected side: PairSide, ratio: PairRatio) -> (selected: CGRect, current: CGRect)? {
+        if ratio == .halves {
+            let selected = half(side), current = half(side.opposite)
+            guard !selected.isEmpty, !current.isEmpty else { return nil }
+            return (selected, current)
+        }
+
+        // Cut from the current window's edge, not the absolute screen origin.
+        // Only its length is rounded; the selected window gets the entire rest.
+        let edge: CGRectEdge
+        switch side {
+        case .left: edge = .maxXEdge
+        case .right: edge = .minXEdge
+        case .top: edge = .maxYEdge
+        case .bottom: edge = .minYEdge
+        }
+        let length = side == .left || side == .right ? usable.width : usable.height
+        let current = floor(length * 2 / 3)
+        guard length - current >= 1, current > length - current else { return nil }
+        let parts = usable.divided(atDistance: current, from: edge)
+        return (parts.remainder, parts.slice)
+    }
+
     /// AX cannot set a frame atomically. Each step changes exactly one attribute.
     /// When neither operation fits first, move to a corner that fits both sizes.
     func steps(from old: CGRect, to new: CGRect, within bounds: CGRect? = nil) -> [CGRect] {

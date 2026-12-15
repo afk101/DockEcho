@@ -41,6 +41,40 @@ final class WindowPairAreaTests: XCTestCase {
         }
     }
 
+    func testTwoThirdsUsesTheReservedAreaOnceOnEachEdge() throws {
+        for edge in [DockOrientation.left, .right, .bottom] {
+            let layout = try XCTUnwrap(area([copy(edge)]))
+            let usable = layout.usable
+            for side in PairSide.allCases {
+                let frames = try XCTUnwrap(layout.split(selected: side, ratio: .currentTwoThirds))
+                XCTAssertEqual(frames.current.union(frames.selected), usable)
+                XCTAssertFalse(frames.current.intersects(frames.selected))
+                switch side {
+                case .left, .right: XCTAssertEqual(frames.current.width, edge == .bottom ? 1000 : 948)
+                case .top, .bottom: XCTAssertEqual(frames.current.height, edge == .bottom ? 598 : 619)
+                }
+                let halves = try XCTUnwrap(layout.split(selected: side, ratio: .halves))
+                XCTAssertEqual(halves.selected, layout.half(side))
+                XCTAssertEqual(halves.current, layout.half(side.opposite))
+            }
+        }
+    }
+
+    func testOnlyTheCurrentLengthRoundsDownNotTheOriginOrRemainder() throws {
+        let frame = CGRect(x: -1571.5, y: -300.25, width: 1502.25, height: 1503)
+        let screen = MoveDisplay(id: 7, key: "fractional", frame: frame, visible: frame)
+        let layout = try XCTUnwrap(WindowPairArea(display: screen, reservations: [], primaryHeight: 1080))
+        let left = try XCTUnwrap(layout.split(selected: .left, ratio: .currentTwoThirds))
+        XCTAssertEqual(left.selected, CGRect(x: -1571.5, y: -300.25, width: 501.25, height: 1502))
+        XCTAssertEqual(left.current, CGRect(x: -1070.25, y: -300.25, width: 1001, height: 1502))
+        let top = try XCTUnwrap(layout.split(selected: .top, ratio: .currentTwoThirds))
+        XCTAssertEqual(top.selected, CGRect(x: -1571.5, y: -300.25, width: 1502.25, height: 501))
+        XCTAssertEqual(top.current, CGRect(x: -1571.5, y: 200.75, width: 1502.25, height: 1001))
+        let narrow = try XCTUnwrap(area([copy(.left, inset: 1499)]))
+        XCTAssertNil(narrow.split(selected: .right, ratio: .currentTwoThirds))
+        XCTAssertNotNil(narrow.split(selected: .right, ratio: .halves))
+    }
+
     func testAppKitHeightCeilingAppliesEquallyToBothSides() throws {
         let sample = MoveDisplay(id: 1, key: "single", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
                                  visible: CGRect(x: 0, y: 30, width: 1920, height: 976))
