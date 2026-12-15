@@ -221,6 +221,24 @@ final class SettingsSidebarSearchTests: XCTestCase {
         screen.expectAnnouncements(["全部，共 2 项。第 1 项，显示延迟，窗口预览。"])
     }
 
+    func testSystemPinSearchFocusesTheEntryWithoutOpeningOrSelectingAnything() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let store = screen.settings.controller.panels.pinSets
+        _ = try screen.find("从系统固定项新建", at: "pin-sets", page: .displays, in: f)
+        XCTAssertFalse(store.enabled)
+        store.setEnabled(true)
+        let location = try screen.find("Dock 导入", at: "system-pins", page: .displays, in: f)
+        let button = try XCTUnwrap(location.control as? NSButton)
+        XCTAssertEqual(button.title, "从系统固定项新建…")
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertNil(screen.window.attachedSheet)
+        XCTAssertTrue(store.groups.isEmpty)
+        XCTAssertNil(store.selected)
+    }
+
     func testRepairSearchExplainsPrerequisitesAndFocusesOnlyFirstMissingPin() throws {
         let f = ShortcutFixture(), apps = ToolApplications()
         defer { f.cleanUp(); apps.clean() }

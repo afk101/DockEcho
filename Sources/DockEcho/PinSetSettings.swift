@@ -38,6 +38,8 @@ struct PinSetSettings: View {
     @ObservedObject var store: PinSetStore
     var choose: () -> URL? = { LaunchGroupSettings.chooseResource(.application) }
     @State private var deleting: UUID?
+    @State private var importing: PinSetStore.SystemImport?
+    @State private var created: String?
 
     var body: some View {
         SettingsGroup(PinSetDefaults.title) {
@@ -53,6 +55,8 @@ struct PinSetSettings: View {
                 Divider()
                 CopyPinSwapSettings().defaultAppStorage(store.defaults)
                 Divider()
+                systemImport
+                Divider()
                 selection
                 if let group = store.selected {
                     editor(group).id(group.id)
@@ -61,7 +65,22 @@ struct PinSetSettings: View {
                 }
             }
         }
-        .onChange(of: store.active?.id) { _ in deleting = nil }
+        .onChange(of: store.active?.id) { _ in deleting = nil; created = nil }
+    }
+
+    private var systemImport: some View {
+        let detail = created.map { "已新建「\($0)」。在下方“全局”选中后可编辑。" }
+            ?? "按原顺序复制固定应用，不切换工具集。"
+        return SettingsRow("系统程序坞", detail: detail) {
+            SettingsButton(title: PinSetDefaults.importTitle) {
+                guard store.canSwitch, importing == nil else { return }
+                deleting = nil
+                importing = PinSetStore.SystemImport(store)
+            }.fixedSize()
+        }
+        .sheet(item: $importing) { draft in
+            SystemPinImportSheet(draft: draft) { created = $0 }
+        }
     }
 
     private var selection: some View {
@@ -139,14 +158,13 @@ struct PinSetSettings: View {
 
     private func row(_ app: LaunchTarget, in group: PinSet, first: Bool, searchTarget: Bool,
                      request: PresentationRequest, repair: () -> some View) -> some View {
-        let path = app.url.path
         let name = app.url.deletingPathExtension().lastPathComponent
         let missing = store.missing.contains(app.application.identifier)
         let checked = group.separatorBefore.contains(app.application.identifier)
         let label = "\(name)，\(PinSetDefaults.separatorTitle)"
         return VStack(alignment: .leading, spacing: SettingsWindowLayout.iconGap) {
             HStack {
-                application(name: name, path: path, missing: missing)
+                PinApplicationLabel(app: app, missing: missing)
                 if missing { repair() }
             }
             HStack {
@@ -172,27 +190,6 @@ struct PinSetSettings: View {
             }
         }
         .padding(.vertical, SettingsWindowLayout.rowSpacing)
-    }
-
-    private func application(name: String, path: String, missing: Bool) -> some View {
-        HStack(spacing: SettingsWindowLayout.iconGap) {
-            if missing {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
-                    .frame(width: SettingsWindowLayout.iconSize)
-            } else {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
-                    .frame(width: SettingsWindowLayout.iconSize, height: SettingsWindowLayout.iconSize)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
-                Text(missing ? "\(name) · 已失效" : name).lineLimit(1).truncationMode(.middle)
-                Text(path).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(missing ? nil : 1).truncationMode(.middle)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .help(path)
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        }
     }
 
     private func add(to id: UUID) {
@@ -256,6 +253,34 @@ struct PinSetSettings: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, SettingsWindowLayout.rowSpacing)
+    }
+}
+
+struct PinApplicationLabel: View {
+    let app: LaunchTarget
+    let missing: Bool
+
+    var body: some View {
+        let name = app.url.deletingPathExtension().lastPathComponent
+        let path = app.url.path
+        HStack(spacing: SettingsWindowLayout.iconGap) {
+            if missing {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    .frame(width: SettingsWindowLayout.iconSize)
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
+                    .frame(width: SettingsWindowLayout.iconSize, height: SettingsWindowLayout.iconSize)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+                Text(missing ? "\(name) · 已失效" : name).lineLimit(1).truncationMode(.middle)
+                Text(path).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(missing ? nil : 1).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .help(path)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

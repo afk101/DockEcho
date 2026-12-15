@@ -177,6 +177,7 @@ enum SettingsSearchIndex {
         add(swap.rangeKey, .displays, pins, swap.rangeTitle, swap.rangeAliases, after: swap.searchKey)
         add("global-pins", .displays, pins, "全局工具集", "跟随系统", after: "pin-sets")
         add("new-pins", .displays, pins, "新建工具集", "创建工具集", after: "pin-sets")
+        add("system-pins", .displays, pins, PinSetDefaults.importTitle, "系统程序坞 Dock 复制 导入 固定应用", after: "pin-sets")
         add("pin-name", .displays, pins, "组名", "重命名工具集", after: "global-pins")
         add("delete-pins", .displays, pins, "删除组…", "移除工具集", after: "global-pins")
         add("pin-apps", .displays, pins, "固定应用", "添加应用 排序 上移 下移 移除", after: "global-pins")
