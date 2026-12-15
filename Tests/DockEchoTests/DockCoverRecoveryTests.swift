@@ -102,6 +102,59 @@ private final class CoverFixture {
 
 @MainActor
 final class DockCoverRecoveryTests: XCTestCase {
+    func testNativeFullScreenRetiresPresentedAndPendingStreamsEvenAtSameFrame() async throws {
+        let x = try CoverFixture(other: true)
+        defer { x.close() }
+        let id = ScreenGeometry.displayID(x.screen)
+        let other = try XCTUnwrap(x.copies.first)
+        let initialFrame = other.frame
+        func read(_ full: Bool) async throws {
+            x.host.readFullScreen = { _ in full ? [id] : [] }
+            x.host.refreshFullScreen()
+            let task = try XCTUnwrap(x.host.fullScreenRefresh)
+            await task.value
+        }
+        try await x.waitFor { x.pending != nil }
+        try x.send(0)
+        XCTAssertNotNil(x.layer?.contents)
+        x.host.readFullScreen = { _ in [id] }
+        DisplayPreferences(hideInFullScreen: true).save(for: x.key, defaults: x.f.defaults)
+        let first = try XCTUnwrap(x.host.fullScreenRefresh)
+        await first.value
+        XCTAssertEqual(x.status, .nativeFullScreen)
+        XCTAssertNil(x.layer?.contents)
+        try await read(false)
+        try x.send(0)
+        XCTAssertNil(x.layer?.contents)
+        XCTAssertEqual(x.regions.count, 1)
+        try x.end(nil)
+        try await x.waitFor { x.regions.count == 2 }
+        XCTAssertEqual(x.status, .waiting)
+        try await read(true)
+        try x.send(1)
+        try x.end(nil)
+        try await read(false)
+        try await x.waitFor { x.regions.count == 3 }
+        XCTAssertEqual(x.regions[0], x.regions[2])
+        try x.send(0)
+        try x.send(1)
+        x.callbacks[2](try coverImage(CGSize(width: 1, height: 1)))
+        XCTAssertNil(x.layer?.contents)
+        try x.send(2)
+        XCTAssertNotNil(x.layer?.contents)
+        try await read(true)
+        x.privacy.noScreenCapture = true
+        try await read(false)
+        try x.end(nil)
+        try x.send(2)
+        XCTAssertEqual(x.status, .noScreenCapture)
+        XCTAssertNil(x.layer?.contents)
+        XCTAssertEqual(x.regions.count, 3)
+        XCTAssertTrue(x.copies.first === other)
+        XCTAssertEqual(other.frame, initialFrame)
+        XCTAssertEqual(x.copies.count, 1)
+    }
+
     private func wake() {
         let workspace = NSWorkspace.shared
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {

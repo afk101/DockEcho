@@ -22,6 +22,7 @@ struct DisplayPreferences: Codable, Equatable {
     var runningItems = DisplayPreferenceConstants.defaultRunningItems
     var recentApps = RecentAppMode.system
     var hideOnOverlap = DisplayPreferenceConstants.defaultHideOnOverlap
+    var hideInFullScreen = DisplayPreferenceConstants.defaultHideInFullScreen
     var pinSetID: UUID? // nil follows the global choice, including the system Dock.
     var hidesRunningApps = RunningExclusionDefaults.enabled
     var excludedRunningAppIDs = Set<String>()
@@ -47,7 +48,7 @@ struct DisplayPreferences: Codable, Equatable {
     static func load(for display: String, defaults: UserDefaults = .standard) -> DisplayPreferences {
         var value = defaults.displayPreference(forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
         // 数字 ID 会被复用，不能用来记忆或恢复本屏样式。
-        if UUID(uuidString: display) == nil { value.shelf = nil }
+        if UUID(uuidString: display) == nil { value.shelf = nil; value.hideInFullScreen = false }
         if let size = value.tileSize, !DisplayPreferenceConstants.iconSizes.contains(size) {
             value.tileSize = nil
         }
@@ -56,7 +57,7 @@ struct DisplayPreferences: Codable, Equatable {
 
     func save(for display: String, defaults: UserDefaults = .standard) {
         var value = self
-        if UUID(uuidString: display) == nil { value.shelf = nil }
+        if UUID(uuidString: display) == nil { value.shelf = nil; value.hideInFullScreen = false }
         value.excludedRunningAppIDs = excludedRunningAppIDs.filter(Self.canExcludeRunningApp)
         defaults.saveDisplayPreference(value, forKey: DisplayPreferenceConstants.keyPrefix + display, fallback: Self())
     }
@@ -133,6 +134,8 @@ extension DisplayPreferences {
         }
         hideOnOverlap = (try? values.decode(Bool.self, forKey: .hideOnOverlap))
             ?? DisplayPreferenceConstants.defaultHideOnOverlap
+        hideInFullScreen = (try? values.decode(Bool.self, forKey: .hideInFullScreen))
+            ?? DisplayPreferenceConstants.defaultHideInFullScreen
         pinSetID = try? values.decode(UUID.self, forKey: .pinSetID)
         hidesRunningApps = (try? values.decode(Bool.self, forKey: .hidesRunningApps))
             ?? RunningExclusionDefaults.enabled

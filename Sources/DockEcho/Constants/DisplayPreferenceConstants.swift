@@ -20,6 +20,8 @@ enum DisplayPreferenceConstants {
     static let keyPrefix = "displaySettings."
     static let defaultEnabled = true
     static let defaultHideOnOverlap = false
+    static let defaultHideInFullScreen = false
+    static let fullScreenSampleLifetime: TimeInterval = 2.5
     static let defaultRunningItems = RunningItemMode.mirror
     static let hideUnpinnedTitle = "隐藏未固定"
     static let runningMenuTitle = "全部运行应用"
@@ -49,7 +51,7 @@ enum DisplayPreferenceConstants {
 
 /// 只包含可以展示给用户的状态，不附带设备、窗口或采样数据。
 enum CopyStatus: Equatable {
-    case shown, hiddenAll, disabled, native, nativeOverlap, fallback
+    case shown, hiddenAll, disabled, native, nativeOverlap, nativeFullScreen, fallback
     case automatic(DockOrientation), overlap(DockOrientation)
     case waiting, restricted, noScreenCapture, unsupported, unknown
     case interrupted, retry, stopped, accessUnavailable
@@ -66,6 +68,7 @@ enum CopyStatus: Equatable {
         case .disabled: return ("本屏未启用", "在下方打开“在此屏幕显示副本”。")
         case .native: return ("系统程序坞优先", "可在“通用”开启同屏副本。")
         case .nativeOverlap: return ("系统程序坞优先", "同屏显示需关闭“窗口重叠时隐藏”。")
+        case .nativeFullScreen: return ("原生全屏时已收起", "退出全屏后按本屏原有设置显示。")
         case .fallback: return ("位置待确认", "暂为系统程序坞保留主屏。请稍后再看。")
         case .automatic(let edge): return ("自动隐藏", "在屏幕\(edgeName(edge))靠近副本处停留可唤出。")
         case .overlap(let edge): return ("重叠时已收起", "移开窗口或指向屏幕\(edgeName(edge))靠近副本的位置。")

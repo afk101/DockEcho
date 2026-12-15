@@ -471,6 +471,7 @@ final class DockController: ObservableObject {
     weak var previews: PreviewController?
     weak var folderPreviews: FolderPreviewController?
     private weak var hoverSource: DockWindow?
+    private var hoverDisplay: CGDirectDisplayID?
     let panels: DockPanels
     var defaults: UserDefaults { panels.defaults }
     private let realDock: DockMonitoring
@@ -485,6 +486,16 @@ final class DockController: ObservableObject {
     private var countingWindows = false
     private var sampleDisplays: [MoveDisplay] = []
     private var overlapDisplays = Set<CGDirectDisplayID>()
+    private var fullScreenDisplays: [MoveDisplay] = []
+    private var yieldedDisplays = Set<CGDirectDisplayID>()
+    private var fullScreenReadStarted: TimeInterval = 0
+    private(set) var fullScreenRefresh: Task<Void, Never>?
+    var readFullScreen: @Sendable ([MoveDisplay]) -> Set<CGDirectDisplayID> = { NativeFullScreenWindow.read($0) }
+    var fullScreenNow = { ProcessInfo.processInfo.systemUptime }
+    var independentDisplay: (MoveDisplay) -> Bool = {
+        CGDisplayIsOnline($0.id) != 0 && CGDisplayIsActive($0.id) != 0 && CGDisplayIsAsleep($0.id) == 0 &&
+            CGDisplayIsInMirrorSet($0.id) == 0 && CGDisplayIsInHWMirrorSet($0.id) == 0 && CGDisplayBounds($0.id) == $0.frame
+    }
     private var changingScreens = false
     var buildItems = DockModel.items(settings:applications:defaults:fixed:)
     var activateItem = DockActions.activate
@@ -537,6 +548,7 @@ final class DockController: ObservableObject {
 
     deinit {
         countRefresh?.cancel()
+        fullScreenRefresh?.cancel()
         runningApplicationsObservation?.invalidate()
         // Stop observing before the dictionary releases the application objects.
         policyObservations.values.forEach { $0.invalidate() }
@@ -604,6 +616,7 @@ final class DockController: ObservableObject {
             disabledDisplays = disabled
             objectWillChange.send()
         }
+        refreshFullScreen(onlyIfChanged: true)
         if notification != nil, oldStyle.reduceMotion == style.reduceMotion,
            oldStyle.appearance.showsWindowCounts == style.appearance.showsWindowCounts,
            updateInPlace(from: previous, oldStyle: oldStyle) { return }
@@ -626,6 +639,7 @@ final class DockController: ObservableObject {
             guard var old = previous[id], old.key == profile.key else { return false }
             old.preferences.notificationBadge = profile.preferences.notificationBadge
             old.preferences.includeSystemDots = profile.preferences.includeSystemDots
+            old.preferences.hideInFullScreen = profile.preferences.hideInFullScreen
             old.preferences.shelf = profile.preferences.shelf
             if old.preferences != profile.preferences {
                 old.preferences.orientation = profile.preferences.orientation
@@ -695,6 +709,11 @@ final class DockController: ObservableObject {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(refreshDisplayPreferences(_:)),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification,
+                     NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(fullScreenContextChanged), name: name, object: nil)
+        }
     }
 
     func start() {
@@ -773,7 +792,15 @@ final class DockController: ObservableObject {
     /// macOS posts several notifications while displays are reconfigured, sometimes with a
     /// transient list of screens: reconcile once things settle, then once more a bit later.
     @objc private func screensChanged() {
+        let wasNative = fullScreenDisplays.first { $0.id == realDock.dockDisplay }
+        let lostNative = wasNative.map { $0.current(in: fullScreenTargets()) == nil } ?? false
         changingScreens = true
+        cancelFullScreenRead()
+        // 拔屏后即使编号复用，也不能展示旧底图。其他屏发生变化时不停止本屏的流。
+        if lostNative, let native = wasNative {
+            cover.update(nil)
+            removeCopy(native.id)
+        }
         objectWillChange.send()
         panels.browser?.dismiss()
         clearBadges()
@@ -784,6 +811,7 @@ final class DockController: ObservableObject {
             let work = DispatchWorkItem { [weak self] in
                 self?.changingScreens = false
                 self?.reconcileWindows()
+                self?.refreshFullScreen()
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             return work
@@ -795,6 +823,7 @@ final class DockController: ObservableObject {
         shelf = ShelfFolders.load(defaults) ?? ShelfFolders()
         // A relayout normally resumes a hover. This transition must require a fresh pointer event.
         hoverSource = nil
+        hoverDisplay = nil
         windows.values.forEach { $0.resetHover() }
         if protected {
             clearBadges()
@@ -805,6 +834,7 @@ final class DockController: ObservableObject {
         }
         if protected { updateWindowSampling() }
         layoutWindows()
+        refreshFullScreen(onlyIfChanged: true)
         if !protected { updateWindowSampling() }
     }
 
@@ -833,6 +863,77 @@ final class DockController: ObservableObject {
     private func cancelWindowRead() {
         countRefresh?.cancel()
         countRefresh = nil
+    }
+
+    /// 只采样已开启的独立屏。使用完整桌面坐标，不把可用区或系统 Dock 的位置当全屏证据。
+    private func fullScreenTargets() -> [MoveDisplay] {
+        guard !copiesHidden, !privacy.presentationProtected, !defaults.presentationProtected,
+              profiles.values.contains(where: { $0.preferences.hideInFullScreen }) else { return [] }
+        let displays = connectedScreens().map {
+            MoveDisplay(id: ScreenGeometry.displayID($0), key: displayKey($0),
+                        frame: ScreenGeometry.quartz(fromCocoa: $0.frame),
+                        visible: ScreenGeometry.quartz(fromCocoa: $0.visibleFrame))
+        }
+        return displays.filter { display in
+            let id = display.id
+            return id != 0 && profiles[id]?.key == display.key && profiles[id]?.preferences.hideInFullScreen == true
+                && display.current(in: displays) != nil && !displays.contains { $0.id != id && $0.frame.intersects(display.frame) }
+                && independentDisplay(display)
+        }
+    }
+
+    private func cancelFullScreenRead() {
+        fullScreenRefresh?.cancel()
+        fullScreenRefresh = nil
+    }
+
+    @objc private func fullScreenContextChanged() {
+        cancelFullScreenRead()
+        refreshFullScreen()
+    }
+
+    /// 复用每秒的偏好检查，即使副本已经收起也要能发现退出。AX 等待不阻塞重叠与计数。
+    func refreshFullScreen(onlyIfChanged: Bool = false) {
+        guard !changingScreens else { return }
+        let targets = fullScreenTargets()
+        let now = fullScreenNow()
+        let lifetime = DisplayPreferenceConstants.fullScreenSampleLifetime
+        if targets != fullScreenDisplays {
+            cancelFullScreenRead()
+            let retained = fullScreenDisplays.compactMap { $0.current(in: targets)?.id }
+            fullScreenDisplays = targets
+            yieldCopies(on: yieldedDisplays.intersection(retained))
+        } else if onlyIfChanged { return }
+        guard !targets.isEmpty else { return }
+        if now - fullScreenReadStarted >= lifetime {
+            cancelFullScreenRead()
+            yieldCopies(on: [])
+        }
+        guard fullScreenRefresh == nil else { return }
+        fullScreenReadStarted = now
+        fullScreenRefresh = Task { [weak self, readFullScreen] in
+            guard !Task.isCancelled else { return }
+            let read = Task.detached(priority: .utility) {
+                Task.isCancelled ? [] : readFullScreen(targets)
+            }
+            let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+            guard !Task.isCancelled, let self else { return }
+            self.fullScreenRefresh = nil
+            let live = self.fullScreenTargets()
+            let current = targets.compactMap { $0.current(in: live)?.id }
+            let fresh = (0..<lifetime).contains(self.fullScreenNow() - now)
+            self.yieldCopies(on: fresh ? result.intersection(current) : [])
+        }
+    }
+
+    private func yieldCopies(on displays: Set<CGDirectDisplayID>) {
+        guard yieldedDisplays != displays else { return }
+        let changed = yieldedDisplays.symmetricDifference(displays)
+        objectWillChange.send()
+        yieldedDisplays = displays
+        if let hoverDisplay, displays.contains(hoverDisplay) { dismissPreviews() }
+        if let native = realDock.dockDisplay, changed.contains(native) { updateCover() }
+        syncMirrors(refreshExisting: false)
     }
 
     private func updateWindowSampling() {
@@ -891,6 +992,7 @@ final class DockController: ObservableObject {
         panels.pinSets.checkInstallations()
         refreshBadges()   // badge changes do not change the Dock preferences
         refreshWindowCounts()
+        refreshFullScreen()
         let trashChanged = !privacy.presentationProtected && TrashState.refresh()   // empty <-> full Trash icon
         let raw = DockSettings.rawSnapshot(includeFiles: !privacy.presentationProtected)
         if !raw.isEqual(lastRaw) {
@@ -915,6 +1017,10 @@ final class DockController: ObservableObject {
     private func coverRequest() -> (region: DockCoverRegion?, unavailable: CopyStatus) {
         guard includePrimaryScreen else { return (nil, .native) }
         guard !privacy.noScreenCapture, !defaults.noScreenCapture else { return (nil, .noScreenCapture) }
+        // 原生全屏也可能收起系统程序坞，届时不能依赖 visibleDock 才能解释让位原因。
+        if let id = realDock.dockDisplay, yieldedDisplays.contains(id), profiles[id]?.preferences.hideOnOverlap == false {
+            return (nil, .nativeFullScreen)
+        }
         guard !copiesHidden, !changingScreens, let dock = realDock.visibleDock, dock.pid > 0,
               dock.displayID != 0, dock.displayID == realDock.dockDisplay,
               let profile = profiles[dock.displayID] else { return (nil, .unknown) }
@@ -1054,10 +1160,14 @@ final class DockController: ObservableObject {
         // 系统 Dock 被底图盖住后，AX 仍会在指针离开图标时重报选中项。
         // 仅在实际覆盖期间忽略底下的事件，不能让它接管或关闭副本的预览。
         if source == nil, let covered = cover.coveredDisplay, covered == realDock.dockDisplay { return }
+        if source == nil, let native = realDock.dockDisplay, yieldedDisplays.contains(native) { return }
         switch hover {
-        case .app, .folder:
+        case .app(let target), .folder(_, let target):
+            let id = ScreenGeometry.displayID(target.screen)
+            guard !yieldedDisplays.contains(id) else { return }
             if let hoverSource, hoverSource !== source { dismissPreviews() }
             hoverSource = source
+            hoverDisplay = id
         case .other: break    // A tracking menu can still own its preview.
         case .away:
             // A panel can outlive the pointer's departure from the icon.
@@ -1068,6 +1178,7 @@ final class DockController: ObservableObject {
 
     private func dismissPreviews() {
         hoverSource = nil
+        hoverDisplay = nil
         if let onDismissPreviews { onDismissPreviews() }
         else { onHover?(.other) }
     }
@@ -1087,6 +1198,8 @@ final class DockController: ObservableObject {
             icons.mouseShortcuts.cancel()
         }
         if hoverSource === window { dismissPreviews() }
+        // 不让 AppKit 的退场动画在原生全屏上继续保留上一代副本。
+        if yieldedDisplays.contains(id) { window.animationBehavior = .none }
         window.orderOut(nil)
         window.close()
     }
@@ -1120,6 +1233,7 @@ final class DockController: ObservableObject {
         var wanted = Self.mirrorTargets(connected: screens.map(ScreenGeometry.displayID),
                                         native: realDock.dockDisplay, covered: cover.coveredDisplay,
                                         enabled: Set(profiles.keys))
+        wanted.subtract(yieldedDisplays)
         // No overlap copy on the native desktop, even with a stale backdrop or mirrored output.
         for screen in screens where screen.frame == native?.frame {
             let id = ScreenGeometry.displayID(screen)
@@ -1263,6 +1377,9 @@ final class DockController: ObservableObject {
             return window.copyStatus
         }
         if id == fallbackDisplay { return .fallback }
+        if yieldedDisplays.contains(id), id != realDock.dockDisplay || coverUnavailable == .nativeFullScreen {
+            return .nativeFullScreen
+        }
         guard id == realDock.dockDisplay else { return .unknown }
         if let coverStatus, coverStatus.id == id, coverStatus.key == display.id { return coverStatus.status }
         return coverUnavailable
