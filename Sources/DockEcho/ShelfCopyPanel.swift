@@ -44,6 +44,7 @@ final class ShelfCopyPanel: NSPanel {
         setFrame(NSRect(x: floor(area.midX - width / 2), y: floor(area.midY - height / 2),
                         width: width, height: height), display: false)
         makeKeyAndOrderFront(nil)
+        guard isVisible, self.screen == screen else { close(); return }
         makeFirstResponder(page.table)
     }
 

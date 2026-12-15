@@ -176,6 +176,9 @@ final class IconsView: NSView, NSMenuDelegate {
     }
     private var dropIdentity: FileDragID?
     private var dropApplication: ApplicationTarget?
+    private var dropFolder: ShelfCopyDrop?
+    private var shelfCopy: ShelfCopyPanel?
+    var presentShelfCopy: (ShelfCopyPanel, NSScreen) -> Void = { $0.present(on: $1) }
     var fileTray: FileTray { panels.fileTray }
     private var bounceStart: [String: Date] = [:]
     private var bounceObserver: NSObjectProtocol?
@@ -243,6 +246,7 @@ final class IconsView: NSView, NSMenuDelegate {
     // MARK: Configuration
 
     func suspendTipAndPaging() {
+        shelfCopy?.close()
         pendingOrder = nil
         organizer?.dismiss()
         pendingSettings = nil
@@ -252,6 +256,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     func placementWillChange() {
+        shelfCopy?.close()
         // 布局改变后，不把同一拖动序列重新分派给移到原位置下方的项目。
         if let dragSequence { retiredDrag = dragSequence }
         resetHover()
@@ -498,6 +503,10 @@ final class IconsView: NSView, NSMenuDelegate {
             if let pending = self.pendingOrder?.representedObject as? PinSetStore.CopyPinOrder,
                self.pinOrder() != pending { self.pendingOrder = nil }
             self.organizer?.checkPreferences()
+            if self.dropFolder?.permitted(in: self.defaults) == false {
+                self.retiredDrag = self.dragSequence
+                self.highlightDrop(nil)
+            }
         }
         updateActiveApp()
         refreshTipMode()
@@ -1121,6 +1130,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func highlightDrop(_ index: Int?) {
         if index == nil { dropIdentity = nil }
+        if index.map({ items[$0].kind }) != .folder { dropFolder = nil }
         guard index != dropIndex else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1138,10 +1148,43 @@ final class IconsView: NSView, NSMenuDelegate {
         CATransaction.commit()
     }
 
+    /// Check the payload once per negotiated target, never on every pointer tick. On release
+    /// require the same files, directory and configuration, not just the same pasteboard name.
+    private func folderOperation(_ sender: NSDraggingInfo, item: DockItem, urls: [URL]?) -> NSDragOperation {
+        guard let target = item.shelf, shelfCopy == nil, sender.draggingSourceOperationMask.contains(.copy),
+              let dock = window as? DockWindow, sender.draggingDestinationWindow === dock,
+              let key = dock.settingsDisplayKey?(), dock.allowsShelf != nil, allowsFolder(item) else { return [] }
+        if let urls {
+            guard let dropFolder, dropFolder == ShelfCopyDrop(urls: urls, target: target, displayKey: key,
+                                                            defaults: defaults) else { return [] }
+        } else if dropFolder?.target != target {
+            guard ShelfFolders.load(defaults)?.copyOnDrop == true,
+                  let files = FileDrop.urls(from: sender.draggingPasteboard) else { return [] }
+            dropFolder = ShelfCopyDrop(urls: files, target: target, displayKey: key, defaults: defaults)
+        }
+        return dropFolder?.permitted(in: defaults) == true ? .copy : []
+    }
+
+    private func reviewDrop(on item: DockItem) -> Bool {
+        guard let dropFolder, let dock = window as? DockWindow, let key = dock.settingsDisplayKey?(),
+              let screen = ScreenGeometry.screen(withID: dock.displayID) else { return false }
+        let panel = ShelfCopyPanel(drop: dropFolder, defaults: defaults) { [weak self, weak dock] in
+            guard let self, let dock, self.window === dock, dock.settingsDisplayKey?() == key,
+                  dock.allowsShelf != nil, self.items.contains(item) else { return false }
+            return self.allowsFolder(item)
+        }
+        panel.dismissed = { [weak self] in self?.shelfCopy = nil }
+        shelfCopy = panel
+        presentShelfCopy(panel, screen)
+        return shelfCopy === panel
+    }
+
     private func dropOperation(_ sender: NSDraggingInfo, on item: DockItem, urls: [URL]? = nil) -> NSDragOperation {
         let mask = sender.draggingSourceOperationMask
         let board = sender.draggingPasteboard
         switch item.kind {
+        case .folder:
+            return folderOperation(sender, item: item, urls: urls)
         case .fileTray:
             guard !defaults.presentationProtected, fileTray.tray.defaults.fileTrayAvailable else { return [] }
             return FileDrop.operation(for: mask, pasteboard: board)
@@ -1221,6 +1264,8 @@ final class IconsView: NSView, NSMenuDelegate {
               let urls = FileDrop.urls(from: sender.draggingPasteboard),
               !dropOperation(sender, on: items[i], urls: urls).isEmpty else { return false }
         switch items[i].kind {
+        case .folder:
+            return reviewDrop(on: items[i])
         case .fileTray:
             return fileTray.tray.store.add(urls)
         case .trash:
@@ -1244,6 +1289,7 @@ final class IconsView: NSView, NSMenuDelegate {
     func retireTileMenu() {
         // 控制器移除此副本后，即使旧视图还被持有，也不再签发交换请求。
         copyRetired = true
+        shelfCopy?.close()
         pageControls.retire()
         retireInteraction()
     }
