@@ -32,6 +32,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
     private var presentationObservation: AnyCancellable?
     var connectedDisplays: () -> [DisplayChoice] = DisplayChoice.connected
     private var displayModel: DisplaySettingsModel?
+    private var openingCopy: DisplaySettingsModel.Target?
     private var displayObservation: AnyCancellable?
     private let limit = NSPopUpButton(frame: .zero, pullsDown: false)
     private let custom = NSTextField(string: "")
@@ -89,17 +90,23 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
-    func show() {
+    func show(copyDisplay key: String? = nil) {
+        if let key, !selectCopyDisplay(key) { NSSound.beep(); return }
         if !window.isVisible {
             refreshControls()
             if categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .general) { settings.permissions.refresh() }
-            if categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .displays) { showDetail(.displays) }
+            if key == nil, categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .displays) { showDetail(.displays) }
             settings.system.login.refresh()
             settings.system.shortcuts.refreshAvailability()
         }
         window.animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .default
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        // 首次显示时 AppKit 会重设焦点。仅一块屏时选屏菜单不可用，定位到下一行编辑范围。
+        if key != nil {
+            let focus = displayModel?.displays.count == 1 ? ShelfEditor.scopeKey : "screen"
+            if let item = SettingsSearchIndex.item(focus) { reveal(item) }
+        }
     }
 
     func showCopyStatus() {
@@ -188,9 +195,40 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
+    private var canRevealSetting: Bool {
+        !settings.privacy.presentationProtected && settings.system.shortcuts.recording == nil &&
+            transfer?.preview == nil && transfer?.busy != true && window.attachedSheet == nil
+    }
+
+    /// 先核验，再激活窗口。切页、移走焦点或刷新数量输入框都可能提交或丢弃草稿。
+    func selectCopyDisplay(_ key: String) -> Bool {
+        guard canRevealSetting, NSApp.modalWindow == nil, !defaults.presentationProtected,
+              custom.currentEditor() == nil, displayModel?.candidate == nil,
+              !NSColorPanel.sharedColorPanelExists || !NSColorPanel.shared.isVisible else { return false }
+        if let editor = window.firstResponder as? NSTextView,
+           !(editor.delegate is NSSearchField) || editor.hasMarkedText() { return false }
+
+        let online = connectedDisplays()
+        let matches = online.filter { $0.id == key }
+        guard UUID(uuidString: key) != nil, matches.count == 1, let source = matches.first else { return false }
+
+        search.clear(resetScope: false)
+        if let displayModel, categories.selectedRow == SettingsCategory.allCases.firstIndex(of: .displays) {
+            displayModel.refresh(online)
+            displayModel.select(source)
+        } else {
+            // 页面构造时会再次枚举屏幕。若来源刚断开，保留只读目标，不回退到第一块屏。
+            openingCopy = .init(display: source, canReconnect: true)
+            defer { openingCopy = nil }
+            select(.displays)
+        }
+        // 仅切换编辑范围，保留“跟随全局”。不要替用户启用自定或应用预设。
+        displayModel?.editsDisplayShelf = true
+        return displayModel?.selected?.id == key
+    }
+
     private func reveal(_ item: SettingsSearchItem) {
-        guard !settings.privacy.presentationProtected, settings.system.shortcuts.recording == nil,
-              transfer?.preview == nil, transfer?.busy != true, window.attachedSheet == nil else { return }
+        guard canRevealSetting else { return }
         highlight?.removeFromSuperview()
         guard item.category != nil else { search.focus(); return }
         var target = item
@@ -451,7 +489,8 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
 
     private func displayPage() -> DisplaySettingsPage {
         // 换页后重新读取偏好，只继承本次打开设置时选过的屏幕。
-        let model = DisplaySettingsModel(defaults: defaults, displays: connectedDisplays(), target: displayModel?.target)
+        let model = DisplaySettingsModel(defaults: defaults, displays: connectedDisplays(),
+                                         target: openingCopy ?? displayModel?.target)
         displayModel = model
         // 换屏、切换范围或完成自定后，前一次搜索的前置提示不再适用。
         let offline = model.$selected.map { $0 == nil }.removeDuplicates().dropFirst()

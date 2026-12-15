@@ -441,6 +441,96 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
     }
 
+    func testCopySettingsSelectsTheSourceWithoutSavingOrGuessingByName() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "同名屏幕", frame: NSRect(x: 0, y: 0, width: 960, height: 540))
+        let b = DisplayChoice(id: UUID().uuidString, name: a.name, frame: a.frame.offsetBy(dx: 960, dy: 0))
+        var displays = [a, b]
+        screen.owner.connectedDisplays = { displays }
+        DisplayPreferences(orientation: .right).save(for: b.id, defaults: f.defaults)
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+
+        func select(_ display: DisplayChoice, position: Int) throws {
+            XCTAssertTrue(screen.owner.selectCopyDisplay(display.id))
+            screen.ui.settle()
+            let item = try XCTUnwrap(SettingsSearchIndex.item("screen"))
+            let picker = try XCTUnwrap(SettingsSearchLocation(item, in: screen.content)?.control as? NSPopUpButton)
+            XCTAssertEqual(picker.titleOfSelectedItem, display.label(in: displays))
+            for (key, value) in [("position", position), (ShelfEditor.scopeKey, 1), (ShelfEditor.modeKey, 0)] {
+                let item = try XCTUnwrap(SettingsSearchIndex.item(key))
+                let control = try XCTUnwrap(SettingsSearchLocation(item, in: screen.content)?.control as? NSSegmentedControl)
+                XCTAssertEqual(control.selectedSegment, value, key)
+            }
+        }
+        try select(b, position: 3)
+        try select(a, position: 0)
+        displays = [b, a]
+        try select(b, position: 3)
+        try select(b, position: 3)
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+    }
+
+    func testCopySettingsKeepsTheCurrentPageForDisconnectedAmbiguousOrTemporaryKeys() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let original = DisplayChoice(id: UUID().uuidString, name: "副屏", frame: .zero)
+        let other = DisplayChoice(id: UUID().uuidString, name: original.name, frame: .zero)
+        let temporary = DisplayChoice(id: "42", name: original.name, frame: .zero)
+        screen.owner.connectedDisplays = { [other, temporary] }
+        XCTAssertFalse(screen.owner.selectCopyDisplay(original.id))
+        XCTAssertFalse(screen.owner.selectCopyDisplay(temporary.id))
+        screen.owner.connectedDisplays = { [other, original, original] }
+        XCTAssertFalse(screen.owner.selectCopyDisplay(original.id))
+        XCTAssertEqual(screen.categories.selectedRow, SettingsCategory.allCases.firstIndex(of: .general))
+
+        // 初检后、创建页面前失去来源屏，不能让首屏变成可编辑的替代目标。
+        var displays = [other, original]
+        screen.owner.connectedDisplays = { defer { displays = [other] }; return displays }
+        XCTAssertFalse(screen.owner.selectCopyDisplay(original.id))
+        screen.ui.settle()
+        let item = try XCTUnwrap(SettingsSearchIndex.item("position"))
+        XCTAssertFalse(try XCTUnwrap(SettingsSearchLocation(item, in: screen.content)).enabled)
+        XCTAssertTrue(f.defaults.persistentDomain(forName: f.suite)?.isEmpty ?? true)
+    }
+
+    func testCopySettingsDoesNotCommitTextOrDiscardAnUnappliedPreset() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let display = DisplayChoice(id: UUID().uuidString, name: "副屏", frame: .zero)
+        screen.owner.connectedDisplays = { [display] }
+        let row = try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .projects))
+        screen.categories.selectRowIndexes([row], byExtendingSelection: false)
+        screen.ui.settle()
+        let field = try XCTUnwrap(screen.ui.controls(NSTextField.self).first {
+            $0.identifier?.rawValue == SettingsSearchStyle.customLimitID
+        })
+        field.selectText(nil)
+        let draft = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        draft.insertText("42", replacementRange: NSRange(location: 0, length: draft.string.utf16.count))
+        XCTAssertFalse(screen.owner.selectCopyDisplay(display.id))
+        XCTAssertTrue(screen.window.firstResponder === draft)
+        XCTAssertEqual(screen.categories.selectedRow, row)
+        XCTAssertEqual(draft.string, "42")
+        XCTAssertEqual(f.defaults.vsCodeRecentProjectLimit, 5)
+        draft.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(f.defaults.vsCodeRecentProjectLimit, 42)
+
+        _ = try screen.find("外观预设", at: "shelf-preset", page: .displays, in: f)
+        try screen.ui.choose("暖纸")
+        let before = f.defaults.persistentDomain(forName: f.suite) as NSDictionary?
+        XCTAssertFalse(screen.owner.selectCopyDisplay(display.id))
+        try screen.ui.click("取消")
+        XCTAssertTrue(screen.owner.selectCopyDisplay(display.id))
+        XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
+    }
+
     func testCopyStatusSearchKeepsTheChosenScreenAndNeverEnablesIt() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
@@ -1121,11 +1211,14 @@ extension SettingsSidebarSearchTests {
         var accept: ((URL?) -> Void)?
         let screen = try SearchSettingsUI(f.defaults) { _, _, finish in accept = finish }
         defer { screen.close() }
+        let display = DisplayChoice(id: UUID().uuidString, name: "副屏", frame: .zero)
+        screen.owner.connectedDisplays = { [display] }
         try screen.type("导入预览")
         try screen.key("\r", 36)
         _ = try screen.target("import")
         try screen.ui.click("导入预览…")
         XCTAssertFalse(screen.field.isEnabled)
+        XCTAssertFalse(screen.owner.selectCopyDisplay(display.id))
         try XCTUnwrap(accept)(file)
         let end = Date().addingTimeInterval(3)
         while !screen.ui.controls(NSButton.self).contains(where: { $0.title == "应用 0 项" }) && Date() < end {
@@ -1135,6 +1228,7 @@ extension SettingsSidebarSearchTests {
         XCTAssertNil(screen.field.currentEditor())
         XCTAssertFalse(screen.field.isEnabled)
         XCTAssertTrue(screen.ui.controls(NSButton.self).contains { $0.title == "应用 0 项" })
+        XCTAssertFalse(screen.owner.selectCopyDisplay(display.id))
         try screen.ui.click("取消")
         XCTAssertTrue(screen.field.isEnabled)
         XCTAssertNil(f.defaults.object(forKey: PreviewDefaults.mode))
@@ -1143,6 +1237,7 @@ extension SettingsSidebarSearchTests {
         try screen.key("\r", 36)
         let record = try XCTUnwrap(screen.target("copies-shortcut").control as? ShortcutRecordButton)
         record.performClick(nil)
+        XCTAssertFalse(screen.owner.selectCopyDisplay(display.id))
         XCTAssertEqual(screen.settings.system.shortcuts.recording, .toggleCopies)
         XCTAssertFalse(screen.field.isEnabled)
         _ = try screen.window.performKeyEquivalent(with: screen.event("f", 3, flags: .command))
