@@ -44,6 +44,7 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
     private typealias C = PreviewPanelConstants
     private let header = NSTextField(labelWithString: "")
     private let counter = NSTextField(labelWithString: "")
+    private var keyboardHint: NSTextField?
     private let scroll = NSScrollView()
     private let document = PreviewDocument()
     private var groups = [[PreviewTileView]]()
@@ -112,6 +113,8 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
         header.stringValue = ""
         header.toolTip = nil
         counter.stringValue = ""
+        keyboardHint?.removeFromSuperview()
+        keyboardHint = nil
         document.subviews = []
         groups.removeAll()
     }
@@ -160,6 +163,47 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
         apply(layout)
         document.scroll(.zero)
         return layout.panelSize
+    }
+
+    /// The keyboard borrows the title-list layout, not the mouse panel or any capture work.
+    func showKeyboardList(appName: String, groups: [PreviewGroup], placeholder: NSImage, available: NSSize) -> NSSize {
+        let footer = available.height >= 2 * C.header + C.listHeight ? C.header - C.padding : 0
+        var size = show(appName: appName, groups: groups, placeholder: placeholder,
+                        available: NSSize(width: available.width, height: available.height - footer),
+                        mode: .list, size: PreviewDefaults.defaultSize, choosing: true)
+        let rows = self.groups.joined()
+        let count = rows.count
+        for (index, tile) in rows.enumerated() { tile.enableKeyboard(number: index + 1, total: count) }
+        guard footer > 0 else { return size }
+        for view in [header, counter, scroll] { view.frame.origin.y += footer }
+        size.height += footer
+        let hint = NSTextField(labelWithString: CopyFocusStyle.listHint)
+        hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        hint.textColor = .labelColor
+        hint.alphaValue = C.captionOpacity
+        hint.alignment = .center
+        hint.frame = NSRect(x: C.padding, y: C.padding, width: size.width - 2 * C.padding, height: C.captionHeight)
+        if hint.intrinsicContentSize.width > hint.frame.width { hint.stringValue = CopyFocusStyle.compactHint }
+        hint.setAccessibilityElement(false)
+        addSubview(hint)
+        keyboardHint = hint
+        return size
+    }
+
+    /// The first responder is the selection. Scroll the whole row into view even on short screens.
+    func focusKeyboardRow(offset: Int, contrast: Bool) -> Bool {
+        guard let window else { return false }
+        let rows = groups.flatMap { $0 }
+        let previous = window.firstResponder as? PreviewTileView
+        let index = previous.flatMap { rows.firstIndex(of: $0) }
+        guard !rows.isEmpty, offset == 0 || index != nil else { return false }
+        let next = rows[min(max(0, (index ?? 0) + offset), rows.count - 1)]
+        guard next.acceptsFirstResponder, window.makeFirstResponder(next) else { return false }
+        previous?.setKeyboardSelection(false, contrast: contrast)
+        next.setKeyboardSelection(true, contrast: contrast)
+        next.scrollToVisible(next.bounds)
+        NSAccessibility.post(element: next, notification: .focusedUIElementChanged)
+        return true
     }
 
     /// Removes the tile of a closed window; returns the new size.

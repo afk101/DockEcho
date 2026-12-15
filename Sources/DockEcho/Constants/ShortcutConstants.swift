@@ -107,6 +107,9 @@ extension UserDefaults {
 
 enum CopyFocusStyle {
     static let validationInterval: UInt64 = 500_000_000 // 0.5 s while choosing a window
+    static let listHelp = "上下方向键选择窗口，回车在原屏切换，Esc 返回图标。"
+    static let listHint = "↑↓ 选择窗口     ↩ 在原屏切换     Esc 返回图标"
+    static let compactHint = "↑↓ 选窗   ↩ 原屏   Esc 返回"
     static let ring: CGFloat = 2
     static let prominentRing: CGFloat = 3
     static let radiusFraction: CGFloat = 0.23

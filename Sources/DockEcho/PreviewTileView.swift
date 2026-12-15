@@ -31,6 +31,7 @@ final class PreviewTileView: NSView {
     private let menuButton = FirstMouseButton()
     private var hasThumbnail = false
     private var hovering = false { didSet { updateHover() } }
+    private var keyboardEnabled = false
 
     init(info: WindowInfo, display: String, placeholder: NSImage, isList: Bool,
          minimizeVisibility: PreviewMinimizeVisibility? = nil, choosing: Bool = false,
@@ -125,7 +126,35 @@ final class PreviewTileView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    override var acceptsFirstResponder: Bool { keyboardEnabled }
+
+    func enableKeyboard(number: Int, total: Int) {
+        keyboardEnabled = true
+        // Put both identifiers first: narrow rows can lose the end of a long display name.
+        let origin = display + (info.isMinimized ? C.captionSeparator + "已最小化" : "")
+        caption.lineBreakMode = .byTruncatingTail
+        caption.stringValue = "\(number)" + C.captionSeparator + origin
+        setAccessibilityLabel("第 \(number) 个，共 \(total) 个，\(origin)，\(title.stringValue)")
+        setAccessibilityHelp(CopyFocusStyle.listHelp)
+        setAccessibilitySelected(false)
+    }
+
+    func setKeyboardSelection(_ selected: Bool, contrast: Bool) {
+        setAccessibilitySelected(selected)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.borderWidth = selected ? (contrast ? CopyFocusStyle.prominentRing : CopyFocusStyle.ring) : 0
+        updateHover()
+        CATransaction.commit()
+    }
+
     func retire() {
+        if keyboardEnabled {
+            keyboardEnabled = false
+            setAccessibilitySelected(false)
+            setAccessibilityHelp(nil)
+            setAccessibilityElement(false)
+        }
         onSelect = nil
         onCommand = nil
         onMinimizeReveal = nil
@@ -273,7 +302,8 @@ final class PreviewTileView: NSView {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        onSelect?(false)
+        guard let onSelect else { return false }
+        onSelect(false)
         return true
     }
 
@@ -298,6 +328,12 @@ final class PreviewTileView: NSView {
 
     private func updateHover(pressed: Bool = false) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
+            if keyboardEnabled {
+                layer?.borderColor = NSColor.keyboardFocusIndicatorColor.withAlphaComponent(1).cgColor
+                layer?.backgroundColor = isAccessibilitySelected()
+                    ? NSColor.controlAccentColor.withAlphaComponent(WindowSearchLayout.highlightOpacity).cgColor : nil
+                return
+            }
             let color = NSColor.controlAccentColor.withAlphaComponent(pressed ? 0.24 : 0.13)
             layer?.backgroundColor = hovering || pressed ? color.cgColor : nil
             for button in [closeButton, minimizeButton, menuButton].compactMap({ $0 }) {
