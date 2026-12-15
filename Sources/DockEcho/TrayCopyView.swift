@@ -15,6 +15,7 @@ final class TrayCopyTable: NSTableView {
 }
 
 /// A page in the original nonactivating tray, not a second floating window or a modal event loop.
+/// A direct drop uses the same review and results with a single, fixed destination.
 final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private typealias C = FileTrayConstants
     private typealias Layout = TrayCopyDefaults
@@ -31,21 +32,24 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private let action = NSButton(title: "确认复制", target: nil, action: #selector(confirm))
     private let secondary = NSButton(title: "取消", target: nil, action: #selector(cancelOrBack))
     var back: (() -> Void)?
-    var catalogChanged: Bool { !damaged && defaults.trayCopyFolders != folders }
+    var acceptsDrop: (() -> Bool)?
+    private var fixed: Bool { batch.drop != nil }
+    var catalogChanged: Bool { !fixed && !damaged && defaults.trayCopyFolders != folders }
     private var reviewing: Bool { batch.jobs.isEmpty }
-    private var allowed: Bool { !isHidden && defaults.canCopyFromTray && back != nil }
+    private var allowed: Bool { !isHidden && batch.permitted && back != nil }
     private var firstFolder: Int { sources.count + 2 }
 
     init(sources: [FileTrayItem], defaults: UserDefaults, batch: TrayCopyBatch) {
         self.sources = sources
         self.defaults = defaults
         self.batch = batch
-        let saved = defaults.trayCopyFolders
+        let saved = batch.drop.map { [$0.folder] } ?? defaults.trayCopyFolders
         damaged = saved == nil
         folders = saved ?? []
         labels = ProjectTarget.menuTitles(for: sources.map { ProjectTarget(url: $0.url, isFolder: false) }
             + folders.map { ProjectTarget(url: $0.url, isFolder: true) })
         super.init(frame: NSRect(origin: .zero, size: C.initialSize))
+        if fixed { checked = [0] }
         configureLayout()
         batch.didChange = { [weak self] in self?.progress() }
         updateReview()
@@ -55,7 +59,8 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     private func configureLayout() {
         heading.font = SettingsWindowFont.label
-        heading.lineBreakMode = .byTruncatingTail
+        heading.lineBreakMode = fixed ? .byTruncatingMiddle : .byTruncatingTail
+        let path = destinationPath()
         hint.font = .preferredFont(forTextStyle: .callout)
         hint.textColor = .secondaryLabelColor
         hint.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -68,18 +73,34 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         footer.spacing = C.gap
         footer.distribution = .fill
         let scroll = list()
-        for view in [heading, scroll, footer] {
+        for view in [heading, path, scroll, footer].compactMap({ $0 }) {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
             view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: C.inset).isActive = true
             view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -C.inset).isActive = true
         }
+        path?.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: C.lineGap).isActive = true
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: topAnchor, constant: C.inset),
-            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: C.gap),
+            scroll.topAnchor.constraint(equalTo: (path ?? heading).bottomAnchor, constant: C.gap),
             footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: C.gap),
             footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -C.inset)
         ])
+    }
+
+    /// Keep the full destination available even when the last source row is far offscreen.
+    private func destinationPath() -> NSTextField? {
+        guard let drop = batch.drop else { return nil }
+        let path = NSTextField(labelWithString: drop.folder.url.path)
+        path.font = .preferredFont(forTextStyle: .callout)
+        path.textColor = .secondaryLabelColor
+        path.lineBreakMode = .byTruncatingMiddle
+        path.toolTip = path.stringValue
+        path.setAccessibilityHelp(path.stringValue)
+        path.isSelectable = true
+        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return path
     }
 
     private func list() -> NSScrollView {
@@ -88,10 +109,14 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.intercellSpacing = .zero
         table.backgroundColor = .controlBackgroundColor
         table.addTableColumn(NSTableColumn(identifier: Layout.columnID))
-        table.setAccessibilityLabel("所选文件与目标目录。用方向键选择目录，按空格勾选。")
+        if fixed {
+            table.setAccessibilityLabel("待复制的文件")
+        } else {
+            table.setAccessibilityLabel("所选文件与目标目录。用方向键选择目录，按空格勾选。")
+            table.toggle = { [weak self] in self?.toggleSelection() }
+        }
         table.delegate = self
         table.dataSource = self
-        table.toggle = { [weak self] in self?.toggleSelection() }
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -104,6 +129,14 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     private func updateReview() {
+        if let drop = batch.drop {
+            heading.stringValue = "复制 \(sources.count) 个文件到「\(drop.folder.url.lastPathComponent)」？"
+            action.title = "只复制"
+            secondary.keyEquivalent = "\u{1b}"
+            secondary.keyEquivalentModifierMask = []
+            hint.stringValue = "保留原件，同名跳过。"
+            return
+        }
         heading.stringValue = checked.isEmpty
             ? "选择复制位置" : "\(sources.count) 个文件 → \(checked.count) 个目录，共 \(sources.count * checked.count) 项"
         action.isEnabled = !checked.isEmpty
@@ -136,8 +169,9 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     @objc private func confirm() {
-        guard allowed, reviewing, !catalogChanged,
-              batch.submit(sources: sources, folders: checked.map { folders[$0] }) else { return }
+        guard allowed, reviewing, !catalogChanged else { return }
+        if fixed && acceptsDrop?() != true { back?(); return }
+        guard batch.submit(sources: sources, folders: checked.map { folders[$0] }) else { return }
         action.isEnabled = false
         action.isHidden = true
         table.toggle = nil
@@ -169,9 +203,9 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             let cancelled = batch.results.filter { $0 == .cancelled }.count
             let failed = done - copied - skipped - cancelled
             heading.stringValue = "成功 \(copied) · 跳过 \(skipped) · 失败 \(failed)" + (cancelled > 0 ? " · 取消 \(cancelled)" : "")
-            secondary.title = "返回暂存"
+            secondary.title = fixed ? "完成" : "返回暂存"
             secondary.isEnabled = true
-            hint.stringValue = "原件和暂存列表不变。"
+            hint.stringValue = fixed ? "原件保留，未覆盖同名文件。" : "原件和暂存列表不变。"
             table.reloadData()
         }
     }
@@ -179,13 +213,14 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     func retire() {
         isHidden = true
         back = nil
+        acceptsDrop = nil
         batch.retire()
         action.isEnabled = false
         action.target = nil
         action.action = nil
         secondary.target = nil
         secondary.action = nil
-        clearLabels(in: table)
+        clearLabels(in: self)
         table.toggle = nil
         sources.removeAll()
         folders.removeAll()
@@ -209,10 +244,11 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     func numberOfRows(in tableView: NSTableView) -> Int {
         guard !isHidden else { return 0 }
-        return reviewing ? firstFolder + folders.count : batch.jobs.count
+        if !reviewing { return batch.jobs.count }
+        return fixed ? sources.count : firstFolder + folders.count
     }
 
-    private func isHeader(_ row: Int) -> Bool { reviewing && (row == 0 || row == firstFolder - 1) }
+    private func isHeader(_ row: Int) -> Bool { reviewing && !fixed && (row == 0 || row == firstFolder - 1) }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         if !reviewing { return Layout.statusHeight }
@@ -220,11 +256,11 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        !reviewing || row >= firstFolder
+        !reviewing || fixed || row >= firstFolder
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard !isHidden, defaults.canCopyFromTray, row >= 0, row < numberOfRows(in: tableView) else { return nil }
+        guard !isHidden, batch.permitted, row >= 0, row < numberOfRows(in: tableView) else { return nil }
         if !reviewing { return resultCell(row) }
         if isHeader(row) {
             let label = NSTextField(labelWithString: row == 0 ? "所选文件 · \(sources.count)" : "勾选目标目录")
@@ -233,7 +269,7 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             return label
         }
         if row < firstFolder {
-            let url = sources[row - 1].url
+            let url = sources[fixed ? row : row - 1].url
             return cell(name: title(url), detail: TrayCopyLabels.path(url.deletingLastPathComponent()),
                         help: url.path, icon: symbol("doc", tint: .secondaryLabelColor))
         }
@@ -267,7 +303,7 @@ final class TrayCopyView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         case .failed(let issue): status = "失败：\(issue.rawValue)"; image = symbol("exclamationmark.triangle.fill", tint: .systemOrange)
         case nil: status = "等待结果"; image = symbol("clock", tint: .secondaryLabelColor)
         }
-        return cell(name: "\(title(file))  →  \(title(folder))", detail: status,
+        return cell(name: fixed ? title(file) : "\(title(file))  →  \(title(folder))", detail: status,
                     help: "\(file.path)\n→ \(folder.path)\n\(status)", icon: image)
     }
 
