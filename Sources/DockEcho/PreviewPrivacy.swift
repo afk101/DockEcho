@@ -58,14 +58,15 @@ struct PreviewPrivacyRules: Equatable {
         presentationProtected = defaults.presentationProtected
         paused = defaults.bool(forKey: Key.paused)
         hideMirrors = defaults.bool(forKey: Key.mirrors)
-        let apps = (defaults.object(forKey: Key.applications) ?? []) as? [String]
-        let displays = (defaults.object(forKey: Key.displays) ?? []) as? [String]
+        let apps = Self.list(Key.applications, in: defaults)
+        let displays = Self.list(Key.displays, in: defaults)
         invalidLists = apps == nil || displays == nil
-        excludedApps = Self.unique(apps ?? [])
-        excludedDisplays = Self.unique(displays ?? [])
+        excludedApps = apps ?? []
+        excludedDisplays = displays ?? []
     }
 
-    private static func unique(_ ids: [String]) -> [String] {
+    static func list(_ key: String, in defaults: UserDefaults) -> [String]? {
+        guard let ids = (defaults.object(forKey: key) ?? []) as? [String] else { return nil }
         var seen = Set<String>()
         return ids.filter { seen.insert($0).inserted }
     }
@@ -78,6 +79,8 @@ final class PreviewPrivacy: ObservableObject {
     private let screens: (Bool) -> [PreviewPrivacyDisplay]
     private var observers = [NSObjectProtocol]()
     @Published private(set) var rules: PreviewPrivacyRules
+    // 仅限制窗口图像，不改变底图、选窗、搜索等共用的面板规则。nil 表示名单损坏。
+    @Published private(set) var titleOnlyApps: [String]?
     let invalidated = PassthroughSubject<Void, Never>()
     // Unlike a preview exclusion, this only invalidates consumers of screen pixels.
     private var captureDisabled: Bool
@@ -88,6 +91,7 @@ final class PreviewPrivacy: ObservableObject {
         self.defaults = defaults
         self.screens = screens
         rules = PreviewPrivacyRules(defaults)
+        titleOnlyApps = PreviewPrivacyRules.list(Key.titleOnlyApplications, in: defaults)
         captureDisabled = defaults.noScreenCapture
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: defaults,
@@ -131,12 +135,34 @@ final class PreviewPrivacy: ObservableObject {
     func excludeApp(_ id: String, _ excluded: Bool) { update(id, excluded, key: Key.applications) }
     func excludeDisplay(_ key: String, _ excluded: Bool) { update(key, excluded, key: Key.displays) }
 
+    var restrictedApps: [String] {
+        Set(rules.excludedApps).union(titleOnlyApps ?? []).sorted()
+    }
+
+    func appMode(for id: String) -> PreviewAppMode {
+        if rules.excludedApps.contains(id) { return .excluded }
+        return titleOnlyApps?.contains(id) == false ? .standard : .titlesOnly
+    }
+
+    func allowsWindowImages(for id: String) -> Bool {
+        !noScreenCapture && !rules.blocksPreviews && appMode(for: id) == .standard
+    }
+
+    func setAppMode(_ mode: PreviewAppMode, for id: String) {
+        guard !rules.invalidLists, titleOnlyApps != nil else { return }
+        // 两个键会分别触发观察者。先加新限制，再解除旧限制，避免短暂恢复取图。
+        if mode == .excluded { excludeApp(id, true) }
+        update(id, mode == .titlesOnly, key: Key.titleOnlyApplications)
+        if mode != .excluded { excludeApp(id, false) }
+    }
+
     private func update(_ id: String, _ excluded: Bool, key: String) {
         guard !id.isEmpty, var ids = (defaults.object(forKey: key) ?? []) as? [String] else { return }
         if excluded {
             guard !ids.contains(id) else { return }
             ids.append(id)
         } else {
+            guard ids.contains(id) else { return }
             ids.removeAll { $0 == id }
         }
         store(ids, key: key)
@@ -149,6 +175,8 @@ final class PreviewPrivacy: ObservableObject {
 
     private func reload() {
         let latest = PreviewPrivacyRules(defaults)
+        let titles = PreviewPrivacyRules.list(Key.titleOnlyApplications, in: defaults)
+        if titles != titleOnlyApps { titleOnlyApps = titles }
         let disabled = defaults.noScreenCapture
         let captureChange = disabled != captureDisabled
         if captureChange {

@@ -3,6 +3,7 @@ import Foundation
 enum PreviewPrivacyKeys {
     // Same [String] contract as AppShortcutConstants.excludedPreviewsKey.
     static let applications = AppShortcutConstants.excludedPreviewsKey
+    static let titleOnlyApplications = "titleOnlyPreviewBundleIDs"
     static let displays = "excludedPreviewDisplayKeys"
     static let presentation = "presentationProtection"
     static let presentationTitle = "演示保护"
@@ -13,6 +14,10 @@ enum PreviewPrivacyKeys {
     static let paused = "pausePreviewsForPrivacy"
     static let mirrors = "hideMirroredPreviews"
     // All switches are opt-in, both lists default to empty.
+}
+
+enum PreviewAppMode: CaseIterable {
+    case standard, titlesOnly, excluded
 }
 
 extension UserDefaults {

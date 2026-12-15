@@ -23,7 +23,8 @@ final class SettingsArchiveTests: XCTestCase {
         let privateKeys = ["launchGroups.v1", "pinnedProjects.com.microsoft.VSCode", "vsCodeRecentProjectLimit",
                            "appShortcutBrowserProfilesEnabled", "fileTrayCopyFolders.v1", "copyPinSets.v1",
                            "toolsPinnedApplications", "windowAlias", "displaySettings.SCREEN-681",
-                           "excludedPreviewDisplayKeys", "excludedPreviewBundleIDs", "shortcutNotPortable",
+                           "excludedPreviewDisplayKeys", "excludedPreviewBundleIDs", "titleOnlyPreviewBundleIDs",
+                           "shortcutNotPortable",
                            "Device-681", "loginItem", "permissions", "history.recentlyOpenedPathsList"]
         for key in privateKeys { defaults.set([path, "Profile 681", "SCREEN-681"], forKey: key) }
         defaults.set(false, forKey: "presentationProtection")
@@ -90,7 +91,7 @@ final class SettingsArchiveTests: XCTestCase {
                            #"["cornerRadius",-1]"#, #"["cornerRadius",37]"#, #"["cornerRadius"]"#,
                            #"["showsWindowCounts",1]"#, #"["theme","red"]"#, #"["mouseClickAction","shell"]"#,
                            #"["noScreenCapture",false]"#, #"["dockShelfMaterial","solid"]"#, #"["dockShelfTint","accent"]"#,
-                           #"["dockShelfBorder","thin"]"#,
+                           #"["dockShelfBorder","thin"]"#, #"["titleOnlyPreviewBundleIDs",[]]"#,
                            #"["folderPreviewSort","path"]"#, #"["windowPreviewSize",220.5]"#,
                            #"["windowPreviewDelay",0.31]"#, #"["dragHoverWindowDelay",0]"#,
                            #"["shortcutToggleCopies",2,256,true]"#, #"["shortcutToggleCopies",2,2304,1]"#,

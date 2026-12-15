@@ -44,6 +44,81 @@ final class PreviewPrivacyTests: XCTestCase {
         XCTAssertEqual(changes, 4)
     }
 
+    func testAppImageRuleIsLocalAndNeverChangesPanelOrBackdropPermissions() throws {
+        let other = "org.sample.other"
+        let before = privacy.rules
+        var changes = 0
+        let token = privacy.invalidated.merge(with: privacy.captureChanged).sink { changes += 1 }
+        defer { token.cancel() }
+        XCTAssertTrue(privacy.restrictedApps.isEmpty)
+        XCTAssertEqual(privacy.appMode(for: S.app), .standard)
+        XCTAssertNil(defaults.object(forKey: "titleOnlyPreviewBundleIDs"))
+        privacy.setAppMode(.titlesOnly, for: S.app)
+        XCTAssertEqual(privacy.restrictedApps, [S.app])
+        XCTAssertEqual(privacy.rules, before)
+        XCTAssertEqual(changes, 0)
+        XCTAssertTrue(privacy.policy().allowsPanel(on: S.left.id, bundleID: S.app))
+        XCTAssertFalse(privacy.allowsWindowImages(for: S.app))
+        XCTAssertTrue(privacy.allowsWindowImages(for: other))
+        XCTAssertNil(defaults.object(forKey: PreviewPrivacyKeys.applications))
+        let reopened = PreviewPrivacy(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        XCTAssertEqual(reopened.appMode(for: S.app), .titlesOnly)
+        XCTAssertFalse(reopened.noScreenCapture)
+        privacy.noScreenCapture = true
+        XCTAssertFalse(privacy.allowsWindowImages(for: other))
+        privacy.noScreenCapture = false
+        privacy.presentationProtected = true
+        XCTAssertFalse(privacy.allowsWindowImages(for: other))
+        XCTAssertFalse(privacy.policy().allowsPanel(on: S.left.id, bundleID: S.app))
+        privacy.presentationProtected = false
+        XCTAssertFalse(privacy.allowsWindowImages(for: S.app))
+        XCTAssertTrue(privacy.allowsWindowImages(for: other))
+    }
+
+    func testExclusionWinsAndSwitchesNeverExposeAnUnrestrictedIntermediateState() {
+        let other = "org.sample.other"
+        defaults.set([S.app, other], forKey: "excludedPreviewBundleIDs")
+        XCTAssertEqual(privacy.appMode(for: S.app), .excluded)
+        var modes = [PreviewAppMode]()
+        let token = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .sink { _ in
+                modes.append(PreviewPrivacy(defaults: self.defaults).appMode(for: S.app))
+            }
+        defer { token.cancel() }
+        privacy.setAppMode(.titlesOnly, for: S.app)
+        XCTAssertEqual(privacy.rules.excludedApps, [other])
+        XCTAssertEqual(privacy.appMode(for: S.app), .titlesOnly)
+        // 快捷菜单只叠加旧排除规则，恢复时不能意外开启取图。
+        privacy.excludeApp(S.app, true)
+        XCTAssertEqual(privacy.restrictedApps.count, 2)
+        XCTAssertEqual(privacy.appMode(for: S.app), .excluded)
+        XCTAssertFalse(privacy.policy().allowsPanel(on: S.left.id, bundleID: S.app))
+        privacy.excludeApp(S.app, false)
+        XCTAssertEqual(privacy.appMode(for: S.app), .titlesOnly)
+        privacy.setAppMode(.excluded, for: S.app)
+        XCTAssertEqual(privacy.appMode(for: S.app), .excluded)
+        XCTAssertFalse(modes.isEmpty)
+        XCTAssertFalse(modes.contains(.standard))
+        privacy.setAppMode(.standard, for: S.app)
+        XCTAssertTrue(privacy.allowsWindowImages(for: S.app))
+        XCTAssertEqual(privacy.restrictedApps, [other])
+        XCTAssertEqual(defaults.stringArray(forKey: "titleOnlyPreviewBundleIDs"), [])
+    }
+
+    func testMalformedImageListRefusesImagesWithoutHidingTitlesOrOverwritingIt() {
+        let key = "titleOnlyPreviewBundleIDs"
+        defaults.set([1], forKey: key)
+        XCTAssertNil(privacy.titleOnlyApps)
+        XCTAssertFalse(privacy.allowsWindowImages(for: S.app))
+        XCTAssertTrue(privacy.policy().allowsPanel(on: S.left.id, bundleID: S.app))
+        privacy.setAppMode(.standard, for: S.app)
+        XCTAssertEqual(defaults.array(forKey: key) as? [Int], [1])
+        defaults.set([S.app, S.app], forKey: key)
+        XCTAssertEqual(privacy.restrictedApps, [S.app])
+        privacy.setAppMode(.standard, for: S.app)
+        XCTAssertTrue(privacy.allowsWindowImages(for: S.app))
+    }
+
     func testProtectedDisplayAppliesToDestinationAndEveryOccupiedSource() {
         privacy.excludeDisplay(S.right.id, true)
         let policy = privacy.policy()
