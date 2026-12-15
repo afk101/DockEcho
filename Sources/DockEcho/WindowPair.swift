@@ -116,10 +116,14 @@ struct WindowPair {
         if allowed(), place(0, at: goal[0], recovering: false), place(1, at: goal[1], recovering: false),
            allowed(), matches(0), matches(1), access.hasFocus(current), allowed() { return .placed }
 
-        guard !touched.isEmpty else { return attempted ? .rejected : .unavailable }
+        guard attempted else { return .unavailable }
         for index in pair.indices.reversed() where touched.contains(index) {
             _ = place(index, at: original[index], recovering: true)
         }
-        return allowed() && touched.allSatisfy { access.read(pair[$0]) == original[$0] } ? .restored : .incomplete
+        // Read both final frames independently, even if the first refused a
+        // resize. We can only claim (or attempt) recovery of our own changes.
+        let restored = pair.indices.map { allowed() && access.read(pair[$0]) == original[$0] }
+        guard !touched.isEmpty else { return .rejected }
+        return touched.allSatisfy { restored[$0] } ? .restored : .incomplete
     }
 }

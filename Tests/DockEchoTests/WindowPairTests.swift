@@ -174,6 +174,24 @@ final class WindowPairTests: XCTestCase {
         }
     }
 
+    func testSizeRefusalChecksBothOriginalWindowsAfterRestoringTheMove() throws {
+        let f = PairFixture()
+        f.frames[0].size.width = 800
+        let start = f.frames
+        let pair = try XCTUnwrap(f.propose())
+        var readsAfterReturn = [CGWindowID]()
+        let read = f.access.windows.read
+        f.access.windows.read = { [unowned f] target in
+            if f.writes.count == 3 { readsAfterReturn.append(target.windowID) }
+            return read(target)
+        }
+        f.refused = [2] // Position accepted, shrinking the selected window refused.
+        XCTAssertEqual(pair.apply(using: f.access) { true }, .restored)
+        XCTAssertEqual(f.writes, [0, 0, 0])
+        XCTAssertEqual(f.frames, start)
+        XCTAssertEqual(Set(readsAfterReturn), Set(f.members.prefix(2).map { $0.target.windowID }))
+    }
+
     func testRefusalDuringRecoveryDoesNotStopIndependentRestoration() throws {
         let f = PairFixture()
         f.refused = [4, 5]
