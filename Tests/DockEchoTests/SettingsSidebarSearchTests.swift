@@ -471,6 +471,31 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
     }
 
+    func testShelfDropSearchRespectsPrerequisiteAndStaysLocal() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let archive = PortableSetting.snapshot(f.defaults)
+        let title = "拖到常用目录可复制文件"
+        XCTAssertEqual(SettingsSearchIndex.results(for: title).first?.key, "shelf-copy")
+        let enable = try screen.find(title, at: "shelf", page: .files, in: f)
+        try XCTUnwrap(enable.control as? NSButton).performClick(nil)
+        screen.ui.settle()
+        let row = try screen.find("拖放 只复制", at: "shelf-copy", page: .files, in: f)
+        let button = try XCTUnwrap(row.control as? NSButton)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertEqual(button.title, title)
+        XCTAssertEqual(button.state, .off)
+        button.performClick(nil)
+        screen.ui.settle()
+        XCTAssertEqual(button.state, .on)
+        XCTAssertEqual(ShelfFolders.load(f.defaults)?.copyOnDrop, true)
+        XCTAssertFalse(f.defaults.fileTrayEnabled)
+        XCTAssertFalse(f.defaults.trayCopyEnabled)
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), archive)
+    }
+
     func testFolderScopeSearchStopsAtPrerequisitesAndEditsOnlyTheSelectedRow() throws {
         let f = ShortcutFixture(), files = try TrayCopyFixture()
         defer { f.cleanUp() }

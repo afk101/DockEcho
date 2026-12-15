@@ -7,6 +7,8 @@ enum ShelfFolderDefaults {
     static let title = "副本常用目录"
     static let enable = "在副本中显示常用目录"
     static let only = "只显示自选目录"
+    static let copyTitle = "拖到常用目录可复制文件"
+    static let copyHint = "仅限你添加的目录。拖入本机文件后，始终先确认再复制。保留原件，同名跳过。"
     static let add = "添加文件夹…"
     static let scopeKey = "shelf-folder-scope"
     static let scope = "目录显示范围"

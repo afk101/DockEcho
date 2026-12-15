@@ -34,6 +34,19 @@ final class ShelfFolderSettingsTests: XCTestCase {
         ui.settle()
     }
 
+    func testMissingOrInvalidCopyFlagLeavesExistingFoldersIntactAndOff() throws {
+        let f = try TrayCopyFixture()
+        let catalog = ShelfFolders(enabled: true, customOnly: true, folders: [try ShelfFolder(f.folder("样稿"))])
+        let data = try PropertyListEncoder().encode(catalog)
+        var plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        for bad in [nil, "true", 1] as [Any?] {
+            plist["copyOnDrop"] = bad
+            f.defaults.set(try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0),
+                           forKey: C.key)
+            XCTAssertEqual(ShelfFolders.load(f.defaults), catalog)
+        }
+    }
+
     func testNativeKeyboardAddReorderDisableReopenAndRemoveWithoutTouchingTray() throws {
         let f = try TrayCopyFixture()
         let a = try f.folder("编辑/样稿"), b = try f.folder("排版/样稿")

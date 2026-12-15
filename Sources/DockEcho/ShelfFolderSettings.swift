@@ -53,6 +53,13 @@ struct ShelfFolderSettings: View {
             note("默认把自选目录排在系统文件区前面，相同目录只显示一次。不改系统程序坞。")
         }.padding(.vertical, SettingsWindowLayout.rowSpacing)
         Divider()
+        VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+            SettingsButton(title: C.copyTitle, checked: shelf.copyOnDrop) {
+                edit(shelf) { $0.copyOnDrop.toggle() }
+            }.fixedSize().disabled(request != nil).accessibilityHint(C.copyHint)
+            note(C.copyHint)
+        }.padding(.vertical, SettingsWindowLayout.rowSpacing)
+        Divider()
         SettingsRow("自选目录（\(shelf.folders.count)/\(C.limit)）", detail: "移除不会删除原件。") {
             SettingsButton(title: C.add) { add(to: shelf) }.fixedSize()
                 .disabled(request != nil || shelf.folders.count >= C.limit)

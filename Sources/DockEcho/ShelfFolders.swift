@@ -71,6 +71,7 @@ struct ShelfFolders: Codable, Equatable {
     var enabled = false
     var customOnly = false
     var folders: [ShelfFolder] = []
+    var copyOnDrop = false
 
     var titles: [URL: String] {
         ProjectTarget.menuTitles(for: folders.map { ProjectTarget(url: $0.url, isFolder: true) })
@@ -102,5 +103,16 @@ struct ShelfFolders: Codable, Equatable {
         guard defaults.data(forKey: ShelfFolderDefaults.key) == data else { return false }
         NotificationCenter.default.post(name: ShelfFolderDefaults.changed, object: defaults)
         return true
+    }
+}
+
+extension ShelfFolders {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decode(Bool.self, forKey: .enabled)
+        customOnly = try values.decode(Bool.self, forKey: .customOnly)
+        folders = try values.decode([ShelfFolder].self, forKey: .folders)
+        // Older catalogs and malformed opt-ins never grant permission to accept a drop.
+        copyOnDrop = (try? values.decode(Bool.self, forKey: .copyOnDrop)) ?? false
     }
 }

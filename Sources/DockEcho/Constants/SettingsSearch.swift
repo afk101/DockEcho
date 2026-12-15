@@ -199,6 +199,8 @@ enum SettingsSearchIndex {
         add("destinations", .files, TrayCopyDefaults.title, "常用目录", "复制目标 添加目录", after: "copy")
         add("shelf", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.enable, "文件夹 自选目录")
         add("shelf-only", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.only, "系统目录", after: "shelf")
+        add("shelf-copy", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.copyTitle,
+            "拖放 自选目录 只复制 先确认 同名跳过", after: "shelf")
         add("shelf-add", .files, ShelfFolderDefaults.title, "自选目录", "添加文件夹 排序 移除", after: "shelf")
         add(ShelfFolderDefaults.scopeKey, .files, ShelfFolderDefaults.title, ShelfFolderDefaults.scope,
             "指定固定工具集 本屏工具集 全部副本 文件夹 作用域", after: "shelf-add")
