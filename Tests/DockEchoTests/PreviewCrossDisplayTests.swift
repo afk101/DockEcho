@@ -4,6 +4,29 @@ import XCTest
 
 @MainActor
 final class PreviewCrossDisplayTests: XCTestCase {
+    func testLargestOverlapAloneNeverOffersAMove() {
+        let left = CGRect(x: -1200, y: 0, width: 1200, height: 900)
+        let right = CGRect(x: 0, y: 0, width: 1400, height: 900)
+        let displays = [MoveDisplay(id: 1, key: "left", frame: left, visible: left),
+                        MoveDisplay(id: 2, key: "right", frame: right, visible: right)]
+        func route(_ frame: CGRect, _ local: CGDirectDisplayID = 2) -> SearchWindowMove? {
+            SearchWindowMove.previewRoute(for: frame, to: local, displays: displays)
+        }
+        XCTAssertEqual(route(left)?.source.id, 1)
+        XCTAssertEqual(route(right, 1)?.destination.id, 1)
+        XCTAssertNil(route(right))
+        XCTAssertNil(route(left.offsetBy(dx: 10, dy: 0))) // straddling
+        XCTAssertNil(route(left.offsetBy(dx: -10, dy: 0))) // partly offscreen
+        XCTAssertNil(route(left.offsetBy(dx: -1300, dy: 0))) // offscreen
+        XCTAssertNil(route(.zero))
+        XCTAssertNil(route(left, 0))
+        XCTAssertNil(route(left, 3))
+        XCTAssertNil(SearchWindowMove.previewRoute(for: left, to: 2, displays: displays + [displays[0]]))
+        let inset = MoveDisplay(id: 1, key: "left", frame: left, visible: left.insetBy(dx: 0, dy: 24))
+        XCTAssertNil(SearchWindowMove.previewRoute(for: left, to: 2, displays: [inset, displays[1]]))
+        XCTAssertNotNil(SearchWindowMove.previewRoute(for: inset.visible, to: 2, displays: [inset, displays[1]]))
+    }
+
     func testButtonOwnsItsPressAndOnlySelectsTheAlternateOnTheTargetWindow() throws {
         _ = NSApplication.shared
         let panel = PreviewPanel()

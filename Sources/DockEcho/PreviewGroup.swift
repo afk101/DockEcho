@@ -65,3 +65,27 @@ struct PreviewGroup {
         return ScreenGeometry.displayID(screen)
     }
 }
+
+extension SearchWindowMove {
+    /// Grouping uses largest overlap. A visible move action needs one unambiguous
+    /// source and a different, connected destination. All frames here are Quartz.
+    static func previewRoute(for frame: CGRect, to local: CGDirectDisplayID,
+                             displays: [MoveDisplay]) -> Self? {
+        // MoveUndo can only restore a frame within the source's usable area.
+        guard !frame.isEmpty, let from = displays.first(where: { $0.visible.contains(frame) }),
+              from.id != local, !displays.contains(where: { $0.id != from.id && $0.frame.intersects(frame) }),
+              let to = displays.first(where: { $0.id == local }) else { return nil }
+        return Self(from: from.key, to: to.key, displays: displays)
+    }
+
+    /// A title or a window-server ID inferred by bounds is not sufficient evidence.
+    func offersPreviewMove(_ info: WindowInfo, frame: CGRect) -> Bool {
+        let element = info.element
+        guard !info.isMinimized, info.windowID != 0, AX.windowID(element) == info.windowID,
+              WindowPairAccess().standard(element), AX.bool(element, kAXMinimizedAttribute) == false,
+              AX.bool(element, "AXFullScreen") == false,
+              AX.isSettable(element, kAXPositionAttribute) else { return false }
+        let fits = frame.width <= destination.visible.width && frame.height <= destination.visible.height
+        return fits || AX.isSettable(element, kAXSizeAttribute)
+    }
+}

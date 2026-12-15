@@ -439,7 +439,13 @@ windows or little space. You can adjust the delay, sort order, size and layout.
 - By default, click a thumbnail to bring that window to the front **on the display of the Dock you used**:
   DockEcho un-minimizes it, moves it there if it is on another display (keeping its size
   and relative position), activates its app and raises it. Option-click keeps it on its original
-  display. You can reverse this preference. Right-click for more window actions.
+  display. Right-click for more window actions.
+- Under **窗口预览 → 跨屏操作**, **显示跨屏窗口动作** (on by default) adds a line to
+  movable windows fully within another display's usable area. The label tells you what a click does.
+  The adjacent button does the other action: **在原屏切换** (focus in place) or
+  **移到本屏** (move here). This works in both thumbnail and title previews.
+  **单击默认动作** swaps the two, keeping your previous preference. Hiding the
+  line leaves click and Option-click intact. The icon-click picker still focuses in place.
 - After **填满本屏**, **在本屏左侧平铺** or **在本屏右侧平铺**, open the same window’s
   preview menu on that display again. Choose **还原平铺前大小与位置** with the arrow
   keys and Return to restore its previous size and position without activating it.

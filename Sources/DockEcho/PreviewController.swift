@@ -64,6 +64,7 @@ final class PreviewController {
     private var stationarySince: TimeInterval = 0
     private var target: HoverTarget?
     private var previewApp: NSRunningApplication?
+    private var previewMoves = [AXUIElement: SearchWindowMove]()
     private var minimizeRead: Task<Void, Never>?
     private var nextMinimizeCheck: TimeInterval = 0
     private var placement: PreviewPlacement?
@@ -187,6 +188,7 @@ final class PreviewController {
         outsideSince = nil
         target = nil
         previewApp = nil
+        previewMoves.removeAll()
         placement = nil
         switchCandidate = nil
         panel.dismiss()
@@ -268,7 +270,20 @@ final class PreviewController {
         let policy = privacy.policy()
         let local = ScreenGeometry.displayID(newTarget.screen)
         let allowed = WindowList.windows(of: app).filter { policy.allowsSource($0.previewFrame) }
-        let groups = PreviewGroup.make(allowed, local: local, sort: preferences.sort, scope: preferences.scope)
+        let displays = preferences.showCrossDisplayActions && preferences.scope == .all ? MoveDisplay.connected() : []
+        var moves = [AXUIElement: SearchWindowMove]()
+        let groups = PreviewGroup.make(allowed, local: local, sort: preferences.sort, scope: preferences.scope) { info in
+            let frame = info.previewFrame
+            let source = PreviewGroup.displayID(for: frame)
+            if displays.count > 1, let source, source != local, let frame {
+                let bounds = ScreenGeometry.quartz(fromCocoa: frame)
+                if let route = SearchWindowMove.previewRoute(for: bounds, to: local, displays: displays),
+                   route.source.id == source, route.offersPreviewMove(info, frame: bounds) {
+                    moves[info.element] = route
+                }
+            }
+            return source
+        }
         guard current() else { return }
         let windows = groups.flatMap(\.windows)
         guard preferences.shouldShow(windowCount: windows.count),
@@ -276,6 +291,7 @@ final class PreviewController {
                                                orientation: newTarget.orientation) else { hideNow(); return }
 
         let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "/")
+        previewMoves = moves
         present(groups, at: newTarget, placement: placement, name: app.localizedName ?? "", image: icon, app: app)
     }
 
@@ -298,7 +314,10 @@ final class PreviewController {
                                           self?.tileUndo.ticket(for: info, on: id, key: key)
                                       },
                                       minimizeVisibility: !isChoosing && preferences.minimizeEnabled
-                                        ? preferences.minimizeVisibility : nil, choosing: isChoosing)
+                                        ? preferences.minimizeVisibility : nil, choosing: isChoosing,
+                                      crossDisplayOriginalFirst: { info in
+                                          previewMoves[info.element] == nil ? nil : preferences.originalFirst
+                                      })
         panel.setFrame(placement.frame(for: size), display: false)
         let windows = groups.flatMap(\.windows)
         guard validateVisible(windows) else { return }
@@ -535,9 +554,35 @@ final class PreviewController {
             }
             return
         }
-        hideNow()
         let destination = preferences.useOriginalDisplay(option: option) ? nil : screen
+        if let route = previewMoves[info.element] {
+            selectCrossDisplay(info, route: route, destination: destination)
+            return
+        }
+        hideNow()
         WindowActions.focus(info, onto: destination, request: MoveUndo.request(for: destination))
+    }
+
+    /// Keep the displayed intent tied to the original process, AX member and display pair.
+    /// Losing movability must not turn an in-place switch into a move, or retarget a peer.
+    private func selectCrossDisplay(_ info: WindowInfo, route: SearchWindowMove, destination: NSScreen?) {
+        guard let app = previewApp, !app.isTerminated, app.processIdentifier == info.pid,
+              validateVisible([info]) else { hideNow(); return }
+        let target = MoveTarget(element: info.element, pid: info.pid, windowID: info.windowID)
+        let screen = destination.flatMap { screen -> NSScreen? in
+            let displays = MoveDisplay.connected()
+            guard ScreenGeometry.displayID(screen) == route.destination.id,
+                  route.source.current(in: displays) != nil, route.destination.current(in: displays) != nil,
+                  let frame = target.liveFrame(),
+                  let live = SearchWindowMove.previewRoute(for: frame, to: route.destination.id, displays: displays),
+                  live.source.id == route.source.id, live.offersPreviewMove(info, frame: frame) else { return nil }
+            return screen
+        }
+        hideNow()
+        let current = work.isCurrent()
+        WindowActions.focus(info, onto: screen, request: MoveUndo.request(for: screen), raiseFirst: true) {
+            current() && !app.isTerminated && target.isListed(in: AX.windows(of: info.pid), currentID: AX.windowID(info.element))
+        }
     }
 
     private func perform(_ command: PreviewCommand, for info: WindowInfo) {
@@ -649,6 +694,7 @@ final class PreviewController {
         guard let screen = target?.screen else { return }
         guard WindowActions.close(info) else { NSSound.beep(); return }
         cancelZoom()
+        previewMoves.removeValue(forKey: info.element)
         let size = panel.content.remove(info)
         if panel.content.isEmpty {
             hideNow()
