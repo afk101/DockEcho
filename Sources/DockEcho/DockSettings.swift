@@ -44,11 +44,17 @@ struct DockSettings: Equatable {
         "tilesize", "magnification", "largesize", "orientation", "autohide",
         "autohide-delay", "autohide-time-modifier", "show-process-indicators",
         "show-recents", "static-only", "launchanim",
-        "persistent-apps", "persistent-others", "recent-apps"
+        PinSetDefaults.sourceKey, "persistent-others", "recent-apps"
     ]
 
     static func value(_ key: String) -> Any? {
         CFPreferencesCopyAppValue(key as CFString, appID)
+    }
+
+    /// 新建工具集只取固定区。读不到不能当成空列表，也不能回退到已缓存的副本。
+    static func persistentApps() -> [[String: Any]]? {
+        guard CFPreferencesAppSynchronize(appID) else { return nil }
+        return value(PinSetDefaults.sourceKey) as? [[String: Any]]
     }
 
     /// Raw snapshot of every relevant key: used to detect changes.

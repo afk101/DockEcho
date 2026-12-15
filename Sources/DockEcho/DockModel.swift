@@ -77,13 +77,27 @@ enum DockModel {
         DockSettings.value(key) as? [[String: Any]] ?? []
     }
 
+    /// 先解析，再由各入口核实安装。预览需要保留缺失项来说明跳过原因。
+    struct Tile: Equatable {
+        let type: String?
+        let url: URL?
+        let label: String?
+        let identifier: String?
+
+        init(_ entry: [String: Any]) {
+            let data = entry["tile-data"] as? [String: Any]
+            let file = data?["file-data"] as? [String: Any]
+            type = entry["tile-type"].map { $0 as? String ?? "" }
+            url = (file?["_CFURLString"] as? String).flatMap { URL(string: $0) }
+            label = data?["file-label"] as? String
+            identifier = data?["bundle-identifier"].map { $0 as? String ?? "" }
+        }
+    }
+
     private static func tile(_ entry: [String: Any]) -> (url: URL, label: String?)? {
-        guard let tile = entry["tile-data"] as? [String: Any],
-              let file = tile["file-data"] as? [String: Any],
-              let str = file["_CFURLString"] as? String,
-              let url = URL(string: str),
-              FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return (url, tile["file-label"] as? String)
+        let source = Tile(entry)
+        guard let url = source.url, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return (url, source.label)
     }
 
     static func appID(for url: URL) -> String {
@@ -167,7 +181,7 @@ enum DockModel {
         var seen = Set<String>()
         var counter = 0
 
-        let pins = fixed == nil ? entries("persistent-apps") : []
+        let pins = fixed == nil ? entries(PinSetDefaults.sourceKey) : []
         let fixedPaths = Set(fixed?.applications.map(\.url.path) ?? [])
         // "Show only open applications" keeps launch order and never inserts closed pins.
         let pinnedIDs = settings.staticOnly ? Set(pins.compactMap { tile($0).map { appID(for: $0.url) } }) : []

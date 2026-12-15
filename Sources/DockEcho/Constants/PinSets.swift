@@ -7,6 +7,8 @@ enum PinSetDefaults {
     static let displayTitle = "本屏工具集"
     static let followGlobal = "跟随全局"
     static let newGroup = "新工具集"
+    static let systemGroup = "系统固定项"
+    static let sourceKey = "persistent-apps"
     static let separatorTitle = "在此项前分隔"
     static let separatorKey = "pin-separator"
     static let separatorHint = "分隔线跟随应用，不占编号。每页首项前不画线。"
@@ -15,6 +17,13 @@ enum PinSetDefaults {
     static let repairDetailHeight: CGFloat = 220
     static let nameLimit = 100
     static let maximumBytes = 1_048_576
+}
+
+enum SystemPinSkip: String {
+    case finder = "访达已固定"
+    case duplicate = "应用或安装位置重复"
+    case notApp = "不是应用"
+    case unavailable = "无法验证本机安装"
 }
 
 enum PinSetIssue: String {
