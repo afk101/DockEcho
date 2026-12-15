@@ -26,6 +26,66 @@ final class WindowSearchRankingTests: XCTestCase {
         }
     }
 
+    private func highlights(_ field: NSTextField) -> [String] {
+        let text = field.attributedStringValue
+        var parts = [String]()
+        text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length)) { color, range, _ in
+            guard color != nil else { return }
+            let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+            XCTAssertEqual(font?.fontDescriptor.symbolicTraits.contains(.bold), true)
+            XCTAssertNotNil(Range(range, in: text.string))
+            parts.append((text.string as NSString).substring(with: range))
+        }
+        return parts
+    }
+
+    func testOriginalTextSpansInBothFieldsNeverIncludeTheScreenLabelOrSplitAGrapheme() throws {
+        let panel = open()
+        defer { panel.clear() }
+        let title = "aß / Cafe\u{301} / 👩🏽‍💻 / BANANA / ﬁle / 订单订单"
+        let app = "本屏·订单"
+        panel.append([result(1, title, app: app)], finished: true)
+        try panel.typeSearch("本屏 订单 SS café 👩 ana ANA na file")
+        let ui = LaunchGroupUI(window: panel)
+        ui.settle()
+        let detail = try XCTUnwrap(ui.controls(NSTextField.self).first { $0.stringValue.hasPrefix(app) })
+        let label = try XCTUnwrap(ui.controls(NSTextField.self).first { $0.stringValue == title })
+        XCTAssertEqual(highlights(label), ["ß", "Cafe\u{301}", "👩🏽‍💻", "ANANA", "ﬁle", "订单订单"])
+        XCTAssertEqual(highlights(detail), ["本屏", "订单"])
+        XCTAssertEqual(label.accessibilityValue(), title)
+        XCTAssertEqual(detail.accessibilityValue(), app + "  ·  本屏")
+        XCTAssertEqual(label.lineBreakMode, .byTruncatingMiddle)
+        try panel.typeSearch("ana")
+        ui.settle()
+        let changed = try XCTUnwrap(ui.controls(NSTextField.self).first { $0.stringValue == title })
+        XCTAssertEqual(highlights(changed), ["ANANA"])
+        XCTAssertTrue(panel.editingQuery)
+    }
+
+    func testPlaceholderAndSharedCellsStayPlainAndMarkedReturnDoesNotChoose() throws {
+        let panel = open()
+        defer { panel.clear() }
+        let window = result(1, "", app: "无标题窗口")
+        panel.append([window, result(2, "订单")], finished: false)
+        var chosen = [pid_t]()
+        panel.onChoose = { chosen.append($0.window.pid) }
+        try panel.typeSearch("无标题")
+        let emptyTitle = panel.tableView(panel.table, viewFor: nil, row: 0) as? NSTableCellView
+        XCTAssertEqual(highlights(try XCTUnwrap(emptyTitle?.textField)), [])
+        let editor = try XCTUnwrap(panel.query.currentEditor() as? NSTextView)
+        editor.setMarkedText("订单", selectedRange: NSRange(location: 2, length: 0),
+                             replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        XCTAssertTrue(editor.hasMarkedText())
+        panel.append([result(3, "订单列表")], finished: true)
+        try panel.pressSearchKey(kVK_Return)
+        XCTAssertTrue(chosen.isEmpty)
+        editor.unmarkText()
+        try panel.typeSearch("订单")
+        try panel.pressSearchKey(kVK_Return)
+        XCTAssertEqual(chosen, [2])
+        XCTAssertEqual(highlights(try XCTUnwrap(panel.all[1].cell().textField)), [])
+    }
+
     func testOrderChangesOnlyUntilManualSelectionThenNewQuerySortsAllAgain() throws {
         let panel = open()
         defer { panel.clear() }

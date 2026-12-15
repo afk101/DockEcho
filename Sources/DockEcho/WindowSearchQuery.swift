@@ -32,4 +32,25 @@ struct WindowSearchQuery {
         }
         return hit.upperBound == text.endIndex ? .exact : .prefix
     }
+
+    /// Match on the original UTF-16 buffer, not on a folded copy (ß ↔ SS).
+    /// Paint whole composed characters, coalescing repeated and overlapping hits.
+    func highlights(in text: String) -> IndexSet {
+        let source = text as NSString
+        var indices = IndexSet()
+        for term in terms {
+            let word = String(term)
+            var hit = source.localizedStandardRange(of: word)
+            while hit.location != NSNotFound, hit.length > 0 {
+                let span = source.rangeOfComposedCharacterSequences(for: hit)
+                indices.insert(integersIn: span.location..<NSMaxRange(span))
+                // Advance one character from the start, so "ana" finds both hits in "banana".
+                let next = NSMaxRange(source.rangeOfComposedCharacterSequence(at: hit.location))
+                guard next < source.length else { break }
+                hit = source.range(of: word, options: [.caseInsensitive, .diacriticInsensitive],
+                                   range: NSRange(location: next, length: source.length - next), locale: .current)
+            }
+        }
+        return indices
+    }
 }

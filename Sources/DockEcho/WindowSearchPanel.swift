@@ -515,10 +515,26 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         guard filtered.indices.contains(row) else { return nil }
         let result = filtered[row].result
         let slot = locationMode != .off && result.location != nil && !result.window.isMinimized
-        let cell = result.cell(reserveLocation: slot)
+        let cell = result.cell(reserveLocation: slot, search: search)
         cell.toolTip = cell.textField?.stringValue
         if let cell = cell as? WindowSearchLocationCell { updateLocation(cell, for: result) }
         return cell
+    }
+}
+
+private extension WindowSearchQuery {
+    @MainActor func emphasize(_ original: String, in field: NSTextField) {
+        let hits = highlights(in: original)
+        guard !hits.isEmpty, let font = field.font else { return }
+        let text = NSMutableAttributedString(attributedString: field.attributedStringValue)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.boldSystemFont(ofSize: font.pointSize),
+            // Yellow stays bright in Dark Mode; labelColor would turn the match white.
+            .foregroundColor: NSColor.black,
+            .backgroundColor: NSColor.systemYellow.withAlphaComponent(WindowSearchLayout.matchOpacity)
+        ]
+        for range in hits.rangeView { text.addAttributes(attributes, range: NSRange(range)) }
+        field.attributedStringValue = text
     }
 }
 
@@ -526,13 +542,14 @@ extension WindowSearchResult {
     fileprivate var displayTitle: String { window.title.isEmpty ? WindowSearchDefaults.untitled : window.title }
 
     /// Search and pins show the same origin and restoration state.
-    @MainActor func cell(reserveLocation: Bool = false) -> NSTableCellView {
+    @MainActor func cell(reserveLocation: Bool = false, search: WindowSearchQuery? = nil) -> NSTableCellView {
         Self.cell(app: app, title: window.title, screenLabel: screenLabel,
-                  badge: window.isMinimized ? "已最小化" : nil, reserveLocation: reserveLocation)
+                  badge: window.isMinimized ? "已最小化" : nil, reserveLocation: reserveLocation, search: search)
     }
 
     @MainActor static func cell(app: WindowSearchApp, title name: String, screenLabel: String,
-                                badge: String?, reserveLocation: Bool = false) -> NSTableCellView {
+                                badge: String?, reserveLocation: Bool = false,
+                                search: WindowSearchQuery? = nil) -> NSTableCellView {
         typealias C = WindowSearchLayout
         let cell = reserveLocation ? WindowSearchLocationCell() : NSTableCellView()
         let title = NSTextField(labelWithString: name.isEmpty ? WindowSearchDefaults.untitled : name)
@@ -544,6 +561,9 @@ extension WindowSearchResult {
             label.lineBreakMode = .byTruncatingMiddle
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
+        // Neither the untitled placeholder nor the appended screen label is searchable.
+        search?.emphasize(name, in: title)
+        search?.emphasize(app.name, in: detail)
         let image = app.process?.icon ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)!
         let icon = NSImageView(image: image)
         icon.imageScaling = .scaleProportionallyUpOrDown

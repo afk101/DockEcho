@@ -65,6 +65,7 @@ enum WindowSearchLayout {
     static let cornerRadius: CGFloat = 8
     static let horizontalInset: CGFloat = 16
     static let highlightOpacity: CGFloat = 0.20
+    static let matchOpacity: CGFloat = 0.75
 }
 
 enum WindowSearchLocationMode: String, CaseIterable {
