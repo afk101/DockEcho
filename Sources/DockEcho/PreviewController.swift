@@ -197,15 +197,21 @@ final class PreviewController {
 
     // MARK: Showing
 
-    /// A click bypasses only the hover delay. Its fallback belongs to this read, never to a visible panel.
-    func chooseWindow(for item: DockItem, at icon: HoverTarget, fallback: @escaping () -> Void) -> Bool {
-        guard defaults.chooseWindowOnClick, item.kind == .app, item.isRunning, item.id == icon.bundleID,
+    /// Both input paths check the same installation and screen before reading a single title.
+    func windowChoice(for item: DockItem, at icon: HoverTarget) -> (ClickWindowChoice, PreviewPlacement)? {
+        guard item.kind == .app, item.isRunning, item.id == icon.bundleID,
               allowsTarget(icon), let placement = PreviewPlacement(visible: icon.screen.visibleFrame,
-                  anchor: icon.anchor, orientation: icon.orientation) else { return false }
+                  anchor: icon.anchor, orientation: icon.orientation) else { return nil }
         let context = WindowSearchContext(policy: privacy.policy(), destination: ScreenGeometry.displayKey(icon.screen),
                                           panel: placement.region)
         guard context.policy.allowsPanel(on: context.destination, bundleID: item.id, frame: context.panel), canReadChoice(),
-              let request = resolveChoice(item, context, preferences.scope) else { return false }
+              let request = resolveChoice(item, context, preferences.scope) else { return nil }
+        return (request, placement)
+    }
+
+    /// A click bypasses only the hover delay. Its fallback belongs to this read, never to a visible panel.
+    func chooseWindow(for item: DockItem, at icon: HoverTarget, fallback: @escaping () -> Void) -> Bool {
+        guard defaults.chooseWindowOnClick, let (request, placement) = windowChoice(for: item, at: icon) else { return false }
         hideNow()
         choice = request
         observeChoice()
@@ -250,9 +256,12 @@ final class PreviewController {
     }
 
     private func permits(_ choice: ClickWindowChoice) -> Bool {
+        defaults.chooseWindowOnClick && MouseGesture.click.action(in: defaults) == .activate && permitsWindowChoice(choice)
+    }
+
+    func permitsWindowChoice(_ choice: ClickWindowChoice) -> Bool {
         let policy = privacy.policy()
-        return isEnabled && defaults.chooseWindowOnClick && MouseGesture.click.action(in: defaults) == .activate &&
-            preferences.scope == choice.scope && policy.rules == choice.context.policy.rules &&
+        return isEnabled && preferences.scope == choice.scope && policy.rules == choice.context.policy.rules &&
             policy.displays == choice.context.policy.displays && canReadChoice() &&
             choice.access.current(choice.owner) && ApplicationTarget(choice.item) == choice.installation
     }

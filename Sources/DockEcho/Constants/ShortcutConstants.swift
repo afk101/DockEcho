@@ -106,6 +106,7 @@ extension UserDefaults {
 }
 
 enum CopyFocusStyle {
+    static let validationInterval: UInt64 = 500_000_000 // 0.5 s while choosing a window
     static let ring: CGFloat = 2
     static let prominentRing: CGFloat = 3
     static let radiusFraction: CGFloat = 0.23

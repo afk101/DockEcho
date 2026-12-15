@@ -1,6 +1,6 @@
 import AppKit
 
-/// One ordinary click, bound to the installation and the uninterrupted preview session.
+/// One icon selection, bound to the installation and the uninterrupted preview session.
 struct ClickWindowChoice {
     let item: DockItem
     let installation: ApplicationTarget
@@ -33,7 +33,7 @@ struct ClickWindowChoice {
     }
 
     /// Worker only. Do not ask for titles before filtering, or infer screenshot IDs by position.
-    func read(cancelled: () -> Bool) -> [Row] {
+    func read(includeSingle: Bool = false, cancelled: () -> Bool) -> [Row] {
         guard !cancelled(), context.allows(owner), access.current(owner),
               let elements = access.windows(owner.pid) else { return [] }
         var seen = Set<AXUIElement>()
@@ -50,7 +50,7 @@ struct ClickWindowChoice {
             result.append(Row(window: window, source: source))
         }
         // A slow title read can outlive a move or close. Count only surviving AX members.
-        guard result.count > 1, !cancelled(), let live = access.windows(owner.pid) else { return [] }
+        guard result.count > (includeSingle ? 0 : 1), !cancelled(), let live = access.windows(owner.pid) else { return [] }
         return result.filter { !cancelled() && matches($0, among: live) }
     }
 

@@ -125,6 +125,92 @@ private final class ChoiceWindows {
         XCTAssertLessThan(request.read { false }.count, 2)
     }
 
+    func testKeyboardCanChooseOneEligibleWindowWithoutEnablingMouseChoice() throws {
+        let f = try MouseFixture()
+        defer { f.close() }
+        let source = ChoiceWindows()
+        source.live = [source.b]
+        let icon = try target(f.item)
+        let panel = icon.screen.visibleFrame
+        let context = WindowSearchContext(policy: PreviewPrivacy(defaults: f.defaults).policy(),
+                                          destination: ScreenGeometry.displayKey(icon.screen), panel: panel)
+        let request = try XCTUnwrap(source.request(f.item, context, .local))
+        XCTAssertTrue(request.read { false }.isEmpty, "a click still needs a pair")
+        XCTAssertEqual(request.read(includeSingle: true) { false }.map { $0.window.element }, [source.b])
+    }
+
+    func testKeyboardRechecksTheExactWindowBeforeFocusAndDelayedRaise() throws {
+        let f = try MouseFixture()
+        defer { f.close() }
+        let source = ChoiceWindows()
+        let icon = try target(f.item)
+        let c = PreviewController(defaults: f.defaults, capture: { _, _, _ in XCTFail("titles only"); return nil })
+        c.canReadChoice = { true }
+        c.resolveChoice = source.request
+        var focused = [AXUIElement](), allowed: (() -> Bool)?
+        c.focusChoice = { info, check in focused.append(info.element); allowed = check }
+        defer { allowed = nil }
+        func open() throws -> (CopyWindowSession, WindowInfo) {
+            let visit = try XCTUnwrap(CopyWindowSession(for: f.item, at: icon, previews: c, defaults: f.defaults))
+            var windows: [WindowInfo]?
+            visit.load(cancel: {}) { windows = $0.flatMap(\.windows) }
+            waitUntil { windows != nil }
+            XCTAssertEqual(windows?.map(\.element), [source.a, source.b])
+            return (visit, try XCTUnwrap(windows?.last))
+        }
+        let (stale, second) = try open()
+        source.live = [source.a, source.replacement]
+        stale.focus(second)
+        XCTAssertTrue(focused.isEmpty, "same title, PID and CG ID do not replace the AX member")
+        source.live = [source.a, source.b]
+        let (valid, window) = try open()
+        valid.focus(window)
+        XCTAssertEqual(focused, [source.b])
+        XCTAssertEqual(allowed?(), true)
+        c.privacy.paused = true
+        c.privacy.paused = false
+        XCTAssertEqual(allowed?(), false)
+    }
+
+    func testKeyboardDoesNotRequestAccessOrReviveCancelledReads() throws {
+        let f = try MouseFixture()
+        defer { f.close() }
+        let icon = try target(f.item)
+        let source = ChoiceWindows()
+        let c = PreviewController(defaults: f.defaults)
+        func session() -> CopyWindowSession? {
+            CopyWindowSession(for: f.item, at: icon, previews: c, defaults: f.defaults)
+        }
+        var checks = 0
+        c.canReadChoice = { checks += 1; return false }
+        c.resolveChoice = { _, _, _ in XCTFail("no enumeration before permission"); return nil }
+        f.defaults.set(false, forKey: ShortcutConstants.chooseKey)
+        XCTAssertNil(session())
+        f.defaults.set(true, forKey: ShortcutConstants.chooseKey)
+        c.privacy.excludeApp(f.item.id, true)
+        XCTAssertNil(session())
+        XCTAssertEqual(checks, 0)
+        c.privacy.excludeApp(f.item.id, false)
+        XCTAssertNil(session())
+        XCTAssertEqual(checks, 1)
+        c.canReadChoice = { true }
+        c.resolveChoice = source.request
+        let interruptions: [() -> Void] = [
+            { c.privacy.presentationProtected = true; c.privacy.presentationProtected = false },
+            { f.defaults.set(false, forKey: ShortcutConstants.chooseKey); f.defaults.set(true, forKey: ShortcutConstants.chooseKey) },
+            { NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil) },
+            { NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil) }
+        ]
+        for interrupt in interruptions {
+            let visit = try XCTUnwrap(session())
+            var cancelled = 0
+            visit.load(cancel: { cancelled += 1 }) { _ in XCTFail("stale results") }
+            interrupt()
+            XCTAssertEqual(cancelled, 1)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+
     private func target(_ item: DockItem) throws -> HoverTarget {
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let anchor = NSRect(x: screen.frame.midX, y: screen.frame.minY, width: 48, height: 64)
