@@ -166,6 +166,7 @@ final class PreviewController {
             }
             return
         }
+        work.watchImages(for: newTarget.bundleID)
         let current = work.isCurrent()
         let show = DispatchWorkItem { [weak self] in
             guard current() else { return }
@@ -214,6 +215,7 @@ final class PreviewController {
         guard defaults.chooseWindowOnClick, let (request, placement) = windowChoice(for: item, at: icon) else { return false }
         hideNow()
         choice = request
+        work.watchImages(for: icon.bundleID)
         observeChoice()
         let current = work.isCurrent()
         let finish: @MainActor ([ClickWindowChoice.Row]) -> Void = { [weak self] rows in
@@ -317,7 +319,7 @@ final class PreviewController {
             on: id, key: key, dismiss: dismissal(for: newTarget)) }
         let size = panel.content.show(appName: name, groups: groups, placeholder: image,
                                       available: placement.region.size,
-                                      mode: privacy.noScreenCapture ? .list : preferences.mode, size: preferences.size,
+                                      mode: allowsImages ? preferences.mode : .list, size: preferences.size,
                                       pinMenu: app.flatMap { pinMenu(for: $0, target: newTarget) }, preparePair: preparePair,
                                       tileUndoTicket: { [weak self] info in
                                           self?.tileUndo.ticket(for: info, on: id, key: key)
@@ -370,6 +372,11 @@ final class PreviewController {
         isEnabled && privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen), bundleID: target.bundleID)
     }
 
+    private var allowsImages: Bool {
+        guard let target else { return false }
+        return privacy.allowsWindowImages(for: target.bundleID)
+    }
+
     private func validateVisible(_ windows: [WindowInfo]) -> Bool {
         guard isEnabled, let target else { hideNow(); return false }
         let policy = privacy.policy()
@@ -393,23 +400,24 @@ final class PreviewController {
     /// Check both ends before starting, immediately before each system request and on delivery.
     private func request(_ windows: [WindowInfo], size: CGFloat, zoom: Bool = false,
                          receive: @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>? {
-        guard !privacy.noScreenCapture, !windows.isEmpty, validateVisible(windows) else { return nil }
         let current = work.isCurrent(zoom: zoom)
+        guard allowsImages, let owner = windows.first?.pid, validateVisible(windows), current() else { return nil }
         let allowed: (CGWindowID) -> Bool = { [weak self] id in
-            guard let self, current(), !self.privacy.noScreenCapture,
-                  let window = windows.first(where: { $0.windowID == id }) else { return false }
-            return self.validateVisible([window])
+            guard let self, current(), self.allowsImages,
+                  let window = windows.first(where: { $0.windowID == id && $0.pid == owner }) else { return false }
+            return self.validateVisible([window]) && current()
         }
         let deliver: (CGWindowID, CGImage) -> Void = { [weak self] id, image in
             guard allowed(id) else { return }
-            self?.onThumbnailSuccess?()
             receive(id, image)
+            self?.onThumbnailSuccess?()
         }
         let ids = windows.map(\.windowID)
         if let capture { return capture(ids, size, deliver) }
         // Do not use the hover path's first speculative capture to request access on a click.
         if isChoosing && !Permissions.screenRecordingReported { return nil }
-        return Thumbnailer.capture(ids, maxPoints: size, defaults: defaults, allowed: allowed, onImage: deliver)
+        return Thumbnailer.capture(ids, owner: owner, maxPoints: size, defaults: defaults,
+                                   allowed: allowed, onImage: deliver)
     }
 
     // MARK: Hiding when the pointer leaves
@@ -480,6 +488,7 @@ final class PreviewController {
                 return false
             }
         }
+        work.watchImages(for: next.bundleID)
         show(next)
         return true
     }
@@ -504,7 +513,7 @@ final class PreviewController {
     // MARK: Hover enlargement
 
     private func zoomTile(at point: NSPoint) -> PreviewTileView? {
-        guard !privacy.noScreenCapture, preferences.magnify, panel.isVisible, !panel.content.isTrackingMenu,
+        guard preferences.magnify, allowsImages, panel.isVisible, !panel.content.isTrackingMenu,
               let tile = panel.content.hitTest(panel.convertPoint(fromScreen: point)) as? PreviewTileView,
               !tile.info.isMinimized, tile.info.windowID != 0 else { return nil }
         return tile

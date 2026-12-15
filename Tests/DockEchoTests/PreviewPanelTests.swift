@@ -16,7 +16,9 @@ final class PreviewPanelTests: XCTestCase {
         XCTAssertFalse(view.isEmpty)
         controller.hideNow()
         XCTAssertTrue(view.isEmpty)
-        XCTAssertNil(Thumbnailer.capture([0], maxPoints: 200) { _, _ in XCTFail("missing id") })
+        XCTAssertNil(Thumbnailer.capture([0], owner: getpid(), maxPoints: 200, allowed: { _ in true }) {
+            _, _ in XCTFail("missing id")
+        })
     }
 
     @MainActor func testConstrainedPanelScrollsAllTheWayAndResetsOnSwitch() throws {

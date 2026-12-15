@@ -195,7 +195,11 @@ private final class KeyboardChoicePanel: CopyBrowser {
         let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
         let selection = try XCTUnwrap(CopySelection.first(in: icons))
         let source = ChoiceWindows()
-        let c = PreviewController(defaults: f.defaults)
+        let c = PreviewController(defaults: f.defaults, capture: { _, _, _ in
+            XCTFail("键盘标题列表不应取图")
+            return nil
+        })
+        c.privacy.setAppMode(.titlesOnly, for: item.id)
         c.canReadChoice = { true }
         c.resolveChoice = source.request
         let panel = KeyboardChoicePanel(icons: icons, selection: selection, screen: { screen }, previews: c) {
@@ -327,6 +331,16 @@ private final class KeyboardChoicePanel: CopyBrowser {
     }
 
     func testIconsOnlyRetiresInFlightThumbnailsAndKeepsExactClickSelection() throws {
+        try verifyImageRestriction { privacy, _, active in privacy.noScreenCapture = active }
+    }
+
+    func testAppRuleCancelsInFlightBatchAndRejectsOldGenerationAfterResume() throws {
+        try verifyImageRestriction { privacy, id, active in
+            privacy.setAppMode(active ? .titlesOnly : .standard, for: id)
+        }
+    }
+
+    private func verifyImageRestriction(_ restrict: (PreviewPrivacy, String, Bool) -> Void) throws {
         _ = NSApplication.shared
         let f = try MouseFixture()
         defer { f.close() }
@@ -334,9 +348,11 @@ private final class KeyboardChoicePanel: CopyBrowser {
         let icon = try target(f.item)
         let source = ChoiceWindows()
         var deliveries = [(CGWindowID, CGImage) -> Void]()
-        let task = Task { @MainActor in }
+        var tasks = [Task<Void, Never>]()
         let c = PreviewController(defaults: f.defaults, capture: { _, _, receive in
             deliveries.append(receive)
+            let task = Task { @MainActor in }
+            tasks.append(task)
             return task
         })
         defer { c.hideNow() }
@@ -368,7 +384,11 @@ private final class KeyboardChoicePanel: CopyBrowser {
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         send(12, image)
         XCTAssertEqual(successes, 1)
-        c.privacy.noScreenCapture = true
+        let task = try XCTUnwrap(tasks.first)
+        c.privacy.setAppMode(.titlesOnly, for: "org.example.other")
+        XCTAssertFalse(task.isCancelled)
+        XCTAssertNotNil(oldImage.image)
+        restrict(c.privacy, f.item.id, true)
         XCTAssertNil(oldImage.image)
         XCTAssertTrue(task.isCancelled)
         XCTAssertTrue(try XCTUnwrap(content).isEmpty)
@@ -376,16 +396,30 @@ private final class KeyboardChoicePanel: CopyBrowser {
         let title = try open()
         XCTAssertTrue(try XCTUnwrap(content).isList)
         XCTAssertEqual(deliveries.count, 1)
+        let iconView = try XCTUnwrap(title.subviews.compactMap { $0 as? NSImageView }.first)
+        let placeholder = try XCTUnwrap(iconView.image)
         send(12, image)
+        XCTAssertTrue(iconView.image === placeholder)
         XCTAssertTrue(title.accessibilityPerformPress())
         XCTAssertEqual(focused, source.b)
-        c.privacy.noScreenCapture = false
+        restrict(c.privacy, f.item.id, false)
         XCTAssertEqual(deliveries.count, 1)
-        _ = try open()
+        let fresh = try open()
         XCTAssertFalse(try XCTUnwrap(content).isList)
         XCTAssertEqual(deliveries.count, 2)
+        let view = try XCTUnwrap(fresh.subviews.compactMap { $0 as? NSImageView }.first)
+        let freshIcon = try XCTUnwrap(view.image)
+        // 新旧批次有相同的 PID、AX 成员与窗口号，强制旧回调在新面板打开后执行。
         send(12, image)
         XCTAssertEqual(successes, 1)
+        XCTAssertTrue(view.image === freshIcon)
+        try XCTUnwrap(deliveries.last)(12, image)
+        XCTAssertEqual(successes, 2)
+        XCTAssertFalse(view.image === freshIcon)
+        let accepted = view.image
+        send(12, image)
+        XCTAssertTrue(view.image === accepted)
+        XCTAssertEqual(successes, 2)
     }
 
     func testOldImagesAndSelectionsCannotReachAnotherClickOrReplacement() throws {

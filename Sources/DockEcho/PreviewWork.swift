@@ -11,15 +11,26 @@ final class PreviewWork {
     var zoomCapture: Task<Void, Never>?
     var zoomDeadline: TimeInterval?
     var clearPanel: (() -> Void)?
+    private let privacy: PreviewPrivacy
     private var generation = 0
     private var zoomGeneration = 0
     private var invalidation: AnyCancellable?
+    private var imageRule: AnyCancellable?
 
     init(privacy: PreviewPrivacy) {
+        self.privacy = privacy
         invalidation = privacy.invalidated.merge(with: privacy.captureChanged).sink { [weak self] in self?.hideNow() }
     }
 
     deinit { cancelAll() }
+
+    /// 从排队时起跟踪当前应用。改动别的应用不收起本面板；恢复常规也不能复用旧请求。
+    func watchImages(for bundleID: String) {
+        imageRule = privacy.$titleOnlyApps
+            .map { $0?.contains(bundleID) }
+            .removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.hideNow() }
+    }
 
     func cancelShow() {
         pendingShow?.cancel()
@@ -46,6 +57,7 @@ final class PreviewWork {
     }
 
     func hideNow() {
+        imageRule = nil
         cancelAll()
         clearPanel?()
     }

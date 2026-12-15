@@ -15,6 +15,28 @@ final class PreviewWorkTests: XCTestCase {
         super.tearDown()
     }
 
+    @MainActor func testAppChangeRetiresQueuedHoverAndBothImageGenerationsOnlyForThatApp() {
+        work.watchImages(for: S.app)
+        let show = DispatchWorkItem {}
+        let batch = Task { @MainActor in }, zoom = Task { @MainActor in }
+        work.pendingShow = show
+        work.pendingCapture = batch
+        work.zoomCapture = zoom
+        work.zoomDeadline = PreviewZoomConstants.delay
+        let old = work.isCurrent(), oldZoom = work.isCurrent(zoom: true)
+        privacy.setAppMode(.titlesOnly, for: "org.sample.other")
+        XCTAssertTrue(old() && oldZoom())
+        XCTAssertFalse(show.isCancelled || batch.isCancelled || zoom.isCancelled)
+        privacy.setAppMode(.titlesOnly, for: S.app)
+        XCTAssertTrue(show.isCancelled && batch.isCancelled && zoom.isCancelled)
+        XCTAssertNil(work.zoomDeadline)
+        work.watchImages(for: S.app)
+        let restricted = work.isCurrent()
+        privacy.setAppMode(.standard, for: S.app)
+        XCTAssertFalse(old() || oldZoom() || restricted())
+        XCTAssertTrue(work.isCurrent()())
+    }
+
     @MainActor func testChangingScopeAndBackInvalidatesQueuedAndInFlightResults() {
         let preferences = PreviewPreferences(defaults: defaults)
         preferences.onPanelInvalidation = work.hideNow
