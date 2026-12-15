@@ -632,14 +632,19 @@ Limits:
 
 In **窗口预览 → 双窗并排**, turn on **启用双窗并排** (off by default). Focus your
 working window, hover the other window’s app icon on the same display, then
-right-click its preview and choose **与当前窗口并排**. The selected window takes the
-right half by default. Set **所选窗口的位置** to **左侧**, **上半** or **下半**
-for the left, top or bottom half. When stacking windows, the preview menu says
-**与当前窗口上下排列** and identifies which half the selected window takes.
+right-click its preview and choose **与当前窗口并排**. Use **所选窗口的位置** to
+place the selected window on the right (default), left, top or bottom. For a vertical
+stack, the menu says **与当前窗口上下排列** and shows which window goes on top.
+
+**比例** defaults to **各占一半** (equal halves). Choose **当前窗口占约 ⅔** to
+give the window you were using before opening the preview about two thirds of
+the available width or height. The selected window takes the rest. This choice
+stays on this Mac and does not affect single-window tiling.
 
 Both windows must be ordinary, movable, resizable windows entirely on this display
 and in the current Space. A focus change, missing window or privacy restriction can
-prevent the action. On a partial failure DockEcho tries to restore its own changes
+prevent the action. If an app’s minimum size is too large, try equal halves.
+On a partial failure DockEcho tries to restore its own changes
 without overwriting later edits. **并排失败，未能完整恢复** means you should check
 both windows. Pairing does not save a layout or create a cross-display undo item.
 See [native views, readbacks and limits](.scratch/dockecho-suite/window-pair/README.md).
