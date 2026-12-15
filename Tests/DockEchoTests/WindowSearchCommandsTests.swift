@@ -116,6 +116,49 @@ final class WindowSearchCommandsTests: XCTestCase {
         XCTAssertNil(host.search.panel)
     }
 
+    func testBetterMatchDuringReturnValidationCannotCancelOrRetargetTheAction() throws {
+        for manual in [false, true] {
+            let host = try SearchHost()
+            defer { host.stop() }
+            let a = AXUIElementCreateApplication(310), b = AXUIElementCreateApplication(311)
+            let late = AXUIElementCreateApplication(320)
+            let validate = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+            let deliver = DispatchSemaphore(value: 0)
+            let local = host.local.frame
+            var listed = false
+            host.start(WindowSearchCatalog(windows: { pid in
+                if pid == 32 {
+                    XCTAssertEqual(deliver.wait(timeout: .now() + 3), .success)
+                    return [late]
+                }
+                if listed {
+                    validate.signal()
+                    XCTAssertEqual(resume.wait(timeout: .now() + 3), .success)
+                    return [b, a]
+                }
+                listed = true
+                return [a, b]
+            }, frame: { _, _, _ in local }, minimized: { _ in false },
+            title: { CFEqual($0, late) ? "订单" : "订单列表" }))
+            try host.click()
+            let panel = try XCTUnwrap(host.search.panel)
+            try panel.typeSearch("订单")
+            try host.wait { panel.table.numberOfRows == 2 }
+            if manual { try panel.pressSearchKey(kVK_DownArrow) }
+            try panel.pressSearchKey(kVK_Return)
+            XCTAssertEqual(validate.wait(timeout: .now() + 1), .success)
+            let revision = panel.revision
+            deliver.signal()
+            try host.wait { !panel.loading }
+            XCTAssertEqual(panel.table.numberOfRows, 3)
+            XCTAssertEqual(panel.revision, revision)
+            resume.signal()
+            try host.wait { host.search.panel == nil }
+            XCTAssertEqual(host.focused.count, 1)
+            XCTAssertTrue(CFEqual(try XCTUnwrap(host.focused.first).element, manual ? b : a))
+        }
+    }
+
     func testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen() throws {
         for cause in ["pause", "exclude", "disable", "presentation"] {
             let host = try SearchHost()

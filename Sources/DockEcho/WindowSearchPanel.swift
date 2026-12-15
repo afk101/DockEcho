@@ -194,7 +194,13 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     let localOnly = WindowSearchPanel.filterButton("仅本屏", key: WindowSearchDefaults.localFilterKey)
     let minimizedOnly = WindowSearchPanel.filterButton("仅最小化", key: WindowSearchDefaults.minimizedFilterKey)
     private(set) var all: [WindowSearchResult] = []
-    private var filtered: [WindowSearchResult] = []
+    private typealias Row = (result: WindowSearchResult, rank: WindowSearchQuery.Rank)
+    private var filtered = [Row]()
+    private var search = WindowSearchQuery("")
+    // Only an explicit selection follows the same AX member across edits.
+    // Editing releases the order lock, not the identity of a surviving choice.
+    private enum Selection { case automatic, retained, frozen }
+    private var selection = Selection.automatic
     private(set) var loading = true
     var onChoose: ((WindowSearchResult) -> Void)?
     var onMove: ((WindowSearchResult) -> Void)?
@@ -271,6 +277,8 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         minimizeButton?.isEnabled = false
         all.removeAll()
         filtered.removeAll()
+        search = WindowSearchQuery("")
+        selection = .automatic
         titleCounts.removeAll()
         if locationMode != .off { refreshLocationCells() }
         super.clear()
@@ -306,6 +314,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     private func moveSelected() -> Bool {
         guard let onMove, let selected, (query.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return false }
+        selection = .frozen
         revision &+= 1
         updateMinimizeButton()
         onMove(selected)
@@ -322,6 +331,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         guard let onMinimize, let selected, minimizeButton?.isEnabled == true else { return false }
         if query.currentEditor() == nil { makeFirstResponder(query) }
         guard editingQuery else { return false }
+        selection = .frozen
         revision &+= 1
         minimizingRevision = revision
         updateMinimizeButton()
@@ -345,13 +355,13 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
             // same AX member when the user subsequently changes text or filters.
             let window = result.window
             guard let index = all.firstIndex(where: { $0.window.isSame(as: window) }),
-                  let row = filtered.firstIndex(where: { $0.window.isSame(as: window) }) else { return }
+                  let row = filtered.firstIndex(where: { $0.result.window.isSame(as: window) }) else { return }
             let minimized = WindowInfo(element: window.element, windowID: window.windowID, pid: window.pid,
                                        title: window.title, isMinimized: true)
             let updated = WindowSearchResult(app: result.app, window: minimized, source: result.source,
                                              screenLabel: result.screenLabel)
             all[index] = updated
-            filtered[row] = updated
+            filtered[row].result = updated
             table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
             explain("已最小化")
         }
@@ -365,6 +375,12 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         revision &+= 1
+        if selected != nil {
+            selection = .frozen
+        } else if selection == .frozen {
+            // An explicit deselection releases the lock without arming Return.
+            reorder(keeping: nil, selectFirst: false)
+        }
         updateMinimizeButton()
         scope.stringValue = scopeName
     }
@@ -372,11 +388,18 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     func append(_ results: [WindowSearchResult], finished: Bool) {
         loading = !finished
         all.append(contentsOf: results)
-        // Late applications append; they cannot change the window under the selection.
-        let added = matches(results)
+        var added = matches(results)
+        if selection != .frozen { added.sort { $0.rank < $1.rank } }
+        let needsReorder = selection != .frozen && (added.first?.rank ?? .contains) < (filtered.last?.rank ?? .exact)
         filtered.append(contentsOf: added)
+        if locationMode == .duplicates { countTitles(added) }
+        if needsReorder {
+            reorder(keeping: selection == .retained ? selected : nil)
+            updateStatus()
+            return
+        }
+        // Late applications append in place once a choice or action has been made.
         if locationMode == .duplicates, !added.isEmpty {
-            countTitles(added)
             refreshLocationCells()
         }
         if locationMode == .off || added.isEmpty {
@@ -389,12 +412,15 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
                 table.insertRows(at: rows, withAnimation: [])
             }
         }
-        if table.selectedRow == -1 { select(0) }
+        if table.selectedRow == -1 {
+            select(0)
+            selection = .automatic
+        }
         updateStatus()
     }
 
-    private func countTitles(_ results: [WindowSearchResult]) {
-        for result in results { titleCounts[result.displayTitle, default: 0] += 1 }
+    private func countTitles(_ rows: [Row]) {
+        for row in rows { titleCounts[row.result.displayTitle, default: 0] += 1 }
     }
 
     // Paint late twins in place. Never reload the selection or invalidate a pending Return.
@@ -402,7 +428,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         table.enumerateAvailableRowViews { view, row in
             guard let cell = view.view(atColumn: 0) as? WindowSearchLocationCell else { return }
             if self.filtered.indices.contains(row) {
-                self.updateLocation(cell, for: self.filtered[row])
+                self.updateLocation(cell, for: self.filtered[row].result)
             } else {
                 cell.show(nil)
                 cell.toolTip = nil
@@ -417,12 +443,13 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         }
     }
 
-    private func matches(_ results: [WindowSearchResult]) -> [WindowSearchResult] {
-        let terms = query.stringValue.split(whereSeparator: \.isWhitespace)
+    private func matches(_ results: [WindowSearchResult]) -> [Row] {
         let local = localOnly.state == .on
         let minimized = minimizedOnly.state == .on
-        return results.filter {
-            (!local || $0.source == destination) && (!minimized || $0.window.isMinimized) && $0.matches(terms)
+        return results.compactMap {
+            guard (!local || $0.source == destination), (!minimized || $0.window.isMinimized),
+                  $0.matches(search.terms) else { return nil }
+            return ($0, search.rank(of: $0))
         }
     }
 
@@ -434,7 +461,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     }
 
     private var selected: WindowSearchResult? {
-        filtered.indices.contains(table.selectedRow) ? filtered[table.selectedRow] : nil
+        filtered.indices.contains(table.selectedRow) ? filtered[table.selectedRow].result : nil
     }
 
     func controlTextDidChange(_ obj: Notification) { refilter() }
@@ -442,16 +469,28 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     private func refilter() {
         revision &+= 1
         scope.stringValue = scopeName
-        let previous = selected
+        let previous = selection == .automatic ? nil : selected
+        search = WindowSearchQuery(query.stringValue)
         filtered = matches(all)
         if locationMode == .duplicates {
             titleCounts.removeAll(keepingCapacity: true)
             countTitles(filtered)
         }
-        table.reloadData()
-        let row = previous.flatMap { result in filtered.firstIndex { $0.window.isSame(as: result.window) } }
-        select(row ?? 0)
+        reorder(keeping: previous)
         updateStatus()
+    }
+
+    private func reorder(keeping previous: WindowSearchResult?, selectFirst: Bool = true) {
+        selection = .automatic
+        filtered.sort { $0.rank < $1.rank }
+        table.reloadData()
+        if let previous, let row = filtered.firstIndex(where: { $0.result.window.isSame(as: previous.window) }) {
+            select(row)
+            selection = .retained
+        } else if selectFirst {
+            select(0)
+            selection = .automatic
+        }
     }
 
     @objc private func clickRow() {
@@ -462,6 +501,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     private func choose() {
         guard let selected else { return }
+        selection = .frozen
         revision &+= 1
         onChoose?(selected)
     }
@@ -473,7 +513,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         // AppKit can ask for a stale row during a layout pass; don't expose a different result.
         guard filtered.indices.contains(row) else { return nil }
-        let result = filtered[row]
+        let result = filtered[row].result
         let slot = locationMode != .off && result.location != nil && !result.window.isMinimized
         let cell = result.cell(reserveLocation: slot)
         cell.toolTip = cell.textField?.stringValue
