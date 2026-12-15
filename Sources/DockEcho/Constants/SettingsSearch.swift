@@ -217,6 +217,8 @@ enum SettingsSearchIndex {
         add("copies-shortcut", .system, keys, ShortcutAction.toggleCopies.title, "录制")
         add(ShortcutConstants.browseKey, .system, keys, ShortcutAction.browseCopy.title,
             "方向键 键盘导航 录制 指针所在屏 打开应用")
+        add(ShortcutConstants.chooseKey, .system, keys, ShortcutConstants.chooseTitle,
+            "副本图标 键盘选窗 窗口列表 原屏切换")
         add(ShortcutConstants.presentationShortcutKey, .system, keys, ShortcutAction.enablePresentationProtection.title,
             "演示保护快捷键 共享屏幕 录制")
         add("tray-shortcut", .system, keys, ShortcutAction.openFileTray.title, "录制", after: "tray")

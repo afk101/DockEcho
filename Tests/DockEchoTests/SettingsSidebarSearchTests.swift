@@ -1401,6 +1401,27 @@ extension SettingsSidebarSearchTests {
         XCTAssertFalse(SettingsArchive(defaults: f.defaults).items.contains { $0.id == button.command.rawValue })
     }
 
+    func testArrowWindowChoiceIsLocalAndIndependentOfRecordingAndMouseClicks() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let key = "chooseWindowWithArrows"
+        XCTAssertNil(f.defaults.object(forKey: key))
+        for expected in [true, false] {
+            XCTAssertEqual(f.defaults.chooseWindowWithArrows, expected)
+            let screen = try SearchSettingsUI(f.defaults)
+            defer { screen.close() }
+            let result = try screen.find("用方向键选择窗口", at: key, page: .system, in: f)
+            let toggle = try XCTUnwrap(result.control as? NSSwitch)
+            XCTAssertTrue(screen.window.firstResponder === toggle)
+            XCTAssertEqual(toggle.state, expected ? .on : .off)
+            try screen.key(" ", 49)
+            XCTAssertEqual(f.defaults.object(forKey: key) as? Bool, !expected)
+            XCTAssertNil(screen.settings.system.shortcuts.choices[.browseCopy])
+            XCTAssertFalse(f.defaults.chooseWindowOnClick)
+            XCTAssertFalse(SettingsArchive(defaults: f.defaults).items.contains { $0.id == key })
+        }
+    }
+
     func testFindAndRecordPresentationShortcutWithoutTurningOnProtection() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

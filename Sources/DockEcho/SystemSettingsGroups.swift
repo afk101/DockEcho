@@ -96,6 +96,7 @@ struct ShortcutSettingsGroup: View {
     @AppStorage(Move.target) private var target = FocusedWindowTarget.next
     @AppStorage(Move.shrink) private var shrink = Move.shrinkByDefault
     @AppStorage(ToolPreferences.shortcutDestinationKey) private var toolDestination = ToolDestination.top
+    @AppStorage(ShortcutConstants.chooseKey) private var chooseWindow = ShortcutConstants.chooseByDefault
 
     var body: some View {
         SettingsGroup("全局快捷键") {
@@ -103,6 +104,8 @@ struct ShortcutSettingsGroup: View {
             Divider()
             recordedRow(.browseCopy, key: ShortcutConstants.browseKey)
                 .environment(\.settingsSearchPage, nil)
+            Divider()
+            SettingsToggle(ShortcutConstants.chooseTitle, detail: ShortcutConstants.chooseHelp, isOn: $chooseWindow)
             Divider()
             recordedRow(.enablePresentationProtection, key: ShortcutConstants.presentationShortcutKey)
                 .environment(\.settingsSearchPage, nil)

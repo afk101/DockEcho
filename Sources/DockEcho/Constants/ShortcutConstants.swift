@@ -71,6 +71,10 @@ extension ShortcutConstants {
     static let browseKey = "browse-copy-shortcut"
     static let browseHelp = "只浏览指针所在屏的可见副本。用方向键选应用，回车打开，Esc 退出。"
     static let browsePaused = "演示保护期间暂停，保留原快捷键。"
+    static let chooseKey = "chooseWindowWithArrows"
+    static let chooseByDefault = true
+    static let chooseTitle = "用方向键选择窗口"
+    static let chooseHelp = "浏览副本时，底栏按 ↑，左栏按 →，右栏按 ←。用 ↑↓ 选窗，回车在原屏切换，Esc 返回图标。"
     static let cycleKey = "same-screen-cycle-shortcut"
     static let cycleHelp = "只切换前台应用的普通窗口。本屏以当前焦点窗为准，不跟随指针。需要辅助功能权限。"
     static let cycleAliases = "同屏切换窗口 本屏切窗 同应用切窗 当前屏幕 焦点屏 同一应用 同一程序 轮换窗口 下一个窗口 录制 same app next window cycle"
@@ -93,6 +97,12 @@ extension Notification.Name {
     static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
     static let dockEchoBrowseCopyRequested = Notification.Name("DockEcho.browseCopyRequested")
     static let dockEchoCycleSameScreenRequested = Notification.Name("DockEcho.cycleSameScreenRequested")
+}
+
+extension UserDefaults {
+    var chooseWindowWithArrows: Bool {
+        object(forKey: ShortcutConstants.chooseKey) as? Bool ?? ShortcutConstants.chooseByDefault
+    }
 }
 
 enum CopyFocusStyle {
