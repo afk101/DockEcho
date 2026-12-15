@@ -15,7 +15,8 @@ final class PreviewPrivacySettingsTests: XCTestCase {
     @MainActor private func render(_ privacy: PreviewPrivacy, width: CGFloat = 340, dark: Bool = false,
                                    choose: @escaping () -> URL? = { nil }) -> NSWindow {
         _ = NSApplication.shared
-        let page = PreviewPrivacySettingsPage(privacy: privacy, chooseApp: choose, appName: { _ in "示例应用" })
+        let sample = buildFolder.appendingPathComponent("privacy-fixture/示例应用.app")
+        let page = PreviewPrivacySettingsPage(privacy: privacy, chooseApp: choose, appURL: { $0 == S.app ? sample : nil })
             .frame(width: width).padding(20).background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, dark ? .dark : .light)
         let view = NSHostingView(rootView: page)
@@ -99,13 +100,38 @@ final class PreviewPrivacySettingsTests: XCTestCase {
         add.performClick(nil)
         add.performClick(nil)
         XCTAssertEqual(defaults.stringArray(forKey: "excludedPreviewBundleIDs"), [S.app])
+        let picker = try XCTUnwrap(controls(NSPopUpButton.self, in: window).first)
+        XCTAssertEqual(picker.itemTitles, ["常规", "仅图标和标题", "完全排除"])
+        XCTAssertEqual(picker.titleOfSelectedItem, "完全排除")
+        try XCTUnwrap(picker.menu).performActionForItem(at: 1)
+        XCTAssertEqual(subject.appMode(for: S.app), .titlesOnly)
+        XCTAssertTrue(subject.rules.excludedApps.isEmpty)
+        add.performClick(nil)
+        XCTAssertEqual(subject.restrictedApps, [S.app])
+        XCTAssertEqual(subject.appMode(for: S.app), .titlesOnly)
         let reopened = PreviewPrivacy(defaults: try XCTUnwrap(UserDefaults(suiteName: suite))) { _ in S.screens }
         let reopenedPage = render(reopened)
-        let remove = try XCTUnwrap(controls(NSButton.self, in: reopenedPage).first { $0.title == "移除" })
-        XCTAssertEqual(remove.accessibilityLabel(), "从停用列表移除 示例应用")
-        remove.performClick(nil)
+        let restored = try XCTUnwrap(controls(NSPopUpButton.self, in: reopenedPage).first)
+        XCTAssertEqual(restored.titleOfSelectedItem, "仅图标和标题")
+        XCTAssertTrue(reopenedPage.makeFirstResponder(restored))
+        try XCTUnwrap(restored.menu).performActionForItem(at: 0)
+        XCTAssertTrue(controls(NSPopUpButton.self, in: reopenedPage).isEmpty)
+        XCTAssertTrue(reopened.restrictedApps.isEmpty)
         XCTAssertEqual(defaults.stringArray(forKey: "excludedPreviewBundleIDs"), [])
+        XCTAssertEqual(defaults.stringArray(forKey: "titleOnlyPreviewBundleIDs"), [])
         XCTAssertTrue(reopened.policy().allowsPanel(on: S.left.id, bundleID: S.app))
+    }
+
+    @MainActor func testStalePickerCannotRelaxAPrivacyRuleAfterPresentation() throws {
+        let subject = PreviewPrivacy(defaults: defaults) { _ in S.screens }
+        subject.excludeApp(S.app, true)
+        let window = render(subject)
+        let menu = try XCTUnwrap(controls(NSPopUpButton.self, in: window).first?.menu)
+        subject.presentationProtected = true
+        subject.presentationProtected = false
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(subject.appMode(for: S.app), .excluded)
+        XCTAssertTrue(controls(NSPopUpButton.self, in: window).isEmpty)
     }
 
     @MainActor func testLightAndDarkOffscreenViewsFitTheTwoWidths() throws {
@@ -114,12 +140,15 @@ final class PreviewPrivacySettingsTests: XCTestCase {
         subject.excludeDisplay(S.left.id, true)
         subject.excludeDisplay("DF08F204-80D1-4C3D-82AA-313C4905F433", true)
         subject.excludeApp(S.app, true)
+        subject.setAppMode(.titlesOnly, for: "org.example." + String(repeating: "LongApp", count: 12))
         var heights: [CGFloat] = []
         for (width, dark) in [(CGFloat(480), false), (CGFloat(340), true)] {
             let window = render(subject, width: width, dark: dark)
             let view = try XCTUnwrap(window.contentView)
             let controls = controls(NSControl.self, in: window)
-            XCTAssertEqual(controls.compactMap { $0 as? NSButton }.count, 3)
+            XCTAssertEqual(controls.compactMap { $0 as? NSButton }.count, 4)
+            let modes = controls.compactMap { ($0 as? NSPopUpButton)?.titleOfSelectedItem }
+            XCTAssertEqual(Set(modes), ["完全排除", "仅图标和标题"])
             XCTAssertEqual(controls.compactMap { $0 as? NSSwitch }.count, 6)
             for control in controls {
                 XCTAssertTrue(view.bounds.contains(control.convert(control.bounds, to: view)))

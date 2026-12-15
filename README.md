@@ -486,6 +486,18 @@ Permissions:
   confirm this access.
 - **通用 → 权限状态**, the **Permissions** menu and the assistant show the same information.
 
+### Show titles instead of images for one app
+
+In **预览隐私 → 按应用设置**, choose **添加应用…**. A new rule starts at
+**完全排除** (no window preview). Choose **仅图标和标题** to pick a window
+by title without requesting thumbnails or hover enlargements. Titles may
+contain file names. **常规** removes the rule. The list is local, shared
+by apps with the same bundle ID, and not part of v1 exports.
+
+This applies to window previews only, not to a same-display backdrop or
+third-party screen sharing. To stop all DockEcho screen capture, use the
+global switch below.
+
 ### Use icons and titles without screen capture
 
 In Settings, press **⌘F**, search for **不采集屏幕画面** under **预览隐私**,

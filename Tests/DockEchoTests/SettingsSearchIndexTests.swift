@@ -52,6 +52,7 @@ final class SettingsSearchIndexTests: XCTestCase {
                         "最小化按钮": "minimize", "上下并排": "pair-side", "逐屏 隐藏 运行应用": "running-exclusions",
                         "右键固定应用": "copy-pin", "项目搜索": "quick-pick", "暂存 空格预览": "tray-preview",
                         "文件夹 副本常用目录": "shelf", "窗口搜索 移到本屏": "move-here",
+                        "仅图标和标题": "exclude-app", "不显示所选应用的窗口": "exclude-app", "完全排除": "exclude-app",
                         "位置示意图": "window-location", "固定窗口快捷键": "window-pin-shortcut",
                         "pinned windows": "window-pin-shortcut", "启动组入口": "launch-group-dock-entry", "⌘f": "search"]
         for (query, key) in examples {

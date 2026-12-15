@@ -4,6 +4,8 @@ enum PreviewPrivacyKeys {
     // Same [String] contract as AppShortcutConstants.excludedPreviewsKey.
     static let applications = AppShortcutConstants.excludedPreviewsKey
     static let titleOnlyApplications = "titleOnlyPreviewBundleIDs"
+    static let appSection = "按应用设置"
+    static let appTitle = "限制窗口预览"
     static let displays = "excludedPreviewDisplayKeys"
     static let presentation = "presentationProtection"
     static let presentationTitle = "演示保护"
@@ -18,6 +20,14 @@ enum PreviewPrivacyKeys {
 
 enum PreviewAppMode: CaseIterable {
     case standard, titlesOnly, excluded
+
+    var title: String {
+        switch self {
+        case .standard: return "常规"
+        case .titlesOnly: return "仅图标和标题"
+        case .excluded: return "完全排除"
+        }
+    }
 }
 
 extension UserDefaults {

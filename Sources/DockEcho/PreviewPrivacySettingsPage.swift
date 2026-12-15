@@ -5,16 +5,16 @@ import UniformTypeIdentifiers
 struct PreviewPrivacySettingsPage: View {
     @ObservedObject var privacy: PreviewPrivacy
     let chooseApp: () -> URL?
-    let appName: (String) -> String?
+    let appURL: (String) -> URL?
     @State private var selectionError: String?
     @State private var concealedLists: Bool
 
     init(privacy: PreviewPrivacy,
          chooseApp: @escaping () -> URL? = PreviewAppPicker.choose,
-         appName: @escaping (String) -> String? = PreviewAppPicker.name) {
+         appURL: @escaping (String) -> URL? = NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) {
         self.privacy = privacy
         self.chooseApp = chooseApp
-        self.appName = appName
+        self.appURL = appURL
         // The host can replace a scrolled page and exit protection before onReceive is installed.
         _concealedLists = State(initialValue: privacy.presentationProtected)
     }
@@ -78,7 +78,7 @@ struct PreviewPrivacySettingsPage: View {
         if concealedLists {
             SettingsButton(title: "查看应用和显示器限制") { concealedLists = false }
         } else {
-            applications.disabled(privacy.rules.invalidLists)
+            applications.disabled(privacy.rules.invalidLists || privacy.titleOnlyApps == nil)
             displays.environment(\.settingsSearchPage, nil)
                 .settingsSearchTarget("exclude-screen")
                 .disabled(privacy.rules.invalidLists)
@@ -86,22 +86,62 @@ struct PreviewPrivacySettingsPage: View {
     }
 
     private var applications: some View {
-        SettingsGroup("按应用停用") {
-            SettingsRow("不显示所选应用的窗口", detail: selectionError ?? "在所有显示器上生效。") {
+        let request = privacy.presentationRequest()
+        return SettingsGroup(PreviewPrivacyKeys.appSection) {
+            SettingsRow(PreviewPrivacyKeys.appTitle, detail: appDetail) {
                 SettingsButton(title: "添加应用…", action: addApp).fixedSize()
             }
             .settingsSearchTarget("privacy-lists")
-            ForEach(privacy.rules.excludedApps, id: \.self) { id in
-                let name = appName(id)
+            ForEach(privacy.restrictedApps, id: \.self) { id in
                 Divider()
-                SettingsRow(name ?? id, detail: name == nil ? nil : id) {
-                    SettingsButton(title: "移除", label: "从停用列表移除 \(name ?? id)") {
-                        privacy.excludeApp(id, false)
-                    }.fixedSize()
-                }
-                .environment(\.settingsSearchPage, nil)
+                applicationRow(id, request: request)
             }
+            Divider()
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.rowSpacing) {
+                scope("list.bullet", "“仅图标和标题”仍可按标题选窗，不取缩略图和放大图。")
+                scope("display", "这里不控制同屏底图。要停止全部取图，请开启“\(PreviewPrivacyKeys.captureTitle)”。")
+            }
+            .padding(.vertical, SettingsWindowLayout.rowSpacing)
         }
+    }
+
+    private var appDetail: String {
+        if privacy.titleOnlyApps == nil {
+            return "无法读取仅标题名单。已停止所有窗口预览取图，原名单不会被覆盖。"
+        }
+        return selectionError ?? "添加后先完全排除，连标题也隐藏。选“常规”移出名单。"
+    }
+
+    private func applicationRow(_ id: String, request: PresentationRequest) -> some View {
+        let url = appURL(id)
+        let name = url.map { FileManager.default.displayName(atPath: $0.path) }
+        let label = name.map { "\($0)（\(id)）" } ?? id
+        let mode = privacy.appMode(for: id)
+        let selection = Binding(get: { mode }, set: { value in
+            guard request.isCurrent, value != mode, privacy.appMode(for: id) == mode else { return }
+            selectionError = nil
+            privacy.setAppMode(value, for: id)
+        })
+        return HStack(spacing: SettingsWindowLayout.iconGap) {
+            if let url {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
+                    .frame(width: SettingsWindowLayout.iconSize, height: SettingsWindowLayout.iconSize)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+                Text(name ?? id)
+                if name != nil { Text(id).font(.caption).foregroundStyle(.secondary) }
+            }
+            .lineLimit(1).truncationMode(.middle)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .help(label)
+            Picker("\(label) 的窗口预览", selection: selection) {
+                ForEach(PreviewAppMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu).labelsHidden().fixedSize()
+        }
+        .padding(.vertical, SettingsWindowLayout.rowSpacing)
+        .environment(\.settingsSearchPage, nil)
     }
 
     private var displays: some View {
@@ -144,11 +184,11 @@ struct PreviewPrivacySettingsPage: View {
             selectionError = "无法读取应用标识。请选择有效的应用。"
             return
         }
-        if privacy.rules.excludedApps.contains(id) {
-            selectionError = "此应用已在停用列表中。"
+        if privacy.restrictedApps.contains(id) {
+            selectionError = "此应用已在名单中，请直接更改预览方式。"
             return
         }
-        privacy.excludeApp(id, true)
+        privacy.setAppMode(.excluded, for: id)
     }
 }
 

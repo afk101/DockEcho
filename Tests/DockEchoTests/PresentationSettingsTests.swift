@@ -100,9 +100,9 @@ import XCTest
             XCTAssertEqual(command.state, .off)
             XCTAssertEqual(privacy.rules, rules)
             XCTAssertFalse(privacy.policy().allowsPanel(on: "SAMPLE"))
-            XCTAssertFalse(ui.controls(NSButton.self).contains { $0.title == "移除" })
+            XCTAssertFalse(ui.controls(NSPopUpButton.self).contains { $0.itemTitles.contains("完全排除") })
             try ui.click("查看应用和显示器限制")
-            XCTAssertTrue(ui.controls(NSButton.self).contains { $0.title == "移除" })
+            XCTAssertTrue(ui.controls(NSPopUpButton.self).contains { $0.titleOfSelectedItem == "完全排除" })
             choose(.projects)
             XCTAssertTrue(ui.controls(NSPopUpButton.self).contains { $0.titleOfSelectedItem == group })
             privacy.presentationProtected = true
@@ -118,7 +118,7 @@ import XCTest
         let f = ShortcutFixture()
         defer { f.cleanUp() }
         let settings = DockEchoSettings.isolated(f.defaults)
-        settings.privacy.excludeApp(appID, true)
+        settings.privacy.setAppMode(.titlesOnly, for: appID)
         try withWindow(settings) { ui, sidebar in
             let index = try XCTUnwrap(SettingsCategory.allCases.firstIndex(of: .privacy))
             XCTAssertTrue(ui.window.makeFirstResponder(sidebar))
@@ -133,13 +133,13 @@ import XCTest
             XCTAssertEqual(sidebar.selectedRow, index)
             let toggle = try XCTUnwrap(ui.controls(NSSwitch.self).first)
             XCTAssertTrue(toggle.isEnabled)
-            XCTAssertTrue(ui.controls(NSButton.self).contains { $0.title == "移除" })
+            XCTAssertTrue(ui.controls(NSPopUpButton.self).contains { $0.titleOfSelectedItem == "仅图标和标题" })
             toggle.performClick(nil)
             XCTAssertTrue(settings.privacy.presentationProtected)
             // Exit before the replacement hosting view has had a single run-loop turn.
             settings.privacy.presentationProtected = false
             ui.settle()
-            XCTAssertFalse(ui.controls(NSButton.self).contains { $0.title == "移除" })
+            XCTAssertFalse(ui.controls(NSPopUpButton.self).contains { $0.titleOfSelectedItem == "仅图标和标题" })
             XCTAssertTrue(ui.controls(NSButton.self).contains { $0.title == "查看应用和显示器限制" })
         }
     }
@@ -173,13 +173,13 @@ import XCTest
         try withWindow(settings) { ui, sidebar in
             XCTAssertEqual(sidebar.selectedRow, SettingsCategory.allCases.firstIndex(of: .privacy))
             XCTAssertEqual(ui.controls(NSSwitch.self).map(\.state), [.on])
-            XCTAssertFalse(ui.controls(NSButton.self).contains { $0.title == "移除" })
+            XCTAssertFalse(ui.controls(NSPopUpButton.self).contains { $0.itemTitles.contains("完全排除") })
             settings.privacy.presentationProtected = false
             ui.settle()
             XCTAssertTrue(settings.privacy.paused)
             XCTAssertEqual(settings.privacy.rules.excludedApps, [appID])
             XCTAssertEqual(settings.privacy.rules.excludedDisplays, ["SAMPLE"])
-            XCTAssertFalse(ui.controls(NSButton.self).contains { $0.title == "移除" })
+            XCTAssertFalse(ui.controls(NSPopUpButton.self).contains { $0.itemTitles.contains("完全排除") })
         }
     }
 }

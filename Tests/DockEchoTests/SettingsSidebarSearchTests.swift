@@ -436,6 +436,20 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(ShelfFolders.load(f.defaults), shelf)
     }
 
+    func testAppRuleSearchLocatesAddWithoutReadingOrChangingTheList() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let id = "example.private-lookup"
+        f.defaults.set([id], forKey: PreviewPrivacyKeys.titleOnlyApplications)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let result = try screen.find("仅图标和标题", at: "exclude-app", page: .privacy, in: f)
+        let button = try XCTUnwrap(result.control as? NSButton)
+        XCTAssertEqual(button.title, "添加应用…")
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertEqual(try screen.type(id).numberOfRows, 0)
+    }
+
     func testIconsOnlySearchTogglesLocalOverrideWithoutChangingPreviewChoices() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
