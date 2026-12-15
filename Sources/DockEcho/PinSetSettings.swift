@@ -43,7 +43,9 @@ struct PinSetSettings: View {
 
     var body: some View {
         SettingsGroup(PinSetDefaults.title) {
-            SettingsToggle("启用固定工具集", detail: "从菜单栏或副本的访达右键菜单切换全局工具集。可在上方为每块屏幕单独指定。",
+            SettingsToggle("启用固定工具集",
+                           detail: "从菜单栏或副本的访达右键菜单切换全局工具集，也可在上方逐屏指定。"
+                               + "右键副本上的自定义固定应用，选「\(PinOrderStyle.title)」拖动排序。",
                            isOn: Binding(get: { store.enabled }, set: { store.setEnabled($0) }))
                 .disabled(store.issue == .damaged)
             if let issue = store.issue {

@@ -169,7 +169,7 @@ enum SettingsSearchIndex {
         add("counts", .displays, style, "显示窗口数量", "角标 计数")
         add("reset-style", .displays, style, "恢复默认外观", "重置全局外观")
         let pins = PinSetDefaults.title
-        add("pin-sets", .displays, pins, "启用固定工具集", "固定应用")
+        add("pin-sets", .displays, pins, "启用固定工具集", "固定应用 \(PinOrderStyle.title) 拖动 插入")
         add(PinSetDefaults.repairKey, .displays, pins, PinSetDefaults.repairTitle,
             "修复 失效应用 固定应用 更新 移动 安装路径", after: "pin-apps")
         add("copy-pin", .displays, pins, CopyPinDefaults.title, "副本右键固定应用", after: "pin-sets")

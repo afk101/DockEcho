@@ -334,6 +334,14 @@ from its right-click menu. **包括最近应用** also allows recent apps. Both 
 to off. Every display using that set reflects the change.
 See [native views and verification limits](.scratch/dockecho-suite/pin-sets/README.md).
 
+To insert a pin without swapping, right-click a custom pin on a copy and choose
+**整理工具集**. Drag within the outlined pins on this page. Release at the accent
+line to save. For example, drop D before B to turn A/B/C/D into A/D/B/C.
+All copies using this set and their number shortcuts update together. Drag out
+to cancel the move. Press **Esc** or choose **完成** to exit; saved moves stay.
+This needs at least two consecutive valid pins and no extra switch.
+[Details and limits](docs/settings.md#拖动整理工具集)
+
 To reorder two pins, enable **显示器与外观 → 固定工具集 → 允许右键交换位置**
 (off by default). Right-click a custom pin on a copy and select **交换位置**
 then another app in the same set. **交换目标范围** limits destinations to

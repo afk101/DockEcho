@@ -221,6 +221,23 @@ final class SettingsSidebarSearchTests: XCTestCase {
         screen.expectAnnouncements(["全部，共 2 项。第 1 项，显示延迟，窗口预览。"])
     }
 
+    func testOrganizeSearchExplainsTheMenuWithoutEnablingPinsOrStartingADrag() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let panels = screen.settings.controller.panels
+        let destination = try screen.find("整理工具集", at: "pin-sets", page: .displays, in: f)
+        let toggle = try XCTUnwrap(destination.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        XCTAssertFalse(panels.pinSets.enabled)
+        panels.pinSets.setEnabled(true)
+        screen.ui.settle()
+        _ = try screen.find("固定应用 拖动", at: "pin-sets", page: .displays, in: f)
+        XCTAssertNil(panels.organizer)
+        XCTAssertFalse(f.defaults.bool(forKey: CopyPinSwapDefaults.enabled))
+    }
+
     func testSystemPinSearchFocusesTheEntryWithoutOpeningOrSelectingAnything() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
