@@ -43,6 +43,10 @@ enum ShortcutAction: String, CaseIterable {
     case moveWindowRight = "shortcutMoveWindowRight"
     case moveWindowUp = "shortcutMoveWindowUp"
     case moveWindowDown = "shortcutMoveWindowDown"
+    case focusLeft = "shortcutFocusDisplayLeft"
+    case focusRight = "shortcutFocusDisplayRight"
+    case focusUp = "shortcutFocusDisplayUp"
+    case focusDown = "shortcutFocusDisplayDown"
 
     var title: String {
         switch self {
@@ -60,6 +64,10 @@ enum ShortcutAction: String, CaseIterable {
         case .browseCopy: return "浏览本屏副本"
         case .cycleSameScreen: return "本屏同应用下一窗"
         case .previousWindow: return "切回上一窗口"
+        case .focusLeft: return WindowMoveDirection.left.focusTitle
+        case .focusRight: return WindowMoveDirection.right.focusTitle
+        case .focusUp: return WindowMoveDirection.up.focusTitle
+        case .focusDown: return WindowMoveDirection.down.focusTitle
         }
     }
 }
@@ -78,6 +86,8 @@ extension ShortcutConstants {
     static let chooseTitle = "用方向键选择窗口"
     static let chooseHelp = "浏览副本时，底栏按 ↑，左栏按 →，右栏按 ←。用 ↑↓ 选窗，回车在原屏切换，Esc 返回图标。"
     static let focusValidationInterval = UInt64(PreviewSwitchConstants.sourceCheckInterval * 1_000_000_000)
+    static let focusGroup = "切换焦点到相邻屏幕"
+    static let focusHelp = "从当前窗口所在屏出发，不跟随指针，不移动窗口。邻屏只有一个可选窗口时直接切换，多个时用 ↑↓ 选择，回车确认。需要辅助功能权限。"
     static let focusHint = "↑↓ 选择    ↩ 切换    Esc 取消"
     static let cycleKey = "same-screen-cycle-shortcut"
     static let cycleHelp = "只切换前台应用的普通窗口。本屏以当前焦点窗为准，不跟随指针。需要辅助功能权限。"
@@ -104,6 +114,7 @@ extension Notification.Name {
     static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
     static let dockEchoBrowseCopyRequested = Notification.Name("DockEcho.browseCopyRequested")
     static let dockEchoCycleSameScreenRequested = Notification.Name("DockEcho.cycleSameScreenRequested")
+    static let dockEchoAdjacentFocusRequested = Notification.Name("DockEcho.adjacentFocusRequested")
     static let dockEchoPreviousWindowRequested = Notification.Name("DockEcho.previousWindowRequested")
 }
 
@@ -131,6 +142,28 @@ enum CopyFocusStyle {
 }
 
 extension WindowMoveDirection {
+    var focusAction: ShortcutAction {
+        switch self {
+        case .left: return .focusLeft
+        case .right: return .focusRight
+        case .up: return .focusUp
+        case .down: return .focusDown
+        }
+    }
+
+    var focusSearchKey: String { "focus-display-\(rawValue)-shortcut" }
+
+    var focusAliases: String {
+        let side: String
+        switch self {
+        case .left: side = "左屏 向左切屏"
+        case .right: side = "右屏 向右切屏"
+        case .up: side = "上屏 向上切屏"
+        case .down: side = "下屏 向下切屏"
+        }
+        return "\(ShortcutConstants.focusGroup) 录制 切换屏幕 邻屏 跨屏切窗 键盘焦点 \(side) focus monitor \(rawValue)"
+    }
+
     var focusTitle: String {
         switch self {
         case .left: return "向左切换焦点"

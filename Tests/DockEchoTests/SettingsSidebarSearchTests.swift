@@ -1986,3 +1986,31 @@ extension SettingsSidebarSearchTests {
         XCTAssertEqual(SettingsSearchIndex.results(for: "previous window").first?.key, key)
     }
 }
+
+extension SettingsSidebarSearchTests {
+    func testAdjacentFocusSearchFindsFourRecordersAndTheirSwitchesWithoutEnablingSearch() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let keys = screen.settings.system.shortcuts
+        for (index, direction) in WindowMoveDirection.allCases.enumerated() {
+            let key = direction.focusSearchKey
+            let location = try screen.find(direction.focusTitle, at: key, page: .system, in: f)
+            let button = try XCTUnwrap(location.control as? ShortcutRecordButton)
+            XCTAssertTrue(screen.window.firstResponder === button)
+            XCTAssertEqual(button.command, direction.focusAction)
+            XCTAssertTrue(button.accessibilityHelp()?.contains("不移动窗口") == true)
+            try screen.key(" ", 49)
+            XCTAssertEqual(keys.recording, direction.focusAction)
+            let chord = try screen.event(["a", "s", "d", "f"][index], UInt16(index), flags: [.control, .shift])
+            XCTAssertTrue(screen.window.performKeyEquivalent(with: chord))
+            screen.ui.settle()
+            let saved = try screen.find("focus monitor " + direction.rawValue, at: key, page: .system, in: f)
+            XCTAssertEqual((saved.control as? NSSwitch)?.state, .on)
+            XCTAssertNil(keys.choices[direction.action])
+        }
+        XCTAssertFalse(f.defaults.windowSearchEnabled)
+        XCTAssertEqual(keys.choices.count, 4)
+    }
+}

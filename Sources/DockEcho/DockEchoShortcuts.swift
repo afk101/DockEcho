@@ -106,7 +106,8 @@ final class DockEchoShortcuts: ObservableObject {
         if focusedWindowAvailable != allowed {
             focusedWindowAvailable = allowed
             let focused: [ShortcutAction] = [.moveFocusedWindow, .cycleSameScreen, .previousWindow]
-            for action in focused + WindowMoveDirection.allCases.map(\.action) {
+            let directions = WindowMoveDirection.allCases
+            for action in focused + directions.map(\.action) + directions.map(\.focusAction) {
                 if !allowed && recording == action { cancelRecording() }
                 restore(action)
             }
@@ -213,6 +214,7 @@ final class DockEchoShortcuts: ObservableObject {
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
         case .moveFocusedWindow, .cycleSameScreen, .previousWindow,
+             .focusLeft, .focusRight, .focusUp, .focusDown,
              .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
             return focusedWindowAvailable
         case .openTools: return toolsAvailable
@@ -360,6 +362,8 @@ final class DockEchoShortcuts: ObservableObject {
         case .openTools: request = .dockEchoOpenToolsRequested
         case .cycleSameScreen:
             return notifications.post(name: .dockEchoCycleSameScreenRequested, object: registration)
+        case .focusLeft, .focusRight, .focusUp, .focusDown:
+            return notifications.post(name: .dockEchoAdjacentFocusRequested, object: registration)
         case .previousWindow:
             return notifications.post(name: .dockEchoPreviousWindowRequested, object: registration)
         case .browseCopy:

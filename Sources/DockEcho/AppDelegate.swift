@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var windowPins = WindowPinController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var offscreen = OffscreenController(defaults: controller.defaults, privacy: settings.privacy)
     private(set) lazy var focusedMove = FocusedWindowMoveController(defaults: controller.defaults, privacy: settings.privacy)
+    private(set) lazy var adjacentFocus = AdjacentFocusController(defaults: controller.defaults, privacy: settings.privacy)
     private(set) lazy var sameScreenCycle = SameScreenCycleController(defaults: controller.defaults, privacy: settings.privacy)
     private lazy var moveUndo = MoveUndo(defaults: controller.defaults, privacy: settings.privacy)
     private let presentMoveNotice: (MoveUndoPanel) -> Void
@@ -153,6 +154,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(cycleSameScreen(_:)),
                                   name: .dockEchoCycleSameScreenRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(focusAdjacent(_:)),
+                                  name: .dockEchoAdjacentFocusRequested, object: nil)
         notifications.addObserver(self, selector: #selector(previousWindow(_:)),
                                   name: .dockEchoPreviousWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
@@ -274,6 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !controller.defaults.presentationProtected { controller.panels.launchPanel.close() }
         controller.panels.tools.close()
         offscreen.dismiss()
+        adjacentFocus.dismiss()
         windowSearch.dismiss()
         menuSearch.dismiss()
         controller.panels.menuSearch = nil
@@ -293,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenToolsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoCycleSameScreenRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoAdjacentFocusRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoPreviousWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoBrowseCopyRequested, object: nil)
@@ -597,6 +602,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let registration = note.object as? UUID else { return }
         sameScreenCycle.cycle { [weak self] in
             self?.settings.system.shortcuts.isCurrent(registration, for: .cycleSameScreen) == true
+        }
+    }
+
+    @objc private func focusAdjacent(_ note: Notification) {
+        guard commandsStarted, trackingMenu == nil, NSApp.modalWindow == nil,
+              let registration = note.object as? UUID,
+              let direction = WindowMoveDirection.allCases.first(where: {
+                  settings.system.shortcuts.isCurrent(registration, for: $0.focusAction)
+              }) else { return }
+        adjacentFocus.focus(direction) { [weak self] in
+            guard let self, self.commandsStarted, self.trackingMenu == nil, NSApp.modalWindow == nil else { return false }
+            return self.settings.system.shortcuts.isCurrent(registration, for: direction.focusAction)
         }
     }
 

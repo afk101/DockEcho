@@ -54,8 +54,8 @@ On the other Mac, choose **导入预览…** and check only the changes you want
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
 device identities, permissions or login items travel with the file. Version 1 still
 includes only the show/hide copies, tray and window-search shortcuts. The pinned-window,
-focused-window move, same-screen window cycle, previous window, tools, presentation
-protection and copy browsing shortcuts stay local.
+focused-window move, adjacent-display focus, same-screen window cycle, previous window,
+tools, presentation protection and copy browsing shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 Under **系统与快捷键 → 全局快捷键**, switch off a recorded shortcut to keep its
@@ -442,6 +442,20 @@ DockEcho needs Accessibility to verify both original windows. It keeps no
 title history. Closing either window, focusing a third, switching Spaces,
 enabling presentation protection or quitting clears the pair.
 [Details](docs/settings.md#切回上一窗口)
+
+## Focus another display without moving a window
+
+Under **系统与快捷键 → 全局快捷键 → 切换焦点到相邻屏幕**, record a shortcut
+for each direction you use. All four start unassigned. For example, **向右切换焦点**
+looks to the right of the focused window’s display, even if the pointer is on the left.
+It never moves or resizes a window or creates a move undo.
+
+One eligible window takes focus directly. With several, the list appears on that
+display. Search by title or app, use ↑/↓ and Return to choose, or press Esc to cancel.
+Same titles are numbered. Only ordinary, non-minimized windows entirely on that
+display in the current Space qualify. Requires Accessibility, not Screen Recording.
+Preview privacy applies. No unambiguous neighbor or no eligible window means no switch.
+[Details](docs/settings.md#只把焦点切到相邻屏幕)
 
 ## Move the focused window by keyboard
 

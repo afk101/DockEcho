@@ -39,6 +39,7 @@ final class ShortcutRecordButton: NSButton {
         case .browseCopy: scope = ShortcutConstants.browseHelp
         case .cycleSameScreen: scope = ShortcutConstants.cycleHelp
         case .previousWindow: scope = ShortcutConstants.previousHelp
+        case .focusLeft, .focusRight, .focusUp, .focusDown: scope = ShortcutConstants.focusHelp
         case .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
             scope = FocusedWindowMoveDefaults.directionHelp
         default: scope = ""

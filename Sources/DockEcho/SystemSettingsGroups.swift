@@ -144,6 +144,10 @@ struct ShortcutSettingsGroup: View {
             Divider()
             focusedWindowSettings
             Divider()
+            directionRows(title: ShortcutConstants.focusGroup, help: ShortcutConstants.focusHelp,
+                          action: \.focusAction, key: \.focusSearchKey)
+                .environment(\.settingsSearchPage, nil)
+            Divider()
             toolSettings
             Divider()
             Text(ShortcutConstants.recordingHint + "录制时按 Esc 取消。")
@@ -236,21 +240,26 @@ struct ShortcutSettingsGroup: View {
             .padding(.leading, SettingsWindowLayout.rowInset)
             .disabled(shortcuts.recording != nil)
             Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
-                    Text(Move.directionTitle).fontWeight(.medium).accessibilityAddTraits(.isHeader)
-                    Text(Move.directionHelp).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, SettingsWindowLayout.rowSpacing)
-                ForEach(WindowMoveDirection.allCases, id: \.self) { direction in
-                    if direction != .left { Divider() }
-                    recordedRow(direction.action, key: direction.searchKey)
-                }
-            }
-            .padding(.leading, SettingsWindowLayout.rowInset)
+            directionRows(title: Move.directionTitle, help: Move.directionHelp, action: \.action, key: \.searchKey)
+                .padding(.leading, SettingsWindowLayout.rowInset)
         }
         .environment(\.settingsSearchPage, nil)
+    }
+
+    private func directionRows(title: String, help: String, action: KeyPath<WindowMoveDirection, ShortcutAction>,
+                               key: KeyPath<WindowMoveDirection, String>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: SettingsWindowLayout.labelGap) {
+                Text(title).fontWeight(.medium).accessibilityAddTraits(.isHeader)
+                Text(help).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, SettingsWindowLayout.rowSpacing)
+            ForEach(WindowMoveDirection.allCases, id: \.self) { direction in
+                if direction != .left { Divider() }
+                recordedRow(direction[keyPath: action], key: direction[keyPath: key])
+            }
+        }
     }
 
     private var pinDetail: String {
@@ -305,7 +314,9 @@ struct ShortcutSettingsGroup: View {
             return "需在“窗口预览”启用固定窗口。演示保护期间暂停，保留快捷键。"
         }
         if !shortcuts.canRecord(command) &&
-            (command == .moveFocusedWindow || WindowMoveDirection.allCases.contains { $0.action == command }) {
+            (command == .moveFocusedWindow || WindowMoveDirection.allCases.contains {
+                $0.action == command || $0.focusAction == command
+            }) {
             return Move.pausedHelp
         }
         if command == .openTools && !shortcuts.canRecord(command) { return Tools.pausedHelp }
