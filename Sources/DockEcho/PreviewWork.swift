@@ -8,8 +8,9 @@ final class PreviewWork {
     var pendingChoice: Task<Void, Never>?
     var pendingCloseCheck: DispatchWorkItem?
     var pendingCapture: Task<Void, Never>?
-    var zoomCapture: Task<Void, Never>?
+    private(set) var zoomCapture: Task<Void, Never>?
     var zoomDeadline: TimeInterval?
+    private var zoomBusy = false
     var clearPanel: (() -> Void)?
     private let privacy: PreviewPrivacy
     private var generation = 0
@@ -35,6 +36,22 @@ final class PreviewWork {
     func cancelShow() {
         pendingShow?.cancel()
         pendingShow = nil
+    }
+
+    /// A cancelled system capture can outlive its panel. Do not start even a new
+    /// enlargement until it actually returns. Only the tracker can spend a deadline.
+    func startZoomIfDue(at now: TimeInterval, _ start: () -> Task<Void, Never>?) {
+        guard !zoomBusy, let deadline = zoomDeadline, now >= deadline else { return }
+        zoomDeadline = nil
+        zoomBusy = true
+        let current = isCurrent(zoom: true)
+        guard let task = start() else { zoomBusy = false; return }
+        if current() { zoomCapture = task } else { task.cancel() }
+        Task { @MainActor [weak self] in
+            await task.value
+            self?.zoomCapture = nil
+            self?.zoomBusy = false
+        }
     }
 
     func cancelZoom() {

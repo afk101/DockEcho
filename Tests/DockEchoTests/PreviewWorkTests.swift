@@ -21,7 +21,8 @@ final class PreviewWorkTests: XCTestCase {
         let batch = Task { @MainActor in }, zoom = Task { @MainActor in }
         work.pendingShow = show
         work.pendingCapture = batch
-        work.zoomCapture = zoom
+        work.zoomDeadline = 0
+        work.startZoomIfDue(at: 0) { zoom }
         work.zoomDeadline = PreviewZoomConstants.delay
         let old = work.isCurrent(), oldZoom = work.isCurrent(zoom: true)
         privacy.setAppMode(.titlesOnly, for: "org.sample.other")
@@ -44,7 +45,8 @@ final class PreviewWorkTests: XCTestCase {
         work.pendingShow = show
         let capture = Task { @MainActor in }, zoom = Task { @MainActor in }
         work.pendingCapture = capture
-        work.zoomCapture = zoom
+        work.zoomDeadline = 0
+        work.startZoomIfDue(at: 0) { zoom }
         let query = work.isCurrent(), enlargement = work.isCurrent(zoom: true)
         preferences.scope = .all
         XCTAssertTrue(query() && enlargement())
@@ -100,7 +102,8 @@ final class PreviewWorkTests: XCTestCase {
         // These inert tasks cannot run until this synchronous main-actor test returns.
         let batch = Task { @MainActor in }, zoom = Task { @MainActor in }
         work.pendingCapture = batch
-        work.zoomCapture = zoom
+        work.zoomDeadline = 0
+        work.startZoomIfDue(at: 0) { zoom }
         let thumbnailTicket = work.isCurrent(), zoomTicket = work.isCurrent(zoom: true)
         XCTAssertTrue(thumbnailTicket() && zoomTicket())
         privacy.excludeDisplay(S.right.id, true)
@@ -114,6 +117,42 @@ final class PreviewWorkTests: XCTestCase {
         XCTAssertFalse(thumbnailTicket())
         XCTAssertFalse(zoomTicket())
         XCTAssertTrue(privacy.policy().allowsSource(S.right.frame))
+    }
+
+    @MainActor func testSlowZoomNeverStacksOrReplaysAfterSwitchAndReopen() async {
+        var release: CheckedContinuation<Void, Never>?
+        let started = expectation(description: "capture already submitted")
+        let slow = Task { @MainActor in
+            await withCheckedContinuation { release = $0; started.fulfill() }
+        }
+        let first = work.isCurrent(zoom: true)
+        work.zoomDeadline = 1
+        work.startZoomIfDue(at: 0.99) { XCTFail("dwell not met"); return nil }
+        work.startZoomIfDue(at: 1) { slow }
+        XCTAssertNil(work.zoomDeadline)
+        await fulfillment(of: [started], timeout: 1)
+        guard let release else { return }
+        work.cancelZoom()
+        XCTAssertTrue(slow.isCancelled)
+        XCTAssertFalse(first())
+        work.zoomDeadline = 2
+        work.startZoomIfDue(at: 2) { XCTFail("next tile raced a cancelled capture"); return nil }
+        work.hideNow()
+        work.zoomDeadline = 3
+        for tick in 3...30 {
+            work.startZoomIfDue(at: Double(tick)) { XCTFail("reopen must still wait"); return nil }
+        }
+        release.resume()
+        await slow.value
+        var starts = 0
+        let limit = ProcessInfo.processInfo.systemUptime + 1
+        while starts == 0 && ProcessInfo.processInfo.systemUptime < limit {
+            await Task.yield()
+            work.startZoomIfDue(at: 31) { starts += 1; return nil }
+        }
+        XCTAssertEqual(starts, 1)
+        XCTAssertNil(work.zoomDeadline)
+        work.startZoomIfDue(at: 60) { XCTFail("no queued ticks after a failed start"); return nil }
     }
 
     func testZoomLifetimeIsShorterThanPanelLifetimeAndMirrorChangesInvalidateBoth() {

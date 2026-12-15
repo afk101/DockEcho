@@ -536,9 +536,11 @@ final class PreviewController {
             work.zoomDeadline = now + PreviewZoomConstants.delay
             return
         }
-        guard let deadline = work.zoomDeadline, now >= deadline else { return }
-        work.zoomDeadline = nil
-        work.zoomCapture = request([tile.info], size: PreviewZoomConstants.maxSide, zoom: true) {
+        work.startZoomIfDue(at: now) { enlarge(tile) }
+    }
+
+    private func enlarge(_ tile: PreviewTileView) -> Task<Void, Never>? {
+        request([tile.info], size: PreviewZoomConstants.maxSide, zoom: true) {
             [weak self, weak tile] _, image in
             guard let self, let tile, self.zoomTarget === tile, self.zoomTile(at: self.mouseLocation()) === tile,
                   let region = self.placement?.region else { return }
