@@ -104,11 +104,18 @@ final class SettingsSuiteTests: XCTestCase {
                 try edit(0)
                 XCTAssertTrue(reader.bool(forKey: AppShortcutConstants.enabledKey))
             case .previews:
-                try edit(1)
+                // Additional preview options can move the pair switch without
+                // changing its meaning. Exercise the requested row, not its neighbor.
+                func editPreview(_ key: String, initiallyOn: Bool = false) throws {
+                    let item = try XCTUnwrap(SettingsSearchIndex.item(key))
+                    let toggle = try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch, key)
+                    try edit(XCTUnwrap(toggles.firstIndex(of: toggle)), initiallyOn: initiallyOn)
+                }
+                XCTAssertEqual(toggles.count, 8)
+                try editPreview("skip-single")
                 XCTAssertTrue(settings.previews.skipSingle)
-                XCTAssertEqual(toggles.count, 7)
-                try edit(4)
-                try edit(5, initiallyOn: true)
+                try editPreview("pins")
+                try editPreview("pins-on-copies", initiallyOn: true)
                 XCTAssertTrue(reader.windowPinsEnabled)
                 XCTAssertFalse(reader.windowPinsOnCopies)
                 let side = try XCTUnwrap(pickers.last)
@@ -116,7 +123,7 @@ final class SettingsSuiteTests: XCTestCase {
                     XCTAssertFalse(side.isEnabled)
                     XCTAssertEqual(side.titleOfSelectedItem, "右侧")
                 }
-                try edit(6)
+                try editPreview("pair")
                 XCTAssertTrue(side.isEnabled)
                 if !reopening {
                     let options = try XCTUnwrap(side.menu)
