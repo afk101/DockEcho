@@ -310,6 +310,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             return item.key == prefix + ShelfTintDefaults.colorKey ? "请在“底板着色”中选择“自选颜色”。"
                 : "请先选择“系统强调色”或“自选颜色”。"
         case DockMagnification.searchKey: return "要调整放大倍数，请先在“悬停放大”中选择“自定”。"
+        case NotificationBadgeMode.searchKey: return "请先在“\(target.title)”中选择“\(NotificationBadgeMode.dot.label)”。"
         case "overlap": return "要调整自动隐藏，请先关闭“窗口重叠时隐藏”。"
         case "layout": return "要调整缩略图大小，请先切换到自动或缩略图布局。"
         case "global-pins": return "请先选择或新建工具集。"

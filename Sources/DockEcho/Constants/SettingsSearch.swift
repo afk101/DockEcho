@@ -115,6 +115,8 @@ enum SettingsSearchIndex {
             "镜像全部 本屏运行项 \(DisplayPreferenceConstants.hideUnpinnedTitle)运行项 不显示未固定运行项 只留固定应用")
         add(RecentAppMode.searchKey, .displays, display, RecentAppMode.title, "本屏 隐藏最近应用 跟随系统 最近使用的应用 程序坞")
         add(NotificationBadgeMode.searchKey, .displays, display, NotificationBadgeMode.title, NotificationBadgeMode.aliases)
+        add(NotificationBadgeMode.systemDotKey, .displays, display, NotificationBadgeMode.systemDotTitle,
+            "符号角标 系统程序坞 未读圆点 \(DockBadgeConstants.systemDot)", after: NotificationBadgeMode.searchKey)
         add("running-exclusions", .displays, display, RunningExclusionDefaults.title, "逐屏隐藏运行应用 本屏 排除")
         add("add-running-exclusion", .displays, display, RunningExclusionDefaults.addLabel, "添加应用", after: "running-exclusions")
         add("position", .displays, display, "位置", "左侧 底部 右侧")

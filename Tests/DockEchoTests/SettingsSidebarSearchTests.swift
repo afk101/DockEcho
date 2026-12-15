@@ -794,6 +794,40 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults), DisplayPreferences())
     }
 
+    func testSystemDotSearchRequiresDotModeAndRemembersOnlyThisDisplay() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "工作屏", frame: .zero)
+        let b = DisplayChoice(id: UUID().uuidString, name: "副屏", frame: .zero)
+        screen.owner.connectedDisplays = { [a, b] }
+        let item = try XCTUnwrap(SettingsSearchIndex.results(for: "包括系统圆点").first)
+        let parent = try screen.find(item.title, at: NotificationBadgeMode.searchKey, page: .displays, in: f)
+        XCTAssertEqual((parent.control as? NSPopUpButton)?.titleOfSelectedItem, "数字")
+        try screen.ui.choose("仅圆点")
+        let row = try screen.find("系统圆点", at: item.key, page: .displays, in: f)
+        let control = try XCTUnwrap(row.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === control)
+        XCTAssertEqual(control.state, .off)
+        try screen.key(" ", 49)
+        XCTAssertEqual(control.state, .on)
+        for mode in ["隐藏", "数字"] {
+            try screen.ui.choose(mode)
+            XCTAssertNil(SettingsSearchLocation(item, in: screen.content))
+            let target = try screen.find(item.title, at: NotificationBadgeMode.searchKey, page: .displays, in: f)
+            XCTAssertEqual((target.control as? NSPopUpButton)?.titleOfSelectedItem, mode)
+        }
+        try screen.ui.choose("仅圆点")
+        let restored = try screen.find("符号角标", at: item.key, page: .displays, in: f)
+        XCTAssertEqual((restored.control as? NSSwitch)?.state, .on)
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults),
+                       DisplayPreferences(notificationBadge: .dot, includeSystemDots: true))
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + b.id))
+        try screen.ui.click("恢复此屏默认设置")
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults), DisplayPreferences())
+    }
+
     func testDisconnectedDisplayPausesEditsAndSearchRevealsTheOnlinePicker() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

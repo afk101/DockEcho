@@ -447,6 +447,11 @@ struct DisplaySettingsPage: View {
         recentAppsRow(profile.recentApps)
         Divider()
         notificationBadgeRow(profile.notificationBadge)
+        if model.profile.notificationBadge == .dot {
+            SettingsToggle(NotificationBadgeMode.systemDotTitle, detail: NotificationBadgeMode.systemDotDetail,
+                           isOn: profile.includeSystemDots)
+                .padding(.leading, SettingsWindowLayout.rowInset)
+        }
         Divider()
         SettingsRow("位置") {
             Picker("位置", selection: profile.orientation) {
@@ -721,7 +726,7 @@ struct DisplaySettingsPage: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .frame(width: DisplayPreferenceConstants.displayPickerWidth)
-            .accessibilityHint("系统程序坞有非零数字时才显示圆点。不改变系统通知设置。")
+            .accessibilityHint("仅圆点默认只提示非零数字。不改变系统通知设置。")
         }
         .environment(\.settingsSearchPage, nil)
         .settingsSearchTarget(NotificationBadgeMode.searchKey)

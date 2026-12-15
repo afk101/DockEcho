@@ -296,8 +296,10 @@ running icons still follow their own rules, even for the same app. **跟随系�
 This does not clear history or change the system Dock or other copies.
 
 Under **显示器与外观 → 显示器**, select a display and set **本屏通知角标** to
-**数字** (default), **仅圆点** or **隐藏**. The dot requires a nonzero numeric
-badge on the real Dock. Only the upper-right badge on this copy changes.
+**数字** (default), **仅圆点** or **隐藏**. By default, **仅圆点** shows a dot
+only for nonzero counts. Turn on **包括系统圆点** to also show a dot when the
+app’s entire badge on the native Dock is **•**. This choice stays on this Mac
+for that display and applies only in **仅圆点**. Only the upper-right badge changes.
 Reading badges needs Accessibility. Presentation protection hides them on all copies.
 
 In **显示器与外观 → 固定工具集**, enable custom pin sets, create a set and add local apps.
@@ -621,7 +623,7 @@ Supported settings:
   with a fade in/out
 - Launch animation (`launchanim`, bouncing icon)
 - Indicators for running apps (`show-process-indicators`)
-- Numeric badges on application icons (requires Accessibility access to read the real Dock)
+- Numeric badges and optional **•** badges on app icons (requires Accessibility access)
 - Recent apps (`show-recents`) and "show only open applications" (`static-only`)
 - Pinned apps, spacers (`spacer-tile`), folders/files (`persistent-others`), Trash
 

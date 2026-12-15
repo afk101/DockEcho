@@ -51,6 +51,9 @@ final class SettingsSearchTargetTests: XCTestCase {
                     try chooseSecondSegment(ShelfEditor.scopeKey)
                     try chooseSecondSegment(ShelfEditor.modeKey)
                 }
+                if item.key == NotificationBadgeMode.systemDotKey {
+                    try ui.choose(NotificationBadgeMode.dot.label)
+                }
                 guard let location = SettingsSearchLocation(item, in: content) else {
                     XCTFail("Missing: \(item.id) \(item.label)")
                     continue
