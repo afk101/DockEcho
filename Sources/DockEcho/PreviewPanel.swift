@@ -121,19 +121,25 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
               mode: PreviewMode, size: PreviewSize, pinMenu: PreviewPinMenu? = nil,
               preparePair: WindowPairController.Prepare? = nil,
               tileUndoTicket: ((WindowInfo) -> UInt?)? = nil,
-              minimizeVisibility: PreviewMinimizeVisibility? = nil, choosing: Bool = false) -> NSSize {
+              minimizeVisibility: PreviewMinimizeVisibility? = nil, choosing: Bool = false,
+              crossDisplayOriginalFirst: (WindowInfo) -> Bool? = { _ in nil }) -> NSSize {
         clear()
         self.available = available
         self.size = size
         header.stringValue = choosing ? MouseShortcutConstants.chooseHeader + C.captionSeparator + appName : appName
         header.toolTip = appName
+        let actions = groups.flatMap(\.windows).map { choosing ? nil : crossDisplayOriginalFirst($0) }
+        let slots = IndexSet(actions.indices.filter { actions[$0] != nil })
         let layout = WindowPreviewLayout(counts: groups.map { $0.windows.count }, available: available,
-                                         mode: mode, size: size)
+                                         mode: mode, size: size, actions: slots)
         isList = layout.isList
+        var index = 0
         self.groups = groups.map { group in
             group.windows.map { info in
                 let tile = PreviewTileView(info: info, display: group.label, placeholder: placeholder,
-                                           isList: isList, minimizeVisibility: minimizeVisibility, choosing: choosing)
+                                           isList: isList, minimizeVisibility: minimizeVisibility, choosing: choosing,
+                                           crossDisplayOriginalFirst: actions[index])
+                index += 1
                 tile.onMinimizeReveal = onMinimizeReveal
                 tile.onSelect = { [weak self, weak tile] option in
                     guard let self, let tile, tile.superview === self.document else { return }
@@ -169,8 +175,9 @@ final class PreviewContentView: NSVisualEffectView, NSMenuDelegate {
             return kept.isEmpty ? nil : kept
         }
         guard !isEmpty else { return .zero }
+        let actions = groups.joined().enumerated().compactMap { $1.hasCrossDisplayActions ? $0 : nil }
         let layout = WindowPreviewLayout(counts: groups.map(\.count), available: available,
-                                         mode: isList ? .list : .thumbnails, size: size)
+                                         mode: isList ? .list : .thumbnails, size: size, actions: IndexSet(actions))
         apply(layout)
         return layout.panelSize
     }

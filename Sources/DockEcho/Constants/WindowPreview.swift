@@ -117,6 +117,8 @@ extension PreviewPanelConstants {
     static let fallbackSide: CGFloat = 60
     static let buttonSide: CGFloat = 24
     static let buttonGap: CGFloat = 4
+    static let actionRow: CGFloat = buttonSide + buttonGap
+    static let actionPadding: CGFloat = 12
     static let minimizeCheckInterval: TimeInterval = 0.5
     static let titleHeight: CGFloat = 18
     static let captionSeparator = " · "

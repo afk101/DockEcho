@@ -54,33 +54,45 @@ struct WindowPreviewLayout {
     let tiles: [NSRect]
     let separators: [CGFloat]
 
-    init(counts: [Int], available: NSSize, mode: PreviewMode, size: PreviewSize) {
+    init(counts: [Int], available: NSSize, mode: PreviewMode, size: PreviewSize, actions: IndexSet = []) {
         let width = available.width - 2 * C.padding - C.scrollGutter
         let height = available.height - C.header - C.padding
         // Reserve room for a non-overlay scrollbar too. Never clip a trailing action button.
         let tileWidth = min(CGFloat(size.rawValue), width)
         let tileHeight = C.tileFooter + C.tileInset + ((tileWidth - 2 * C.tileInset) * C.imageRatio).rounded()
         let columns = min(counts.max() ?? 1, max(1, Int((width + C.tileGap) / (tileWidth + C.tileGap))))
-        let rows = counts.reduce(0) { $0 + ($1 + columns - 1) / columns }
-        let gridHeight = CGFloat(rows) * tileHeight + CGFloat(rows - counts.count) * C.rowGap
-            + CGFloat(counts.count - 1) * C.groupGap
+        // Count the extra line only on rows that have an action. A local group must not
+        // grow just because a window on another display offers a second choice.
+        typealias Row = (count: Int, gap: CGFloat, extra: CGFloat)
+        func rows(_ columns: Int) -> [Row] {
+            var rows = [Row]()
+            var start = 0
+            for count in counts {
+                for offset in stride(from: 0, to: count, by: columns) {
+                    let n = min(columns, count - offset)
+                    let gap = start == 0 ? 0 : (offset == 0 ? C.groupGap : C.rowGap)
+                    rows.append((n, gap, actions.intersects(integersIn: start..<(start + n)) ? C.actionRow : 0))
+                    start += n
+                }
+            }
+            return rows
+        }
+        let grid = rows(columns)
+        let gridHeight = grid.reduce(CGFloat.zero) { $0 + $1.gap + tileHeight + $1.extra }
         let crowded = counts.reduce(0, +) > C.maxAutomaticTiles || gridHeight > height
             || tileWidth < CGFloat(PreviewSize.small.rawValue)
         isList = mode == .list || (mode == .automatic && crowded)
         let perRow = isList ? 1 : columns
-        let itemHeight = isList ? C.listHeight : min(tileHeight, height)
         let itemWidth = isList ? min(width, C.listWidth) : tileWidth
         var frames = [NSRect]()
         var lines = [CGFloat]()
         var y: CGFloat = 0
-        for count in counts {
-            if !frames.isEmpty {
-                lines.append(y + C.groupGap / 2)
-                y += C.groupGap
-            }
-            for index in 0..<count {
-                let column = index % perRow
-                if column == 0 && index > 0 { y += itemHeight + C.rowGap }
+        for row in isList ? rows(1) : grid {
+            if row.gap == C.groupGap { lines.append(y + C.groupGap / 2) }
+            y += row.gap
+            let body = isList ? C.listHeight : max(C.listHeight, min(tileHeight, height - row.extra))
+            let itemHeight = body + row.extra
+            for column in 0..<row.count {
                 frames.append(NSRect(x: CGFloat(column) * (itemWidth + C.tileGap), y: y,
                                      width: itemWidth, height: itemHeight))
             }
