@@ -14,6 +14,9 @@ final class NotificationBadgePreferencesTests: XCTestCase {
         }
         XCTAssertEqual(try decoded(), expected)
         XCTAssertEqual(try decoded().notificationBadge, .number)
+        XCTAssertFalse(try decoded().includeSystemDots)
+        record["includeSystemDots"] = "true"
+        XCTAssertFalse(try decoded().includeSystemDots)
         expected.notificationBadge = .hidden
         for unknown in ["future-mode", 1, false] as [Any] {
             record["notificationBadge"] = unknown
@@ -26,15 +29,18 @@ final class NotificationBadgePreferencesTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let portable = SettingsArchive(defaults: defaults).items
-        DisplayPreferences(notificationBadge: .dot).save(for: "A", defaults: defaults)
+        DisplayPreferences(notificationBadge: .dot, includeSystemDots: true).save(for: "A", defaults: defaults)
         DisplayPreferences(notificationBadge: .hidden).save(for: "B", defaults: defaults)
         let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
         XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: reopened).notificationBadge, .dot)
+        XCTAssertTrue(DisplayPreferences.load(for: "A", defaults: reopened).includeSystemDots)
+        XCTAssertFalse(DisplayPreferences.load(for: "B", defaults: reopened).includeSystemDots)
         XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: reopened).notificationBadge, .hidden)
         XCTAssertEqual(SettingsArchive(defaults: reopened).items, portable)
         DisplayPreferences().save(for: "A", defaults: reopened)
         XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + "A"))
         XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: defaults).notificationBadge, .number)
+        XCTAssertFalse(DisplayPreferences.load(for: "A", defaults: defaults).includeSystemDots)
         XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: defaults).notificationBadge, .hidden)
     }
 }

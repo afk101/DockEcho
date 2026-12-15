@@ -96,6 +96,47 @@ final class NotificationBadgeControllerTests: XCTestCase {
         icons.resetHover()
     }
 
+    func testSystemDotReprojectsCachedLabelOnOneScreenAndClearsWithTheSource() throws {
+        _ = NSApplication.shared
+        let first = try XCTUnwrap(NSScreen.screens.first)
+        let key = ScreenGeometry.displayKey(first)
+        let source = BadgeSource()
+        var copies = [CGDirectDisplayID: DockWindow]()
+        let host = DockController(realDock: source, defaults: defaults, cover: source) { copies[$0.displayID] = $0 }
+        defer { host.copiesHidden = true }
+        var profile = DisplayPreferences(notificationBadge: .dot)
+        for screen in NSScreen.screens { profile.save(for: ScreenGeometry.displayKey(screen), defaults: defaults) }
+        host.observeDisplayPreferences()
+        host.applyDockSnapshot(DockSettings(), items: [item])
+        let window = try XCTUnwrap(copies[ScreenGeometry.displayID(first)])
+        let layer = try tile(window)
+        let plain = try pixels(window)
+        source.label = "•"
+        host.refreshBadges()
+        XCTAssertEqual(try pixels(window), plain)
+        let others = copies.values.filter { $0 !== window }
+        let previous = try others.map { try tile($0).contents as AnyObject? }
+        profile.includeSystemDots = true
+        profile.save(for: key, defaults: defaults)
+        let dot = try pixels(window)
+        XCTAssertNotEqual(dot, plain)
+        for (index, other) in others.enumerated() {
+            XCTAssertTrue(try tile(other).contents as AnyObject? === previous[index])
+        }
+        profile.includeSystemDots = false
+        profile.save(for: key, defaults: defaults)
+        XCTAssertEqual(try pixels(window), plain)
+        XCTAssertTrue(try tile(window) === layer)
+        XCTAssertEqual(source.reads, 1)
+        profile.includeSystemDots = true
+        profile.save(for: key, defaults: defaults)
+        for label in ["0", "3 条", "99+", "•", nil] {
+            source.label = label
+            host.refreshBadges()
+            XCTAssertEqual(try pixels(window), label == "99+" || label == "•" ? dot : plain)
+        }
+    }
+
     func testLateReadAfterProtectionAndLateDeliveryToRemovedCopyCannotRestoreBadge() throws {
         _ = NSApplication.shared
         let first = try XCTUnwrap(NSScreen.screens.first)

@@ -102,13 +102,13 @@ final class RealDockWatcher {
                                   orientation: DockSettings.load().orientation)))
     }
 
-    /// Only the numeric status of an application tile is a count to mirror.
+    /// 保留应用图标的原始数字或精确圆点，让各屏按自己的设置决定是否显示。
     func badgeLabels() -> [String: String] {
         guard let list else { return [:] }
         var labels: [String: String] = [:]
         for item in AX.children(list) {
             guard let label = AX.string(item, DockBadgeConstants.statusLabelAttribute),
-                  label.range(of: DockBadgeConstants.countPattern, options: .regularExpression) != nil,
+                  IconBadge(dockLabel: label) != nil,
                   AX.string(item, kAXSubroleAttribute) == kAXApplicationDockItemSubrole,
                   let url = AX.url(item) else { continue }
             labels[DockModel.appID(for: url)] = label

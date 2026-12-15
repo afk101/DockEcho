@@ -397,11 +397,14 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     /// Swap only the changed icon bitmaps; keep hover, magnification and bounce intact.
-    func updateBadges(_ values: [String: String], mode: NotificationBadgeMode = .number) {
+    func updateBadges(_ values: [String: String], mode: NotificationBadgeMode = .number,
+                      includeSystemDots: Bool = NotificationBadgeMode.defaultIncludeSystemDots) {
         // 系统源同时提供路径和应用标识。只要有路径，就不能回退到可能属于另一个安装的标识。
         let labels = defaults.presentationProtected || mode == .hidden ? [:] : values
         let paths = labels.filter { $0.key.hasPrefix("/") }
-        let marks = (paths.isEmpty ? labels : paths).compactMapValues(mode.badge(for:))
+        let marks = (paths.isEmpty ? labels : paths).compactMapValues {
+            mode.badge(for: $0, includeSystemDots: includeSystemDots)
+        }
         guard marks != badges else { return }
         let old = badges
         badges = marks

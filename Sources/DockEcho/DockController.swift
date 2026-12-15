@@ -208,9 +208,10 @@ final class DockWindow: NSPanel {
         root.updateShelfStyle(style)
     }
 
-    func updateBadges(_ labels: [String: String], mode: NotificationBadgeMode = .number) {
+    func updateBadges(_ labels: [String: String], mode: NotificationBadgeMode = .number,
+                      includeSystemDots: Bool = NotificationBadgeMode.defaultIncludeSystemDots) {
         guard !badgesRetired else { return }
-        root.icons.updateBadges(labels, mode: mode)
+        root.icons.updateBadges(labels, mode: mode, includeSystemDots: includeSystemDots)
     }
 
     func retireBadges() {
@@ -624,6 +625,7 @@ final class DockController: ObservableObject {
         for (id, profile) in profiles {
             guard var old = previous[id], old.key == profile.key else { return false }
             old.preferences.notificationBadge = profile.preferences.notificationBadge
+            old.preferences.includeSystemDots = profile.preferences.includeSystemDots
             old.preferences.shelf = profile.preferences.shelf
             if old.preferences != profile.preferences {
                 old.preferences.orientation = profile.preferences.orientation
@@ -643,8 +645,12 @@ final class DockController: ObservableObject {
                 relayout.insert(id)
             }
         }
-        for (id, profile) in profiles where previous[id]?.preferences.notificationBadge != profile.preferences.notificationBadge {
-            windows[id]?.updateBadges(badgeLabels, mode: profile.preferences.notificationBadge)
+        for (id, profile) in profiles {
+            let old = previous[id]?.preferences
+            if old?.notificationBadge != profile.preferences.notificationBadge ||
+                old?.includeSystemDots != profile.preferences.includeSystemDots {
+                updateBadges(on: id)
+            }
         }
         updateShelves(from: previous, oldStyle: oldStyle)
         if !relayout.isEmpty {
@@ -808,6 +814,12 @@ final class DockController: ObservableObject {
         windows.values.forEach { $0.updateBadges([:]) }
     }
 
+    private func updateBadges(on id: CGDirectDisplayID) {
+        let preferences = profiles[id]?.preferences
+        windows[id]?.updateBadges(badgeLabels, mode: preferences?.notificationBadge ?? .hidden,
+                                  includeSystemDots: preferences?.includeSystemDots == true)
+    }
+
     func refreshBadges() {
         guard !privacy.presentationProtected, !changingScreens else { return }
         let generation = badgeGeneration
@@ -815,9 +827,7 @@ final class DockController: ObservableObject {
         // 读取期间可能先进入又退出演示保护，或移除副本，旧样本不能补回。
         guard generation == badgeGeneration, labels != badgeLabels else { return }
         badgeLabels = labels
-        for (id, window) in windows {
-            window.updateBadges(labels, mode: profiles[id]?.preferences.notificationBadge ?? .hidden)
-        }
+        for id in windows.keys { updateBadges(on: id) }
     }
 
     private func cancelWindowRead() {
@@ -1163,7 +1173,7 @@ final class DockController: ObservableObject {
                 windows[id] = window
             }
             if isNew || refreshExisting, let window = windows[id] {
-                window.updateBadges(badgeLabels, mode: profiles[id]?.preferences.notificationBadge ?? .hidden)
+                updateBadges(on: id)
                 layout(window, on: screen)
                 present(window)
             }

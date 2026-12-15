@@ -55,6 +55,18 @@ final class NotificationBadgeViewTests: XCTestCase {
         }
     }
 
+    func testSymbolUsesTheExactAppPathAndCannotMarkAFolder() throws {
+        let folder = DockItem(id: "folder", url: app.url, name: "文件夹", isRunning: false, kind: .folder)
+        let view = icons([app, folder])
+        let layers = try tiles(view)
+        let plain = try layers.map(image)
+        view.updateBadges([app.id: "•", "/other.app": "•"], mode: .dot, includeSystemDots: true)
+        XCTAssertTrue(try image(layers[0]) === plain[0])
+        view.updateBadges([app.url.path: "•"], mode: .dot, includeSystemDots: true)
+        XCTAssertFalse(try image(layers[0]) === plain[0])
+        XCTAssertTrue(try image(layers[1]) === plain[1])
+    }
+
     func testFinalStateOnlyChangesTheApplicationBitmap() throws {
         defaults.set(true, forKey: FileTrayConstants.enabledKey)
         let tray = try XCTUnwrap(DockModel.fileTrayItem(defaults: defaults))

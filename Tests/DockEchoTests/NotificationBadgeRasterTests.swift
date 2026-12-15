@@ -18,6 +18,21 @@ final class NotificationBadgeRasterTests: XCTestCase {
         }
     }
 
+    func testOnlyAnExactSystemDotOptsInAndNeverBecomesANumber() {
+        XCTAssertEqual(IconBadge(dockLabel: "•"), .dot)
+        for mode in NotificationBadgeMode.allCases {
+            XCTAssertNil(mode.badge(for: "•"))
+            XCTAssertEqual(mode.badge(for: "•", includeSystemDots: true), mode == .dot ? .dot : nil)
+            for label in ["0", "００+", "99+", "1,284", "۳٬۴۵۶"] {
+                XCTAssertEqual(mode.badge(for: label, includeSystemDots: true), mode.badge(for: label))
+            }
+            for invalid in ["", "• ", " •", "•\n", "•\u{FE0F}", "••", "•1", "·", "●", "∙", "3 条"] {
+                XCTAssertNil(IconBadge(dockLabel: invalid))
+                XCTAssertNil(mode.badge(for: invalid, includeSystemDots: true))
+            }
+        }
+    }
+
     @MainActor func testDotIsRedWithAContrastingRimInsideTheTopRightBand() throws {
         _ = NSApplication.shared
         let item = DockItem(id: TrashMenuConstants.finderID, url: TrashMenuConstants.finderURL,
@@ -94,6 +109,9 @@ final class NotificationBadgeRasterTests: XCTestCase {
                         let image = try composite(tile, pixels: Int(size * scale))
                         let red = redPixels(in: image)
                         XCTAssertEqual(red > 0, mode != .hidden, "\(edge), \(size) @\(scale)x, \(mode)")
+                        window.updateBadges([item.url.path: "•"], mode: mode, includeSystemDots: true)
+                        let symbol = try composite(tile, pixels: Int(size * scale))
+                        XCTAssertEqual(redPixels(in: symbol), mode == .dot ? red : 0, "\(edge), \(size) @\(scale)x, \(mode)")
                         XCTAssertTrue(tile.sublayers?.first === count)
                         XCTAssertTrue(tile.animationKeys()?.isEmpty ?? true)
                     }

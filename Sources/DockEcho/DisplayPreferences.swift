@@ -26,6 +26,7 @@ struct DisplayPreferences: Codable, Equatable {
     var hidesRunningApps = RunningExclusionDefaults.enabled
     var excludedRunningAppIDs = Set<String>()
     var notificationBadge = NotificationBadgeMode.defaultValue
+    var includeSystemDots = NotificationBadgeMode.defaultIncludeSystemDots
     var shelf: DisplayShelf?
 
     var magnificationFactor: CGFloat { CGFloat(magnificationPercent) / 100 }
@@ -141,6 +142,8 @@ extension DisplayPreferences {
         if values.contains(.notificationBadge) {
             notificationBadge = (try? values.decode(NotificationBadgeMode.self, forKey: .notificationBadge)) ?? .hidden
         }
+        includeSystemDots = (try? values.decode(Bool.self, forKey: .includeSystemDots))
+            ?? NotificationBadgeMode.defaultIncludeSystemDots
     }
 }
 

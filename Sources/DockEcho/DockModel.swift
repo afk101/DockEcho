@@ -311,13 +311,24 @@ enum DockModel {
 /// 缓存和副本只比较最终画面。圆点不携带原数字，隐藏没有角标。
 enum IconBadge: Equatable {
     case number(String), dot
+
+    /// 原样识别系统符号和数字，不裁剪文本，也不把圆点当作计数。
+    init?(dockLabel: String) {
+        if dockLabel == DockBadgeConstants.systemDot {
+            self = .dot
+        } else if dockLabel.range(of: DockBadgeConstants.countPattern, options: .regularExpression) != nil {
+            self = .number(dockLabel)
+        } else {
+            return nil
+        }
+    }
 }
 
 extension NotificationBadgeMode {
-    func badge(for label: String) -> IconBadge? {
-        guard self != .hidden, label.range(of: DockBadgeConstants.countPattern, options: .regularExpression) != nil
-        else { return nil }
-        if self == .number { return .number(label) }
+    func badge(for label: String, includeSystemDots: Bool = defaultIncludeSystemDots) -> IconBadge? {
+        guard self != .hidden, let source = IconBadge(dockLabel: label) else { return nil }
+        if source == .dot { return self == .dot && includeSystemDots ? .dot : nil }
+        if self == .number { return source }
         // 不转整数：保留分组、本地数字和末尾加号，也不受计数长度限制。
         return label.contains { ($0.wholeNumberValue ?? 0) > 0 } ? .dot : nil
     }
