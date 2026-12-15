@@ -82,6 +82,30 @@ struct SettingsToggle: View {
     }
 }
 
+/// The switch itself receives the keyboard focus and the accessible name after a search.
+struct SettingsSwitch: NSViewRepresentable {
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    func makeCoordinator() -> SettingsButton.Coordinator { .init() }
+
+    func makeNSView(context: Context) -> NSSwitch {
+        let control = NSSwitch()
+        control.target = context.coordinator
+        control.action = #selector(SettingsButton.Coordinator.press)
+        return control
+    }
+
+    func updateNSView(_ control: NSSwitch, context: Context) {
+        control.setAccessibilityLabel(title)
+        control.setAccessibilityHelp(detail)
+        control.isEnabled = context.environment.isEnabled
+        control.state = isOn ? .on : .off
+        context.coordinator.action = { [weak control] in isOn = control?.state == .on }
+    }
+}
+
 /// Keep the action and its accessibility label on the same native control.
 struct SettingsButton: NSViewRepresentable {
     let title: String

@@ -11,7 +11,8 @@ struct MouseSettingsPage: View {
                 MouseActionRow(.click)
                 Divider()
                 SettingsRow(MouseShortcutConstants.chooseTitle, detail: MouseShortcutConstants.chooseDetail) {
-                    WindowChoiceSwitch(enabled: $chooseWindow).fixedSize()
+                    SettingsSwitch(title: MouseShortcutConstants.chooseTitle, detail: MouseShortcutConstants.chooseDetail,
+                                   isOn: $chooseWindow).fixedSize()
                 }
                 .disabled(!previews)
                 Divider()
@@ -31,28 +32,6 @@ struct MouseSettingsPage: View {
                 MouseActionRow(.scrollDown)
             }
         }
-    }
-}
-
-/// The switch itself receives the keyboard focus and the accessible name after a search.
-private struct WindowChoiceSwitch: NSViewRepresentable {
-    @Binding var enabled: Bool
-
-    func makeCoordinator() -> SettingsButton.Coordinator { .init() }
-
-    func makeNSView(context: Context) -> NSSwitch {
-        let control = NSSwitch()
-        control.target = context.coordinator
-        control.action = #selector(SettingsButton.Coordinator.press)
-        control.setAccessibilityLabel(MouseShortcutConstants.chooseTitle)
-        control.setAccessibilityHelp(MouseShortcutConstants.chooseDetail)
-        return control
-    }
-
-    func updateNSView(_ control: NSSwitch, context: Context) {
-        control.isEnabled = context.environment.isEnabled
-        control.state = enabled ? .on : .off
-        context.coordinator.action = { [weak control] in enabled = control?.state == .on }
     }
 }
 
