@@ -944,6 +944,12 @@ final class IconsView: NSView, NSMenuDelegate {
         return isInActiveZone(convert(p, from: nil))
     }
 
+    func syncCoveredHover(atWindowPoint point: NSPoint) {
+        let p = convert(point, from: nil)
+        guard p != hoverPoint, browser == nil, !holdsShelfOpen, isInActiveZone(p) else { return }
+        trackHover(at: p)
+    }
+
     /// Ends the hover when the window stops taking the pointer (no mouseExited comes then).
     func endHover() {
         guard hovering else { return }

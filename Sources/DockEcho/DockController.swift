@@ -317,9 +317,16 @@ final class DockWindow: NSPanel {
     /// icons, bounce and labels): above the shelf, clicks must reach the windows below.
     func pointerTick(mouse: NSPoint) {
         guard isRevealed else { return }
-        let wants = frame.contains(mouse) && root.icons.wantsMouse(atWindowPoint: convertPoint(fromScreen: mouse))
+        let point = convertPoint(fromScreen: mouse)
+        let wants = frame.contains(mouse) && root.icons.wantsMouse(atWindowPoint: point)
+        let entering = ignoresMouseEvents && wants
         if ignoresMouseEvents == wants { ignoresMouseEvents = !wants }
-        if !wants { root.icons.endHover() }
+        guard wants else { root.icons.endHover(); return }
+        // 刚从穿透切回时，后续 mouseMoved 仍可能发给同屏底图。只补进入和移动，
+        // 翻页或隐私变化已重置的悬停不能靠静止的指针重新触发。
+        if placement.coversNative, entering || root.icons.hovering {
+            root.icons.syncCoveredHover(atWindowPoint: point)
+        }
     }
 
     private func elapsed(at now: Date) -> TimeInterval {
@@ -481,7 +488,12 @@ final class DockController: ObservableObject {
         self.privacy.presentationChanged.sink { [weak self] protected in
             self?.presentationChanged(protected)
         }.store(in: &privacyObservers)
-        self.cover.onVisibilityChange = { [weak self] in self?.syncMirrors(refreshExisting: false) }
+        self.cover.onVisibilityChange = { [weak self] in
+            guard let self else { return }
+            // 首帧到达前系统 Dock 可能已排入预览，不能留下它，也不能打断其他屏的副本。
+            if self.cover.coveredDisplay != nil, self.hoverSource == nil { self.dismissPreviews() }
+            self.syncMirrors(refreshExisting: false)
+        }
         self.cover.monitor { [weak self] in self?.coverRequest().region }
         self.cover.statusUpdates.removeDuplicates().assign(to: &$coverStatus)
     }
@@ -986,6 +998,9 @@ final class DockController: ObservableObject {
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
         guard panels.browser == nil, !privacy.presentationProtected, panels.dragWindows?.active != true,
               previews?.isChoosing != true, !MouseShortcuts.waitingForChoice else { return }
+        // 系统 Dock 被底图盖住后，AX 仍会在指针离开图标时重报选中项。
+        // 仅在实际覆盖期间忽略底下的事件，不能让它接管或关闭副本的预览。
+        if source == nil, let covered = cover.coveredDisplay, covered == realDock.dockDisplay { return }
         switch hover {
         case .app, .folder:
             if let hoverSource, hoverSource !== source { dismissPreviews() }

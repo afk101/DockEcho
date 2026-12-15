@@ -314,6 +314,7 @@ final class DisplayLifecycleTests: XCTestCase {
         XCTAssertFalse(panel.content.isTrackingMenu)
         dock.ready(true)
         try XCTUnwrap(copy).onHover?(.app(target))
+        dock.coveredDisplay = nil // The backing has left the screen, but the copy has not been retired yet.
         controller.routeHover(.app(target)) // native Dock now owns the pending preview
         seed()
         controller.copiesHidden = true
