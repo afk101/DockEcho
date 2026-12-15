@@ -165,13 +165,14 @@ final class IconsView: NSView, NSMenuDelegate {
     private weak var trackingMenu: NSMenu?
     private weak var pendingPin: CopyPinMenu?
     private weak var pendingSwap: CopyPinSwapMenu?
+    private weak var pendingOrder: NSMenuItem?
     private weak var pendingSettings: NSMenuItem?
     private var copyRetired = false
     private weak var tileMenu: NSMenu?
     private var moreIsCurrent: (() -> Bool)?
     private var dropIndex: Int?
     var holdsShelfOpen: Bool {
-        trackingMenu != nil || dropIndex != nil || (pages.overflows && (dragSequence != nil || mouseShortcuts.isPressed))
+        organizer != nil || trackingMenu != nil || dropIndex != nil || (pages.overflows && (dragSequence != nil || mouseShortcuts.isPressed))
     }
     private var dropIdentity: FileDragID?
     private var dropApplication: ApplicationTarget?
@@ -221,7 +222,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
         bounceObserver = NotificationCenter.default.addObserver(forName: .dockBounce, object: nil, queue: .main) { [weak self] note in
             guard let self, let id = note.object as? String,
-                  self.browser == nil, self.metrics.settings.launchAnimation,
+                  self.browser == nil, self.organizer == nil, self.metrics.settings.launchAnimation,
                   self.pageTiles.contains(where: { $0.id == id }) else { return }
             self.bounceStart[id] = Date()
             self.driver.start()
@@ -242,6 +243,8 @@ final class IconsView: NSView, NSMenuDelegate {
     // MARK: Configuration
 
     func suspendTipAndPaging() {
+        pendingOrder = nil
+        organizer?.dismiss()
         pendingSettings = nil
         guard pages.overflows else { suspendTip(); return }
         retireInteraction()
@@ -271,6 +274,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     private func retireInteraction(willPage: Bool = false) {
+        organizer?.invalidate()
         suspendTip()
         generation &+= 1
         pendingPin?.retire()
@@ -319,7 +323,9 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     func turnPage(to next: Int, browsing: Bool = false) {
-        guard canNavigate, next != page, pages.ranges.indices.contains(next) else { return }
+        guard next != page, pages.ranges.indices.contains(next) else { return }
+        organizer?.dismiss()
+        guard canNavigate else { return }
         let previous = generation
         if !browsing {
             browser?.dismiss()
@@ -357,6 +363,7 @@ final class IconsView: NSView, NSMenuDelegate {
         let oldScale = metrics.maxScale
         metrics = DockMetrics(settings: settings)
         guard oldScale != metrics.maxScale else { return }
+        organizer?.dismiss()
         hoverPoint = nil
         reportedArea = .zero
         suspendTip()
@@ -379,6 +386,7 @@ final class IconsView: NSView, NSMenuDelegate {
         relayout()
     }
 
+    var organizer: PinOrganizer? { panels.organizer?.icons === self ? panels.organizer : nil }
     var browser: CopyBrowser? { panels.browser?.icons === self ? panels.browser : nil }
     var increasedContrast: Bool { style.increaseContrast }
 
@@ -487,6 +495,9 @@ final class IconsView: NSView, NSMenuDelegate {
             if !self.badges.isEmpty && self.defaults.presentationProtected { self.updateBadges([:]) }
             if self.preferredMarks != (self.activeMark, self.runningMark) { self.updateActiveApp() }
             self.refreshTipMode()
+            if let pending = self.pendingOrder?.representedObject as? PinSetStore.CopyPinOrder,
+               self.pinOrder() != pending { self.pendingOrder = nil }
+            self.organizer?.checkPreferences()
         }
         updateActiveApp()
         refreshTipMode()
@@ -647,8 +658,17 @@ final class IconsView: NSView, NSMenuDelegate {
         relayout()
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if let window, window !== newWindow {
+            pendingOrder = nil
+            organizer?.dismiss()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func viewDidHide() {
         super.viewDidHide()
+        organizer?.dismiss()
         suspendTip()
     }
 
@@ -903,7 +923,7 @@ final class IconsView: NSView, NSMenuDelegate {
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
 
     override func mouseMoved(with event: NSEvent) {
-        guard browser == nil else { return }
+        guard browser == nil, organizer == nil else { return }
         let p = convert(event.locationInWindow, from: nil)
         // The window reaches far above the shelf (magnified icons, bounce, labels): only that
         // zone counts, as with the real Dock.
@@ -917,6 +937,7 @@ final class IconsView: NSView, NSMenuDelegate {
     /// Only a previously hovered copy resumes. Recompute the magnified geometry before
     /// checking whether a point above the new shelf still lies on an actual icon.
     func resumeHover(atWindowPoint point: NSPoint) {
+        guard organizer == nil else { return }
         let p = convert(point, from: nil)
         guard bounds.contains(p), !pageTiles.isEmpty else {
             reportHover(nil)
@@ -996,11 +1017,21 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if let organizer {
+            let point = convert(event.locationInWindow, from: nil)
+            return organizer.begin(event, at: point, index: index(at: point))
+        }
         onPress?()
         mouseShortcuts.begin(event, at: item(at: event))
     }
 
+    override func mouseDragged(with event: NSEvent) {
+        guard let organizer else { return super.mouseDragged(with: event) }
+        organizer.move(event, to: convert(event.locationInWindow, from: nil))
+    }
+
     override func mouseUp(with event: NSEvent) {
+        if let organizer { return organizer.end(event, at: convert(event.locationInWindow, from: nil)) }
         let index = index(at: convert(event.locationInWindow, from: nil))
         let hit = index.flatMap { actionItem(at: $0) }
         mouseShortcuts.end(event, at: hit.flatMap { canUseFolder($0) ? $0 : nil },
@@ -1014,6 +1045,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func otherMouseDown(with event: NSEvent) {
+        guard organizer == nil else { return }
         guard event.buttonNumber == MouseShortcutConstants.middleButton,
               MouseGesture.middleClick.action(in: mouseShortcuts.defaults) != .off,
               let item = item(at: event), item.kind == .app else { return super.otherMouseDown(with: event) }
@@ -1022,11 +1054,13 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func otherMouseUp(with event: NSEvent) {
+        guard organizer == nil else { return }
         guard event.buttonNumber == MouseShortcutConstants.middleButton else { return super.otherMouseUp(with: event) }
         mouseShortcuts.end(event, at: item(at: event), on: window?.screen, showPanel: activate)
     }
 
     override func scrollWheel(with event: NSEvent) {
+        guard organizer == nil else { return }
         let action = mouseShortcuts.scrollAction(event)
         guard action != .off, let item = item(at: event), item.kind == .app else {
             return super.scrollWheel(with: event)
@@ -1145,6 +1179,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        panels.organizer?.dismiss()
         guard !copyRetired, retiredDrag != sender.draggingSequenceNumber else { return [] }
         dragSequence = sender.draggingSequenceNumber
         let point = convert(sender.draggingLocation, from: nil)
@@ -1215,6 +1250,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func resetTileMenu() {
         pendingSwap?.retire()
+        pendingOrder = nil
         pendingSettings = nil
         moreIsCurrent = nil
         tileMenu?.discardPrivateItems()
@@ -1306,6 +1342,7 @@ final class IconsView: NSView, NSMenuDelegate {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        if let organizer, organizer.drag != nil { organizer.dismiss(); return nil }
         pendingPin?.retire()
         resetTileMenu()
         mouseShortcuts.interrupt()
@@ -1364,6 +1401,12 @@ final class IconsView: NSView, NSMenuDelegate {
         if item.kind == .app, let action = CopyPinMenu(in: menu, at: i, icons: self) {
             pendingPin = action
         }
+        if items[i].pin != nil, let order = pinOrder(), order.visible.contains(i) {
+            let row = add(PinOrderStyle.title, #selector(organizePins(_:)))
+            row.representedObject = order
+            row.toolTip = PinOrderStyle.help
+            pendingOrder = row
+        }
         if !copyRetired, items[i].pin != nil, let action = CopyPinSwapMenu(in: menu, at: i, icons: self) {
             pendingSwap = action
         }
@@ -1390,6 +1433,32 @@ final class IconsView: NSView, NSMenuDelegate {
             }
         }
         return menu
+    }
+
+    func pinOrder() -> PinSetStore.CopyPinOrder? {
+        guard !copyRetired, dragSequence == nil, panels.dragWindows?.active != true, panels.browser == nil,
+              let dock = window as? DockWindow, let key = dock.settingsDisplayKey?(),
+              let order = panels.pinSets.pinOrder(on: key, page: items[pageRange]),
+              dock.displayedPinSet == order.group.id else { return nil }
+        return order
+    }
+
+    func pinTrack(for order: PinSetStore.CopyPinOrder) -> PinDropTrack? {
+        guard pageRange == order.page, order.visible.allSatisfy({ visibleAppFrame(at: $0) != nil }) else { return nil }
+        return PinDropTrack(tiles: rects[order.visible], edge: metrics.orientation,
+                            shelf: shelf.intersection(visibleRect), spacing: metrics.spacing)
+    }
+
+    @objc private func organizePins(_ sender: NSMenuItem) {
+        guard sender === pendingOrder, sender.menu != nil, panels.organizer == nil,
+              let order = sender.representedObject as? PinSetStore.CopyPinOrder,
+              (window as? DockWindow)?.copyStatus == .shown, pinOrder() == order else { return }
+        pendingOrder = nil
+        pendingSwap?.retire()
+        prepareToBrowse()
+        guard let panel = PinOrganizer(icons: self, order: order) else { return }
+        panels.organizer = panel
+        panel.show()
     }
 
     @objc private func menuCopySettings(_ sender: NSMenuItem) {

@@ -9,6 +9,7 @@ final class DockPanels {
     weak var menuSearch: MenuSearchController?
     var showCopySettings: ((String) -> Void)?
     var browser: CopyBrowser?
+    var organizer: PinOrganizer?
     var dragWindows: DragWindowController?
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
         : FileTray(store: FileTrayStore(), defaults: defaults)
@@ -66,6 +67,7 @@ final class DockWindow: NSPanel {
     var onPlacementChange: (() -> Void)?
     var allowsShelf: ((ShelfFolder) -> Bool)?
     var settingsDisplayKey: (() -> String?)?
+    var displayedPinSet: UUID?
     var holdsPreview: (() -> Bool)?
     var onChooseWindow: ((DockItem, HoverTarget, @escaping () -> Void) -> Bool)?
 
@@ -306,6 +308,7 @@ final class DockWindow: NSPanel {
         waiting = nil
         ignoresMouseEvents = !revealed
         if !revealed {
+            root.icons.organizer?.dismiss()
             root.icons.browser?.dismiss()
             root.icons.resetHover()
         }
@@ -326,7 +329,8 @@ final class DockWindow: NSPanel {
     /// Called about 20 times per second. The window is taller than the shelf (room for magnified
     /// icons, bounce and labels): above the shelf, clicks must reach the windows below.
     func pointerTick(mouse: NSPoint) {
-        guard isRevealed else { return }
+        // 保持按下时的事件接收者，直到收到离区后的松手。
+        guard isRevealed, root.icons.organizer?.drag == nil else { return }
         let point = convertPoint(fromScreen: mouse)
         let wants = frame.contains(mouse) && root.icons.wantsMouse(atWindowPoint: point)
         let entering = ignoresMouseEvents && wants
@@ -1112,7 +1116,7 @@ final class DockController: ObservableObject {
 
     /// 只借用按键时已显示的这一个副本。后续按键既不重读指针，也不创建或唤出副本。
     func browseCopy(on id: CGDirectDisplayID, isCurrent: @escaping () -> Bool) {
-        guard panels.browser == nil, id != 0, let copy = windows[id], let icons = copy.visibleIcons else { return }
+        guard panels.organizer == nil, panels.browser == nil, id != 0, let copy = windows[id], let icons = copy.visibleIcons else { return }
         let screen = { [weak self, weak copy] () -> NSScreen? in
             guard let self, let copy, isCurrent(), !self.changingScreens, !self.copiesHidden,
                   !self.defaults.presentationProtected, self.panels.dragWindows?.active != true,
@@ -1155,7 +1159,7 @@ final class DockController: ObservableObject {
     }
 
     func routeHover(_ hover: DockHover, from source: DockWindow? = nil) {
-        guard panels.browser == nil, !privacy.presentationProtected, panels.dragWindows?.active != true,
+        guard panels.organizer == nil, panels.browser == nil, !privacy.presentationProtected, panels.dragWindows?.active != true,
               previews?.isChoosing != true, !MouseShortcuts.waitingForChoice else { return }
         // 系统 Dock 被底图盖住后，AX 仍会在指针离开图标时重报选中项。
         // 仅在实际覆盖期间忽略底下的事件，不能让它接管或关闭副本的预览。
@@ -1275,6 +1279,7 @@ final class DockController: ObservableObject {
                     self.routeHover(target, from: window)
                 }
                 window.onIconClick = { [weak self] in
+                    self?.panels.organizer?.dismiss()
                     self?.panels.browser?.dismiss()
                     self?.dismissPreviews()
                 }
@@ -1321,6 +1326,7 @@ final class DockController: ObservableObject {
         let id = ScreenGeometry.displayID(screen)
         guard let profile = profiles[id] else { return }
         let group = panels.pinSets.effective(for: profile.preferences)
+        window.displayedPinSet = group?.id
         let items = modelItems(for: group)
         let copy = DockModel.contents(items, on: profile.key, mode: profile.preferences.runningItems,
                                       sample: windowSample.latest, hiddenRunningIDs: profile.preferences.hiddenRunningIDs,
