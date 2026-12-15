@@ -41,11 +41,26 @@ struct PreviewSettingsPage: View {
                 SettingsRow(PreviewDefaults.pairSideTitle) {
                     Picker(PreviewDefaults.pairSideTitle, selection: $preferences.pairSide) {
                         ForEach(PairSide.allCases, id: \.self) { side in
-                            Text(side.label).tag(side)
+                            Text(side.label(for: preferences.pairRatio)).tag(side)
                         }
                     }
                     .disabled(!preferences.pairEnabled)
                 }
+                Divider()
+                SettingsRow(PreviewDefaults.pairRatioTitle) {
+                    Picker(PreviewDefaults.pairRatioTitle, selection: $preferences.pairRatio) {
+                        ForEach(PairRatio.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .accessibilityLabel(PreviewDefaults.pairRatioTitle)
+                    .accessibilityHint(PreviewDefaults.pairRatioHelp)
+                }
+                .disabled(!preferences.pairEnabled)
+                Text(PreviewDefaults.pairRatioHelp)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, SettingsWindowLayout.rowSpacing)
             }
             .disabled(!preferences.enabled)
         }

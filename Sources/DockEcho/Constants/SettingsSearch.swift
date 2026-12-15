@@ -91,7 +91,9 @@ enum SettingsSearchIndex {
         add("pins", .previews, WindowPinDefaults.title, "启用固定窗口", "图钉 别名")
         add("pins-on-copies", .previews, WindowPinDefaults.title, "在副本中显示固定窗口", "图钉", after: "pins")
         add("pair", .previews, "双窗并排", "启用双窗并排", "左右 上下排列 分屏", after: "previews")
-        add("pair-side", .previews, "双窗并排", PreviewDefaults.pairSideTitle, "上下并排 上半 下半 左侧 右侧", after: "pair")
+        add("pair-side", .previews, "双窗并排", PreviewDefaults.pairSideTitle, "上下并排 上半 下半 上方 下方 左侧 右侧", after: "pair")
+        add("pair-ratio", .previews, "双窗并排", PreviewDefaults.pairRatioTitle,
+            "并排比例 \(PairRatio.halves.label) \(PairRatio.currentTwoThirds.label) 三分之二 2/3 2:1 2∶1 主窗", after: "pair")
 
         add("presentation", .privacy, "", PreviewPrivacyKeys.presentationTitle, "共享屏幕 隐藏敏感内容")
         add("pause", .privacy, "预览限制", "暂停所有预览", "文件夹 窗口")

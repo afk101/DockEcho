@@ -46,6 +46,10 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertEqual(visibility.titleOfSelectedItem, "常显")
         let pair = try XCTUnwrap(switches.last)
         let side = try XCTUnwrap(pickers.last)
+        let ratio = try XCTUnwrap(controls.compactMap { $0 as? NSSegmentedControl }.first {
+            $0.label(forSegment: 0) == "各占一半"
+        })
+        XCTAssertFalse(ratio.isEnabled)
         XCTAssertFalse(controller.preferences.pairEnabled)
         XCTAssertFalse(side.isEnabled)
         XCTAssertEqual(side.titleOfSelectedItem, "右侧")
@@ -62,9 +66,14 @@ final class PreviewSettingsTests: XCTestCase {
             XCTAssertEqual(controller.preferences.pairSide, value)
             XCTAssertEqual(PreviewPreferences(defaults: defaults).pairSide, value)
         }
+        XCTAssertTrue(ratio.isEnabled)
+        ratio.selectedSegment = 1
+        XCTAssertTrue(ratio.sendAction(ratio.action, to: ratio.target))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(side.itemTitles, ["左侧", "右侧", "上方", "下方"])
         pair.performClick(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertFalse(side.isEnabled)
+        XCTAssertFalse(side.isEnabled || ratio.isEnabled)
         for (index, choice) in [(0, 3), (2, 2), (3, 1), (1, 2)] {
             let menu = try XCTUnwrap(pickers[index].menu)
             XCTAssertTrue(try XCTUnwrap(menu.item(at: choice)).isEnabled)
@@ -88,6 +97,7 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertEqual(reopened.minimizeVisibility, .always)
         XCTAssertFalse(reopened.pairEnabled)
         XCTAssertEqual(reopened.pairSide, .left)
+        XCTAssertEqual(reopened.pairRatio, .currentTwoThirds)
         XCTAssertEqual(reopened.delay, 0.5)
         XCTAssertEqual(reopened.size, .large)
         XCTAssertEqual(reopened.sort, .title)
@@ -125,10 +135,13 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertEqual(narrow.width, 320)
         XCTAssertGreaterThan(narrow.height, wide.height)
         XCTAssertGreaterThan(wide.height, 300)
-        for side in PairSide.allCases {
-            preferences.pairSide = side
-            XCTAssertEqual(size(320), narrow)
-            XCTAssertEqual(size(560), wide)
+        for ratio in PairRatio.allCases {
+            preferences.pairRatio = ratio
+            for side in PairSide.allCases {
+                preferences.pairSide = side
+                XCTAssertEqual(size(320), narrow)
+                XCTAssertEqual(size(560), wide)
+            }
         }
     }
 }

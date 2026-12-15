@@ -38,6 +38,8 @@ enum PreviewMinimizeVisibility: String {
 
 enum PairRatio: String, CaseIterable {
     case halves, currentTwoThirds
+
+    var label: String { self == .halves ? "各占一半" : "当前窗口占约 ⅔" }
 }
 
 extension PairSide {
@@ -100,6 +102,8 @@ enum PreviewDefaults {
     static let defaultPairRatio = PairRatio.halves
     static let pairMenuTitle = "与当前窗口并排"
     static let pairSideTitle = "所选窗口的位置"
+    static let pairRatioTitle = "比例"
+    static let pairRatioHelp = "选择 ⅔ 时，打开预览前正在使用的窗口更宽或更高。"
     static let pairBottomClearance: CGFloat = 1
 
     static let enabledByDefault = GeneralPreference.showWindowPreviews.defaultValue

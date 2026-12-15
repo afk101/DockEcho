@@ -1209,6 +1209,32 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(SettingsSearchIndex.results(for: "单击默认动作").first?.key, "original")
     }
 
+    func testPairRatioSearchRespectsBothPrerequisitesAndFocusesTheNativePicker() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let parent = try screen.find("三分之二", at: "pair", page: .previews, in: f)
+        XCTAssertEqual((parent.control as? NSSwitch)?.state, .off)
+        try screen.key(" ", 49)
+        let row = try screen.find("2:1", at: "pair-ratio", page: .previews, in: f)
+        let ratio = try XCTUnwrap(row.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === ratio)
+        XCTAssertEqual(ratio.label(forSegment: 0), "各占一半")
+        XCTAssertEqual(ratio.label(forSegment: 1), "当前窗口占约 ⅔")
+        XCTAssertEqual(ratio.selectedSegment, 0)
+        ratio.selectedSegment = 1
+        XCTAssertTrue(ratio.sendAction(ratio.action, to: ratio.target))
+        screen.ui.settle()
+        XCTAssertEqual(PreviewPreferences(defaults: f.defaults).pairRatio, .currentTwoThirds)
+        let master = try XCTUnwrap(SettingsSearchIndex.item("previews"))
+        let toggle = try XCTUnwrap(SettingsSearchLocation(master, in: screen.content)?.control as? NSSwitch)
+        XCTAssertTrue(screen.window.makeFirstResponder(toggle))
+        try screen.key(" ", 49)
+        let off = try screen.find("各占一半", at: "previews", page: .previews, in: f)
+        XCTAssertEqual((off.control as? NSSwitch)?.state, .off)
+    }
+
     func testPreviewScopeSearchFindsTheLiveControlAndRestoresItsSelection() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
