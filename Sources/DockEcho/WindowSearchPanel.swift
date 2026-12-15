@@ -16,10 +16,10 @@ class SearchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    static func placement(in visible: NSRect) -> NSRect? {
+    static func placement(in visible: NSRect, rows: CGFloat = WindowSearchLayout.rows) -> NSRect? {
         let area = visible.insetBy(dx: C.inset, dy: C.inset)
         let width = min(area.width, C.width)
-        let height = min(area.height, C.header + C.footer + C.row * C.rows + C.inset * 2)
+        let height = min(area.height, C.header + C.footer + C.row * min(rows, C.rows) + C.inset * 2)
         guard width >= C.minimum.width, height >= C.minimum.height else { return nil }
         return NSRect(x: floor(area.midX - width / 2), y: floor(area.midY - height / 2), width: width, height: height)
     }
@@ -193,6 +193,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     private let rankMatches: Bool
     private let highlightMatches: Bool
     private var titleCounts = [String: Int]()
+    private var ordinals = [CGWindowID: String]()
     let localOnly = WindowSearchPanel.filterButton("仅本屏", key: WindowSearchDefaults.localFilterKey)
     let minimizedOnly = WindowSearchPanel.filterButton("仅最小化", key: WindowSearchDefaults.minimizedFilterKey)
     private(set) var all: [WindowSearchResult] = []
@@ -214,19 +215,24 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
          minimize: Bool = false,
          locationMode: WindowSearchLocationMode = UserDefaults.standard.windowSearchLocation,
          rankMatches: Bool = WindowSearchDefaults.rankByDefault,
-         highlightMatches: Bool = WindowSearchDefaults.highlightByDefault) {
+         highlightMatches: Bool = WindowSearchDefaults.highlightByDefault,
+         focusDirection: WindowMoveDirection? = nil) {
         self.locationMode = locationMode
         self.rankMatches = rankMatches
         self.highlightMatches = highlightMatches
         self.destination = destination
-        scopeName = frontOnly ? "仅前台应用" : "全部应用"
+        scopeName = focusDirection?.focusTitle ?? (frontOnly ? "仅前台应用" : "全部应用")
         let compact = frame.width < WindowSearchLayout.compactWidth
         let moveHint = frame.width < WindowSearchLayout.width ? "↩ 打开   ⌥↩ 移至本屏" : "↑↓ 选择   ↩ 打开   ⌥↩ 移至本屏   esc 取消"
         let hint = moveHere ? moveHint : "↑↓ 选择    ↩ 打开    esc 取消"
         minimizeButton = minimize ? NSButton(title: WindowSearchDefaults.minimizeButton, target: nil,
                                              action: #selector(clickMinimize)) : nil
-        super.init(frame: frame, scope: scopeName, placeholder: (moveHere || minimize) && compact ? "搜索窗口" : "应用名或窗口标题",
-                   results: "当前桌面的窗口", hint: hint, filters: [localOnly, minimizedOnly], actionButton: minimizeButton)
+        let focusing = focusDirection != nil
+        let placeholder = (moveHere || minimize || focusing) && compact ? "搜索窗口" : "应用名或窗口标题"
+        super.init(frame: frame, scope: scopeName, placeholder: placeholder,
+                   results: focusing ? scopeName : "当前桌面的窗口",
+                   hint: focusing ? ShortcutConstants.focusHint : hint,
+                   filters: focusing ? [] : [localOnly, minimizedOnly], actionButton: minimizeButton)
         var actions = [NSAccessibilityCustomAction]()
         var help = [String]()
         if moveHere {
@@ -282,6 +288,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         onMinimize = nil
         minimizeButton?.isEnabled = false
         all.removeAll()
+        ordinals.removeAll()
         filtered.removeAll()
         search = WindowSearchQuery("")
         selection = .automatic
@@ -389,6 +396,17 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         }
         updateMinimizeButton()
         scope.stringValue = scopeName
+    }
+
+    /// The adjacent display is a closed batch. Number each original member
+    /// once, not by its filtered position or by the current AX order.
+    func listAdjacent(_ results: [WindowSearchResult]) {
+        for group in Dictionary(grouping: results, by: \.displayTitle).values where group.count > 1 {
+            for (index, result) in group.enumerated() {
+                ordinals[result.window.windowID] = "同名 \(index + 1)/\(group.count)"
+            }
+        }
+        append(results, finished: true)
     }
 
     func append(_ results: [WindowSearchResult], finished: Bool) {
@@ -521,7 +539,8 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         guard filtered.indices.contains(row) else { return nil }
         let result = filtered[row].result
         let slot = locationMode != .off && result.location != nil && !result.window.isMinimized
-        let cell = result.cell(reserveLocation: slot, search: highlightMatches ? search : nil)
+        let cell = result.cell(reserveLocation: slot, search: highlightMatches ? search : nil,
+                               ordinal: ordinals[result.window.windowID])
         cell.toolTip = cell.textField?.stringValue
         if let cell = cell as? WindowSearchLocationCell { updateLocation(cell, for: result) }
         return cell
@@ -548,9 +567,10 @@ extension WindowSearchResult {
     fileprivate var displayTitle: String { window.title.isEmpty ? WindowSearchDefaults.untitled : window.title }
 
     /// Search and pins show the same origin and restoration state.
-    @MainActor func cell(reserveLocation: Bool = false, search: WindowSearchQuery? = nil) -> NSTableCellView {
+    @MainActor func cell(reserveLocation: Bool = false, search: WindowSearchQuery? = nil,
+                         ordinal: String? = nil) -> NSTableCellView {
         Self.cell(app: app, title: window.title, screenLabel: screenLabel,
-                  badge: window.isMinimized ? "已最小化" : nil, reserveLocation: reserveLocation, search: search)
+                  badge: window.isMinimized ? "已最小化" : ordinal, reserveLocation: reserveLocation, search: search)
     }
 
     @MainActor static func cell(app: WindowSearchApp, title name: String, screenLabel: String,

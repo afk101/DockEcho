@@ -1,16 +1,22 @@
 import AppKit
 import Combine
 
-/// Watch only the two original owners. Polling the current focus at key-down
+/// Watch only the original owners of a pair or picker. Polling the current focus at key-down
 /// would miss B → C → B, even if all three windows belong to the same app.
-private final class WindowReturnWatch: Cancellable {
+final class WindowReturnWatch: Cancellable {
     private let members: [PairWindow]
     private let invalidate: () -> Void
     private var observers = [pid_t: AXObserver]()
     private var workspace = Set<AnyCancellable>()
 
-    init(_ first: PairWindow, _ second: PairWindow, invalidate: @escaping () -> Void) {
-        members = [first, second]
+    static func observe(_ members: [PairWindow], invalidate: @escaping () -> Void) -> AnyCancellable? {
+        let watch = WindowReturnWatch(members, invalidate: invalidate)
+        guard watch.start() else { watch.cancel(); return nil }
+        return AnyCancellable(watch)
+    }
+
+    private init(_ members: [PairWindow], invalidate: @escaping () -> Void) {
+        self.members = members
         self.invalidate = invalidate
     }
 
@@ -22,7 +28,7 @@ private final class WindowReturnWatch: Cancellable {
         observers.removeAll()
     }
 
-    func start() -> Bool {
+    private func start() -> Bool {
         let center = NSWorkspace.shared.notificationCenter
         center.publisher(for: NSWorkspace.didActivateApplicationNotification).sink { [weak self] note in
             guard let self else { return }
@@ -69,8 +75,6 @@ private final class WindowReturnWatch: Cancellable {
 extension WindowReturnController {
     static func observePair(_ first: PairWindow, _ second: PairWindow,
                             _ invalidate: @escaping () -> Void) -> AnyCancellable? {
-        let watch = WindowReturnWatch(first, second, invalidate: invalidate)
-        guard watch.start() else { watch.cancel(); return nil }
-        return AnyCancellable(watch)
+        WindowReturnWatch.observe([first, second], invalidate: invalidate)
     }
 }

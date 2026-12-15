@@ -77,6 +77,8 @@ extension ShortcutConstants {
     static let chooseByDefault = true
     static let chooseTitle = "用方向键选择窗口"
     static let chooseHelp = "浏览副本时，底栏按 ↑，左栏按 →，右栏按 ←。用 ↑↓ 选窗，回车在原屏切换，Esc 返回图标。"
+    static let focusValidationInterval = UInt64(PreviewSwitchConstants.sourceCheckInterval * 1_000_000_000)
+    static let focusHint = "↑↓ 选择    ↩ 切换    Esc 取消"
     static let cycleKey = "same-screen-cycle-shortcut"
     static let cycleHelp = "只切换前台应用的普通窗口。本屏以当前焦点窗为准，不跟随指针。需要辅助功能权限。"
     static let cycleAliases = "同屏切换窗口 本屏切窗 同应用切窗 当前屏幕 焦点屏 同一应用 同一程序 轮换窗口 下一个窗口 录制 same app next window cycle"
@@ -126,4 +128,15 @@ enum CopyFocusStyle {
     static let gap: CGFloat = 8
     static let maxWidth: CGFloat = 240
     static let padding = NSSize(width: 10, height: 4)
+}
+
+extension WindowMoveDirection {
+    var focusTitle: String {
+        switch self {
+        case .left: return "向左切换焦点"
+        case .right: return "向右切换焦点"
+        case .up: return "向上切换焦点"
+        case .down: return "向下切换焦点"
+        }
+    }
 }

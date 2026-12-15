@@ -62,6 +62,14 @@ struct SameScreenCycleAccess {
     }
 }
 
+extension MoveDisplay {
+    static func independent(_ display: MoveDisplay) -> Bool {
+        display.key != String(display.id) && CGDisplayIsOnline(display.id) != 0 && CGDisplayIsActive(display.id) != 0 &&
+            CGDisplayBounds(display.id) == display.frame && CGDisplayIsInMirrorSet(display.id) == 0 &&
+            CGDisplayIsInHWMirrorSet(display.id) == 0
+    }
+}
+
 @MainActor
 final class SameScreenCycleController {
     private let defaults: UserDefaults
@@ -75,11 +83,7 @@ final class SameScreenCycleController {
         NSWorkspace.shared.frontmostApplication.flatMap(WindowSearchApp.eligible)
     }
     var displays = MoveDisplay.connected
-    var independent: (MoveDisplay) -> Bool = {
-        $0.key != String($0.id) && CGDisplayIsOnline($0.id) != 0 && CGDisplayIsActive($0.id) != 0 &&
-            CGDisplayBounds($0.id) == $0.frame && CGDisplayIsInMirrorSet($0.id) == 0 &&
-            CGDisplayIsInHWMirrorSet($0.id) == 0
-    }
+    var independent = MoveDisplay.independent
     var hasAccess = { Permissions.accessibilityReported }
     var idle = { NSEvent.pressedMouseButtons == 0 }
     var raise = WindowActions.raiseInPlace
