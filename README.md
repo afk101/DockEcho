@@ -97,6 +97,10 @@ See the [coverage matrix and native screenshots](.scratch/dockecho-suite/present
 Enable **系统与快捷键 → 窗口搜索** to search open windows in the current Space. Use **搜索窗口…**
 in the menu or record a shortcut. Type an app name or window title, use the arrow keys and
 press Return to restore and focus the selected window on its original display. Escape cancels.
+**按匹配程度排序** puts exact matches first, then prefixes, then other matches.
+Once you choose a row, new results go at the end until you edit the query or filters.
+**突出显示匹配文字** marks matches in both the app name and title. Both settings
+start on and stay on this Mac. Turn either off without changing which windows match.
 Toggle **仅本屏** (⌘1) to limit results to the display where you opened the panel, or
 **仅最小化** (⌘2) to show minimized windows. Combine both with your search text.
 Both filters start off each time you open the panel.

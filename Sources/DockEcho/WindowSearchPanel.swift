@@ -190,6 +190,8 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     private let destination: String
     private let scopeName: String
     private let locationMode: WindowSearchLocationMode
+    private let rankMatches: Bool
+    private let highlightMatches: Bool
     private var titleCounts = [String: Int]()
     let localOnly = WindowSearchPanel.filterButton("仅本屏", key: WindowSearchDefaults.localFilterKey)
     let minimizedOnly = WindowSearchPanel.filterButton("仅最小化", key: WindowSearchDefaults.minimizedFilterKey)
@@ -210,8 +212,12 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     init(frame: NSRect, frontOnly: Bool, destination: String, moveHere: Bool = false,
          minimize: Bool = false,
-         locationMode: WindowSearchLocationMode = UserDefaults.standard.windowSearchLocation) {
+         locationMode: WindowSearchLocationMode = UserDefaults.standard.windowSearchLocation,
+         rankMatches: Bool = WindowSearchDefaults.rankByDefault,
+         highlightMatches: Bool = WindowSearchDefaults.highlightByDefault) {
         self.locationMode = locationMode
+        self.rankMatches = rankMatches
+        self.highlightMatches = highlightMatches
         self.destination = destination
         scopeName = frontOnly ? "仅前台应用" : "全部应用"
         let compact = frame.width < WindowSearchLayout.compactWidth
@@ -389,7 +395,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         loading = !finished
         all.append(contentsOf: results)
         var added = matches(results)
-        if selection != .frozen { added.sort { $0.rank < $1.rank } }
+        if rankMatches, selection != .frozen { added.sort { $0.rank < $1.rank } }
         let needsReorder = selection != .frozen && (added.first?.rank ?? .contains) < (filtered.last?.rank ?? .exact)
         filtered.append(contentsOf: added)
         if locationMode == .duplicates { countTitles(added) }
@@ -449,7 +455,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         return results.compactMap {
             guard (!local || $0.source == destination), (!minimized || $0.window.isMinimized),
                   $0.matches(search.terms) else { return nil }
-            return ($0, search.rank(of: $0))
+            return ($0, rankMatches ? search.rank(of: $0) : .contains)
         }
     }
 
@@ -469,7 +475,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
     private func refilter() {
         revision &+= 1
         scope.stringValue = scopeName
-        let previous = selection == .automatic ? nil : selected
+        let previous = rankMatches && selection == .automatic ? nil : selected
         search = WindowSearchQuery(query.stringValue)
         filtered = matches(all)
         if locationMode == .duplicates {
@@ -482,7 +488,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
 
     private func reorder(keeping previous: WindowSearchResult?, selectFirst: Bool = true) {
         selection = .automatic
-        filtered.sort { $0.rank < $1.rank }
+        if rankMatches { filtered.sort { $0.rank < $1.rank } }
         table.reloadData()
         if let previous, let row = filtered.firstIndex(where: { $0.result.window.isSame(as: previous.window) }) {
             select(row)
@@ -515,7 +521,7 @@ final class WindowSearchPanel: SearchPanel, NSTextFieldDelegate, NSTableViewData
         guard filtered.indices.contains(row) else { return nil }
         let result = filtered[row].result
         let slot = locationMode != .off && result.location != nil && !result.window.isMinimized
-        let cell = result.cell(reserveLocation: slot, search: search)
+        let cell = result.cell(reserveLocation: slot, search: highlightMatches ? search : nil)
         cell.toolTip = cell.textField?.stringValue
         if let cell = cell as? WindowSearchLocationCell { updateLocation(cell, for: result) }
         return cell

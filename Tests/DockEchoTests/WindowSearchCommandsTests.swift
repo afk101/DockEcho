@@ -116,6 +116,46 @@ final class WindowSearchCommandsTests: XCTestCase {
         XCTAssertNil(host.search.panel)
     }
 
+    func testReopeningUsesIndependentRankingAndHighlightPreferencesWithoutChangingCandidates() throws {
+        let host = try SearchHost()
+        defer { host.stop() }
+        host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+        let local = host.local.frame, remote = host.remote.frame
+        let a = AXUIElementCreateApplication(310), b = AXUIElementCreateApplication(311)
+        let c = AXUIElementCreateApplication(312), other = AXUIElementCreateApplication(313)
+        host.start(WindowSearchCatalog(windows: { _ in [a, b, c, other] },
+            frame: { window, _, _ in CFEqual(window, b) ? remote : local },
+            minimized: { CFEqual($0, b) || CFEqual($0, c) }, title: {
+                if CFEqual($0, a) { return "历史订单页" }
+                if CFEqual($0, b) { return "订单列表" }
+                return CFEqual($0, c) ? "订单" : "无关"
+            }))
+        let raw = ["历史订单页", "订单列表", "订单"]
+        for (rank, highlight) in [(false, false), (true, false), (false, true), (true, true)] {
+            host.f.defaults.set(rank, forKey: WindowSearchDefaults.rankMatches)
+            host.f.defaults.set(highlight, forKey: WindowSearchDefaults.highlightMatches)
+            try host.click()
+            let panel = try host.loaded()
+            try panel.typeSearch("订单")
+            XCTAssertEqual(panel.table.numberOfRows, raw.count)
+            for (row, title) in (rank ? Array(raw.reversed()) : raw).enumerated() {
+                let cell = panel.tableView(panel.table, viewFor: nil, row: row) as? NSTableCellView
+                let text = try XCTUnwrap(cell?.textField?.attributedStringValue)
+                XCTAssertEqual(text.string, title)
+                let hit = (title as NSString).range(of: "订单")
+                XCTAssertEqual(text.attribute(.backgroundColor, at: hit.location, effectiveRange: nil) != nil, highlight)
+            }
+            try panel.pressSearchKey(kVK_ANSI_2)
+            XCTAssertEqual(panel.table.numberOfRows, 2)
+            try panel.pressSearchKey(kVK_ANSI_1)
+            XCTAssertEqual(panel.table.numberOfRows, 1)
+            try panel.pressSearchKey(kVK_Return)
+            try host.wait { host.search.panel == nil }
+            XCTAssertTrue(CFEqual(try XCTUnwrap(host.focused.last).element, c))
+        }
+        XCTAssertEqual(host.focused.count, 4)
+    }
+
     func testBetterMatchDuringReturnValidationCannotCancelOrRetargetTheAction() throws {
         for manual in [false, true] {
             let host = try SearchHost()

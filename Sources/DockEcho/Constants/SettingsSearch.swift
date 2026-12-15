@@ -215,6 +215,10 @@ enum SettingsSearchIndex {
         let windows = "窗口搜索"
         add("window-search", .system, windows, "启用窗口搜索", "查找窗口")
         add("window-scope", .system, windows, "搜索范围", "仅前台应用 全部应用", after: "window-search")
+        add("window-search-rank", .system, windows, WindowSearchDefaults.rankTitle,
+            "相关性 精确 完全匹配 前缀 包含 排序", after: "window-search")
+        add("window-search-highlight", .system, windows, WindowSearchDefaults.highlightTitle,
+            "高亮 命中 加粗 应用名 窗口标题", after: "window-search")
         add("window-location", .system, windows, WindowSearchDefaults.locationTitle, "位置示意图 仅同名", after: "window-search")
         add("move-here", .system, windows, WindowSearchDefaults.moveTitle, "Option 回车 移到本屏 跨屏移动", after: "window-search")
         add("window-search-minimize", .system, windows, WindowSearchDefaults.minimizeTitle,

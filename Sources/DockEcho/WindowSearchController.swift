@@ -54,7 +54,9 @@ final class WindowSearchController {
         let minimize = defaults.windowSearchMinimize
         let screens = moveHere || minimize ? displays() : []
         let panel = WindowSearchPanel(frame: frame, frontOnly: frontOnly, destination: context.destination,
-                                      moveHere: moveHere, minimize: minimize, locationMode: defaults.windowSearchLocation)
+                                      moveHere: moveHere, minimize: minimize, locationMode: defaults.windowSearchLocation,
+                                      rankMatches: defaults.windowSearchRankMatches,
+                                      highlightMatches: defaults.windowSearchHighlightMatches)
         self.panel = panel
         panel.onDismiss = { [weak self] in self?.dismiss() }
         panel.onChoose = { [weak self] in self?.choose($0, context) }

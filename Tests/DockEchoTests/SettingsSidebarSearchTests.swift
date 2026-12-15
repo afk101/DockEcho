@@ -1719,6 +1719,37 @@ extension SettingsSidebarSearchTests {
 }
 
 extension SettingsSidebarSearchTests {
+    func testWindowSearchOrderAndHighlightAreIndependentLocalKeyboardToggles() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let items = [("按匹配程度排序", "window-search-rank"), ("突出显示匹配文字", "window-search-highlight")]
+        XCTAssertTrue(f.defaults.windowSearchRankMatches && f.defaults.windowSearchHighlightMatches)
+        for (title, key) in items {
+            XCTAssertEqual(SettingsSearchIndex.results(for: title).first?.key, key)
+            let row = try screen.find(title, at: "window-search", page: .system, in: f)
+            XCTAssertEqual((row.control as? NSSwitch)?.state, .off)
+        }
+        try screen.key(" ", 49)
+        XCTAssertTrue(f.defaults.windowSearchEnabled)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let before = try encoder.encode(SettingsArchive(defaults: f.defaults))
+        for (title, key) in items {
+            let row = try screen.find(title, at: key, page: .system, in: f)
+            let toggle = try XCTUnwrap(row.control as? NSSwitch)
+            XCTAssertTrue(screen.window.firstResponder === toggle)
+            XCTAssertEqual(toggle.state, .on)
+            try screen.key(" ", 49)
+            XCTAssertEqual(toggle.state, .off)
+            let reader = try XCTUnwrap(UserDefaults(suiteName: f.suite))
+            XCTAssertFalse(reader.windowSearchRankMatches)
+            XCTAssertEqual(reader.windowSearchHighlightMatches, key == "window-search-rank")
+        }
+        XCTAssertEqual(try encoder.encode(SettingsArchive(defaults: f.defaults)), before)
+    }
+
     func testWindowSearchMinimizeRequiresSearchAndRemainsLocal() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

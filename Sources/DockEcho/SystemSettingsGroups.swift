@@ -21,6 +21,8 @@ struct SystemSettingsGroups: View {
 private struct WindowSearchSettingsGroup: View {
     @AppStorage(WindowSearchDefaults.enabled) private var enabled = WindowSearchDefaults.enabledByDefault
     @AppStorage(WindowSearchDefaults.frontOnly) private var frontOnly = WindowSearchDefaults.frontOnlyByDefault
+    @AppStorage(WindowSearchDefaults.rankMatches) private var rank = WindowSearchDefaults.rankByDefault
+    @AppStorage(WindowSearchDefaults.highlightMatches) private var highlight = WindowSearchDefaults.highlightByDefault
     @AppStorage(WindowSearchDefaults.location) private var location = WindowSearchLocationMode.off
     @AppStorage(WindowSearchDefaults.moveHere) private var moveHere = WindowSearchDefaults.moveHereByDefault
     @AppStorage(WindowSearchDefaults.minimize) private var minimize = WindowSearchDefaults.minimizeByDefault
@@ -39,6 +41,12 @@ private struct WindowSearchSettingsGroup: View {
                 .fixedSize()
                 .disabled(!enabled)
             }
+            Divider()
+            SettingsToggle(WindowSearchDefaults.rankTitle, detail: WindowSearchDefaults.rankHelp, isOn: $rank)
+                .disabled(!enabled)
+            Divider()
+            SettingsToggle(WindowSearchDefaults.highlightTitle, detail: WindowSearchDefaults.highlightHelp, isOn: $highlight)
+                .disabled(!enabled)
             Divider()
             SettingsRow(WindowSearchDefaults.locationTitle, detail: WindowSearchDefaults.locationHelp) {
                 Picker(WindowSearchDefaults.locationTitle, selection: $location) {
