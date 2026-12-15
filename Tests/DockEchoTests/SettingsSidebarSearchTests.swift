@@ -345,6 +345,50 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults), retained)
     }
 
+    func testSeamSearchFollowsAutohideAndPreservesTheSelectedMinimumWhileOff() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "Studio", frame: .zero)
+        let b = DisplayChoice(id: UUID().uuidString, name: "Studio", frame: .zero)
+        screen.owner.connectedDisplays = { [a, b] }
+        let portable = PortableSetting.snapshot(f.defaults)
+        let initial = try screen.find("减少跨屏误触", at: "autohide", page: .displays, in: f)
+        XCTAssertEqual((initial.control as? NSSegmentedControl)?.selectedSegment, 0)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        let row = try screen.find("接缝最短停留", at: "seam-dwell", page: .displays, in: f)
+        let picker = try XCTUnwrap(row.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === picker)
+        XCTAssertEqual((0..<picker.segmentCount).map { picker.label(forSegment: $0) }, ["0.1 秒", "0.15 秒", "0.3 秒"])
+        XCTAssertEqual(picker.selectedSegment, 1)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        let toggle = try screen.find("跨屏误触", at: "seam-protection", page: .displays, in: f)
+        let protection = try XCTUnwrap(toggle.control as? NSSwitch)
+        XCTAssertEqual(protection.state, .on)
+        protection.performClick(nil)
+        screen.ui.settle()
+        XCTAssertFalse(picker.isEnabled)
+        XCTAssertNil(DisplayPreferences.load(for: a.id, defaults: f.defaults).applying(to: DockSettings()).seamDwell)
+        let prerequisite = try screen.find("接缝最短停留", at: "seam-protection", page: .displays, in: f)
+        try XCTUnwrap(prerequisite.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        XCTAssertTrue(picker.isEnabled)
+        XCTAssertEqual(picker.selectedSegment, 2)
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults).applying(to: DockSettings()).seamDwell, .ms300)
+        let overlap = try screen.find("窗口重叠时隐藏", at: "overlap", page: .displays, in: f)
+        try XCTUnwrap(overlap.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        _ = try screen.find("跨屏误触", at: "overlap", page: .displays, in: f)
+        _ = try screen.find("接缝最短停留", at: "overlap", page: .displays, in: f)
+        XCTAssertFalse(protection.isEnabled)
+        XCTAssertFalse(picker.isEnabled)
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + b.id))
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
+    }
+
     func testFolderScopeSearchStopsAtPrerequisitesAndEditsOnlyTheSelectedRow() throws {
         let f = ShortcutFixture(), files = try TrayCopyFixture()
         defer { f.cleanUp() }

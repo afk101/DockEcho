@@ -12,6 +12,7 @@ struct SettingsSearchItem: Identifiable {
     var id: String { SettingsSearchStyle.prefix + key }
     var path: String { [category?.rawValue, section].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " › ") }
     var label: String { title + "，" + path }
+    var needsAutohide: Bool { parent == "autohide" || parent == DockSeamDwell.protectionKey }
 
     // Some static settings titles are themselves app names. Use their fixed source order instead.
     var announcementTitle: String {
@@ -117,6 +118,11 @@ enum SettingsSearchIndex {
         add("autohide", .displays, display, "自动隐藏", "跟随系统", after: "overlap")
         add(DockRevealDelay.searchKey, .displays, display, DockRevealDelay.title,
             "本屏 自动隐藏 屏边 停留 唤出延迟 立即 跟随系统 0.3 秒", after: "autohide")
+        add(DockSeamDwell.protectionKey, .displays, display, DockSeamDwell.protectionTitle,
+            "本屏 自动隐藏 相邻屏 并排 上下 接缝 防误触 防误弹", after: "autohide")
+        add(DockSeamDwell.searchKey, .displays, display, DockSeamDwell.title,
+            "本屏 自动隐藏 跨屏 等待 毫秒 " + DockSeamDwell.allCases.map(\.label).joined(separator: " "),
+            after: DockSeamDwell.protectionKey)
         add(DockRetractDelay.searchKey, .displays, display, DockRetractDelay.title,
             "本屏 自动隐藏 离开 隐藏延迟 0.15 0.4 0.8 秒", after: "autohide")
         add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")

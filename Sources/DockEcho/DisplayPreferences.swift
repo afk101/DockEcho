@@ -12,6 +12,8 @@ struct DisplayPreferences: Codable, Equatable {
     var edgeDistance = DockEdgeDistance.initial
     var autohide: Bool?
     var revealDelay = DockRevealDelay.system
+    var protectSeams = DockSeamDwell.defaultEnabled
+    var seamDwell = DockSeamDwell.initial
     var retractDelay = DockRetractDelay.ms150
     var tileSize: CGFloat?
     var iconSpacing = DockIconSpacing.standard
@@ -86,6 +88,7 @@ struct DisplayPreferences: Codable, Equatable {
         if let orientation { settings.orientation = orientation }
         if let autohide { settings.autohide = autohide }
         settings.revealDelay = revealDelay
+        settings.seamDwell = protectSeams ? seamDwell : nil
         settings.retractDelay = retractDelay
         if let tileSize, DisplayPreferenceConstants.iconSizes.contains(tileSize) {
             settings.tileSize = tileSize
@@ -111,6 +114,8 @@ extension DisplayPreferences {
         }
         autohide = try? values.decode(Bool.self, forKey: .autohide)
         revealDelay = (try? values.decode(DockRevealDelay.self, forKey: .revealDelay)) ?? .system
+        protectSeams = (try? values.decode(Bool.self, forKey: .protectSeams)) ?? DockSeamDwell.defaultEnabled
+        seamDwell = (try? values.decode(DockSeamDwell.self, forKey: .seamDwell)) ?? .initial
         retractDelay = (try? values.decode(DockRetractDelay.self, forKey: .retractDelay)) ?? .ms150
         tileSize = try? values.decode(CGFloat.self, forKey: .tileSize)
         iconSpacing = (try? values.decode(DockIconSpacing.self, forKey: .iconSpacing)) ?? .standard

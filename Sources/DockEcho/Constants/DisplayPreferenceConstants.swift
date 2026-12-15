@@ -155,6 +155,14 @@ enum DockSeamDwell: String, CaseIterable, Codable {
 
     static let defaultEnabled = true
     static let initial = Self.ms150
+    static let protectionTitle = "减少跨屏误触"
+    static let protectionKey = "seam-protection"
+    static let title = "接缝最短停留时间"
+    static let searchKey = "seam-dwell"
+
+    var label: String { "\(seconds) 秒" }
+
+    func effectiveDelay(_ reveal: TimeInterval) -> TimeInterval { max(reveal, seconds) }
 
     var seconds: TimeInterval {
         switch self {

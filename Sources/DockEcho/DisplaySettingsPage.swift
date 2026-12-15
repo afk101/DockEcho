@@ -169,12 +169,12 @@ final class DisplaySettingsModel: ObservableObject {
         return status.title + "。" + status.detail
     }
 
-    /// 搜索和表单使用同一个前置条件；暂停期间仍显示本屏保存的两项选择。
+    /// 搜索和表单使用同一个前置条件；暂停期间仍显示本屏保存的选择。
     func delayPrerequisite(_ controller: DockController) -> (key: String, hint: String)? {
         if let selectionHint { return ("screen", selectionHint) }
         if controller.copiesHidden { return ("hide", "所有副本已暂时隐藏。请先恢复显示。") }
         if !profile.isEnabled { return ("enabled", "请先开启“在此屏幕显示副本”。") }
-        if profile.hideOnOverlap { return ("overlap", "重叠时优先让位，不使用这两项延迟。") }
+        if profile.hideOnOverlap { return ("overlap", "重叠时优先让位，不使用自动隐藏设置。") }
         if let selected, controller.sharesSystemDock(selected) {
             return (CopyStatus.searchKey, "与系统程序坞同屏时，暂不使用自定延迟。")
         }
@@ -493,9 +493,11 @@ struct DisplaySettingsPage: View {
     @ViewBuilder
     private func delayRows(_ profile: Binding<DisplayPreferences>) -> some View {
         let prerequisite = model.delayPrerequisite(controller)
+        let minimum = model.profile.protectSeams ? model.profile.seamDwell : nil
+        let immediate = minimum == nil ? "触边后，下次检查时出现。" : "除接缝外，触边后下次检查时出现。"
         let reveal = prerequisite?.hint ?? (model.profile.revealDelay == .immediate
-            ? "触边后，下次检查时出现。" : "指针需在副本所在的屏边停留。")
-        let retract = prerequisite == nil ? "移向预览时，多留一点时间。" : "两项选择均已保留。"
+            ? immediate : "指针需在副本所在的屏边停留。")
+        let retract = prerequisite == nil ? "移向预览时，多留一点时间。" : "本屏的选择已保留。"
         Divider()
         SettingsRow(DockRevealDelay.title, detail: reveal) {
             Picker(DockRevealDelay.title, selection: profile.revealDelay) {
@@ -507,6 +509,8 @@ struct DisplaySettingsPage: View {
         }
         .disabled(prerequisite != nil)
         Divider()
+        seamRows(profile, prerequisite: prerequisite?.hint)
+        Divider()
         SettingsRow(DockRetractDelay.title, detail: retract) {
             Picker(DockRetractDelay.title, selection: profile.retractDelay) {
                 ForEach(DockRetractDelay.allCases, id: \.self) { Text($0.label) }
@@ -517,12 +521,33 @@ struct DisplaySettingsPage: View {
         }
         .disabled(prerequisite != nil)
         if prerequisite == nil {
-            let show = model.profile.revealDelay.seconds(system: controller.settings.autohideDelay)
+            let base = model.profile.revealDelay.seconds(system: controller.settings.autohideDelay)
+            let show = minimum?.effectiveDelay(base) ?? base
             let hide = model.profile.retractDelay.seconds
-            SettingsRow("延迟示例", detail: "仅作示意，不唤出副本。") {
+            SettingsRow("延迟示例", detail: minimum == nil ? "仅作示意，不唤出副本。" : "模拟接缝处的停留，不唤出副本。") {
                 AutohideSample(reveal: show, retract: hide).id([show, hide])
             }
         }
+    }
+
+    @ViewBuilder
+    private func seamRows(_ profile: Binding<DisplayPreferences>, prerequisite: String?) -> some View {
+        let enabled = model.profile.protectSeams
+        let detail = enabled ? "若“出现延迟”更长，以它为准。" : "开启“减少跨屏误触”后生效。"
+        SettingsToggle(DockSeamDwell.protectionTitle,
+                       detail: "快速穿过两屏接缝时不弹出副本。其他屏边不受影响。",
+                       isOn: profile.protectSeams)
+            .disabled(prerequisite != nil)
+        Divider()
+        SettingsRow(DockSeamDwell.title, detail: detail) {
+            Picker(DockSeamDwell.title, selection: profile.seamDwell) {
+                ForEach(DockSeamDwell.allCases, id: \.self) { Text($0.label) }
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(width: DisplayPreferenceConstants.controlWidth)
+            .accessibilityHint(prerequisite ?? detail)
+        }
+        .disabled(prerequisite != nil || !enabled)
     }
 
     @ViewBuilder

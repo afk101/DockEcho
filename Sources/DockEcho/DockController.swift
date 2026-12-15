@@ -360,7 +360,7 @@ final class DockWindow: NSPanel {
             return now.timeIntervalSince(waitStart(at: now)) >= delay
         }
         guard let segment = revealSegment(at: mouse) else { waiting = nil; return false }
-        let required = segment.shared ? max(delay, minimum.seconds) : delay
+        let required = segment.shared ? minimum.effectiveDelay(delay) : delay
         guard now >= waitStart(at: now, on: segment).addingTimeInterval(required) else { return false }
         guard segment.layout.count > 1 else { return true }
         // 同一轮可能逐个处理多块屏幕。真正弹出前，复核指针仍在原屏同一段触发带内。
@@ -630,6 +630,8 @@ final class DockController: ObservableObject {
                 old.preferences.alignment = profile.preferences.alignment
                 old.preferences.edgeDistance = profile.preferences.edgeDistance
                 old.preferences.revealDelay = profile.preferences.revealDelay
+                old.preferences.protectSeams = profile.preferences.protectSeams
+                old.preferences.seamDwell = profile.preferences.seamDwell
                 old.preferences.retractDelay = profile.preferences.retractDelay
                 old.preferences.tileSize = profile.preferences.tileSize
                 old.preferences.iconSpacing = profile.preferences.iconSpacing

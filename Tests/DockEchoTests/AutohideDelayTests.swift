@@ -45,6 +45,28 @@ final class AutohideDelayTests: XCTestCase {
         XCTAssertEqual(PortableSetting.snapshot(defaults), archive)
     }
 
+    func testSeamPreferencesFallBackIndependentlyAndStayLocalToOneDisplay() throws {
+        let archive = PortableSetting.snapshot(defaults)
+        let legacy = try read(["revealDelay": "immediate", "orientation": "right"])
+        XCTAssertTrue(legacy.protectSeams)
+        XCTAssertEqual(legacy.seamDwell, .ms150)
+        XCTAssertEqual(legacy.applying(to: DockSettings()).revealDelay, .immediate)
+        let invalidFlag = try read(["protectSeams": "no", "seamDwell": "ms300", "retractDelay": "ms800"])
+        XCTAssertEqual(invalidFlag, DisplayPreferences(seamDwell: .ms300, retractDelay: .ms800))
+        let invalidMinimum = try read(["protectSeams": false, "seamDwell": "ms999", "revealDelay": "ms300"])
+        XCTAssertEqual(invalidMinimum, DisplayPreferences(revealDelay: .ms300, protectSeams: false))
+        XCTAssertNil(invalidMinimum.applying(to: DockSettings()).seamDwell)
+        let off = DisplayPreferences(protectSeams: false, seamDwell: .ms100)
+        off.save(for: "A", defaults: defaults)
+        invalidFlag.save(for: "B", defaults: defaults)
+        let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
+        XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: reopened), off)
+        DisplayPreferences().save(for: "A", defaults: reopened)
+        XCTAssertNil(defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + "A"))
+        XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: reopened), invalidFlag)
+        XCTAssertEqual(PortableSetting.snapshot(reopened), archive)
+    }
+
     func testBothSidesOfEachThresholdOnBottomAndSideCopies() throws {
         _ = NSApplication.shared
         let screen = SampleScreen(0xBA29, frame)

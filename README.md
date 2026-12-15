@@ -209,11 +209,15 @@ physical screen edge near the shelf. Clicks in the gap pass through.
 
 Under **自动隐藏**, set **出现延迟** (reveal) and **收起延迟** (retract)
 separately for each display. Reveal follows macOS by default. Choose **立即**
-for the next pointer check or **0.3 秒** to ignore brief passes over the edge.
+for the next pointer check on an outside edge or **0.3 秒** to ignore brief passes.
+Where another screen touches that edge, **减少跨屏误触** (on by default) waits
+at least **0.15 秒** before revealing the copy. Set **接缝最短停留时间** to
+0.1, 0.15 or 0.3 seconds. A longer reveal delay still wins. Turn the switch off
+to use the original delay everywhere on that display.
 Retraction waits 0.15 seconds by default; try 0.4 or 0.8 seconds for more time
 to reach a preview. Hover over **延迟示例** to try the timing without waking a
-copy. These choices stay saved but don't affect overlap hiding or the native
-Dock display.
+copy. It simulates a shared edge when protection is on. These choices stay
+saved but don't affect overlap hiding or the native Dock display.
 
 Select a display and search for **图标间距** (icon spacing). Choose **紧凑** (compact),
 **标准** (standard, the default) or **宽松** (loose) independently of the shelf style.
