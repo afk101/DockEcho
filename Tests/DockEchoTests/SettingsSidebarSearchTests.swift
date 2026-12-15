@@ -884,6 +884,25 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertNil(shelf.window)
     }
 
+    func testCrossDisplaySearchKeepsExistingClickPreferenceWhenActionsAreHidden() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        f.defaults.set(true, forKey: "windowPreviewOriginalFirst")
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let result = try screen.find("显示跨屏窗口动作", at: "cross-display-actions", page: .previews, in: f)
+        let toggle = try XCTUnwrap(result.control as? NSSwitch)
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        try screen.key(" ", 49)
+        XCTAssertFalse(screen.settings.previews.showCrossDisplayActions)
+        let old = try screen.find("优先在原屏激活", at: "original", page: .previews, in: f)
+        let choice = try XCTUnwrap(old.control as? NSSegmentedControl)
+        XCTAssertEqual(choice.selectedSegment, 1)
+        XCTAssertTrue(screen.window.firstResponder === choice)
+        XCTAssertEqual(SettingsSearchIndex.results(for: "单击默认动作").first?.key, "original")
+    }
+
     func testPreviewScopeSearchFindsTheLiveControlAndRestoresItsSelection() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

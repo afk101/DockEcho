@@ -68,6 +68,13 @@ enum PreviewDefaults {
     static let minimizeEnabled = "windowPreviewMinimizeEnabled"
     static let minimizeVisibility = "windowPreviewMinimizeVisibility"
     static let minimizeTitle = "最小化／还原按钮"
+    static let showCrossDisplayActions = "windowPreviewShowCrossDisplayActions"
+    static let crossDisplayActionsByDefault = true
+    static let crossDisplaySection = "跨屏操作"
+    static let crossDisplayActionsTitle = "显示跨屏窗口动作"
+    static let clickTitle = "单击默认动作"
+    static let moveHere = "移到本屏"
+    static let switchInPlace = "在原屏切换"
     static let originalFirst = "windowPreviewOriginalFirst"
     static let undoTileTitle = "还原平铺前大小与位置"
     static let undoTileHelp = "仅还原这扇窗口上一次在本屏的平铺或填满。"

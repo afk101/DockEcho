@@ -81,7 +81,10 @@ enum SettingsSearchIndex {
         add("magnify", .previews, "显示方式", "悬停放大", "大图", after: "previews")
         add("minimize", .previews, "显示方式", PreviewDefaults.minimizeTitle, "最小化按钮 恢复", after: "previews")
         add("minimize-style", .previews, "显示方式", "按钮显示方式", "最小化 还原 常显 悬停显示", after: "minimize")
-        add("original", .previews, "单击窗口", "优先在原屏激活", "移到本屏 Option", after: "previews")
+        add("cross-display-actions", .previews, PreviewDefaults.crossDisplaySection,
+            PreviewDefaults.crossDisplayActionsTitle, "悬停 跨屏按钮", after: "previews")
+        add("original", .previews, PreviewDefaults.crossDisplaySection, PreviewDefaults.clickTitle,
+            "优先在原屏激活 单击窗口 在原屏切换 移到本屏 Option", after: "previews")
         add("pins", .previews, WindowPinDefaults.title, "启用固定窗口", "图钉 别名")
         add("pins-on-copies", .previews, WindowPinDefaults.title, "在副本中显示固定窗口", "图钉", after: "pins")
         add("pair", .previews, "双窗并排", "启用双窗并排", "左右 上下排列 分屏", after: "previews")

@@ -66,7 +66,17 @@ final class PreviewSettingsTests: XCTestCase {
             XCTAssertTrue(try XCTUnwrap(menu.item(at: choice)).isEnabled)
             menu.performActionForItem(at: choice)
         }
+        let action = try XCTUnwrap(controls.compactMap { $0 as? NSSegmentedControl }.first {
+            $0.label(forSegment: 0) == "移到本屏"
+        })
+        XCTAssertEqual(action.label(forSegment: 1), "在原屏切换")
+        XCTAssertEqual(action.selectedSegment, 0)
+        XCTAssertEqual(switches[3].state, .on)
         for control in switches.prefix(4).dropFirst() { control.performClick(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertTrue(action.isEnabled, "隐藏动作后，仍能更改单击偏好")
+        action.selectedSegment = 1
+        XCTAssertTrue(action.sendAction(action.action, to: action.target))
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertFalse(pickers[2].isEnabled, "The list has no thumbnails to resize")
         let reopened = PreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
@@ -78,7 +88,10 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertEqual(reopened.size, .large)
         XCTAssertEqual(reopened.sort, .title)
         XCTAssertEqual(reopened.mode, .list)
+        XCTAssertFalse(reopened.showCrossDisplayActions)
         XCTAssertTrue(reopened.skipSingle && reopened.magnify && reopened.originalFirst)
+        XCTAssertEqual(defaults.object(forKey: "windowPreviewOriginalFirst") as? Bool, true)
+        XCTAssertEqual(defaults.object(forKey: "windowPreviewShowCrossDisplayActions") as? Bool, false)
         XCTAssertFalse(controller.preferences.shouldShow(windowCount: 1))
         XCTAssertTrue(controller.preferences.useOriginalDisplay(option: false))
         try XCTUnwrap(switches.first).performClick(nil)
@@ -86,6 +99,7 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(minimize.isEnabled)
         XCTAssertFalse(visibility.isEnabled)
+        XCTAssertFalse(action.isEnabled || switches[3].isEnabled)
         XCTAssertFalse(PreviewPreferences(defaults: defaults).enabled)
     }
 

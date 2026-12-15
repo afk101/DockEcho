@@ -7,6 +7,7 @@ final class PreviewPreferences: ObservableObject {
     private let defaults: UserDefaults
     var onEnabledChange: ((Bool) -> Void)?
     var onPanelInvalidation: (() -> Void)?
+    var onHoverInvalidation: (() -> Void)?
 
     @Published var enabled: Bool {
         didSet {
@@ -42,7 +43,19 @@ final class PreviewPreferences: ObservableObject {
             onPanelInvalidation?()
         }
     }
-    @Published var originalFirst: Bool { didSet { defaults.savePreviewValue(originalFirst, forKey: Key.originalFirst) } }
+    @Published var showCrossDisplayActions: Bool {
+        didSet {
+            guard showCrossDisplayActions != oldValue else { return }
+            defaults.savePreviewValue(showCrossDisplayActions, forKey: Key.showCrossDisplayActions)
+            onHoverInvalidation?()
+        }
+    }
+    @Published var originalFirst: Bool {
+        didSet {
+            defaults.savePreviewValue(originalFirst, forKey: Key.originalFirst)
+            if originalFirst != oldValue { onHoverInvalidation?() }
+        }
+    }
 
     @Published var pairEnabled: Bool { didSet { defaults.set(pairEnabled, forKey: Key.pairEnabled) } }
     @Published var pairSide: PairSide { didSet { defaults.savePreviewValue(pairSide.rawValue, forKey: Key.pairSide) } }
@@ -71,6 +84,8 @@ final class PreviewPreferences: ObservableObject {
         magnify = defaults.bool(forKey: Key.magnify)
         minimizeEnabled = defaults.object(forKey: Key.minimizeEnabled) as? Bool ?? false
         minimizeVisibility = defaults.string(forKey: Key.minimizeVisibility).flatMap(PreviewMinimizeVisibility.init) ?? .hover
+        showCrossDisplayActions = defaults.object(forKey: Key.showCrossDisplayActions) as? Bool
+            ?? Key.crossDisplayActionsByDefault
         originalFirst = defaults.bool(forKey: Key.originalFirst)
     }
 

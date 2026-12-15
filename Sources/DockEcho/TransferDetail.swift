@@ -158,7 +158,7 @@ private extension PortableSetting {
         case .mode: return "布局"
         case .size: return "缩略图大小"
         case .sort: return "组内排序"
-        case .originalFirst: return "优先在原屏激活"
+        case .originalFirst: return PreviewDefaults.clickTitle
         case .side: return "并排时所选窗口的位置"
         case .folderDelay: return "文件夹显示延迟"
         case .folderSort: return "文件列表排序"
@@ -177,7 +177,8 @@ private extension PortableSetting {
             }
         case .opacity(let value): return Double(value).formatted(.percent)
         case .radius(let value): return value.map { "\($0.formatted()) 点" } ?? "自动"
-        case .counts(let on), .skipSingle(let on), .originalFirst(let on): return on ? "开启" : "关闭"
+        case .counts(let on), .skipSingle(let on): return on ? "开启" : "关闭"
+        case .originalFirst(let original): return original ? PreviewDefaults.switchInPlace : PreviewDefaults.moveHere
         case .gesture(_, let action): return action.title
         case .delay(let value), .folderDelay(let value), .dragDelay(let value):
             return value == 0 ? "立即" : "\(value.formatted()) 秒"

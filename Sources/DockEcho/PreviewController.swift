@@ -95,6 +95,9 @@ final class PreviewController {
         }
         // A keyboard change in Settings need not move the pointer out of the old panel.
         preferences.onPanelInvalidation = { [weak self] in self?.hideNow() }
+        preferences.onHoverInvalidation = { [weak self] in
+            if self?.isChoosing == false { self?.hideNow() }
+        }
         panel.content.onMinimizeReveal = { [weak self] in self?.nextMinimizeCheck = 0 }
         panel.content.onSelect = { [weak self] info, option in self?.select(info, option: option) }
         panel.content.onCommand = { [weak self] info, command in self?.perform(command, for: info) }

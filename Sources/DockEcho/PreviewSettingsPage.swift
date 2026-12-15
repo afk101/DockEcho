@@ -22,10 +22,7 @@ struct PreviewSettingsPage: View {
                     .disabled(!preferences.enabled)
             }
             presentation.disabled(!preferences.enabled)
-            SettingsGroup("单击窗口") {
-                SettingsToggle("优先在原屏激活", detail: clickDetail, isOn: $preferences.originalFirst)
-            }
-            .disabled(!preferences.enabled)
+            crossDisplayActions.disabled(!preferences.enabled)
             SettingsGroup(WindowPinDefaults.title) {
                 SettingsToggle("启用固定窗口",
                     detail: "在预览中右键固定，最多 \(WindowPinDefaults.capacity) 扇。关闭功能、切换桌面或退出会清空窗口和临时别名。",
@@ -116,9 +113,24 @@ struct PreviewSettingsPage: View {
         .padding(.vertical, SettingsWindowLayout.rowSpacing)
     }
 
-    private var clickDetail: String {
-        preferences.originalFirst
-            ? "单击在原屏激活。按住 Option 单击移到本屏。"
-            : "单击移到本屏。按住 Option 单击在原屏激活。"
+    private var crossDisplayActions: some View {
+        let alternate = preferences.originalFirst ? PreviewDefaults.moveHere : PreviewDefaults.switchInPlace
+        let hint = "按住 Option 单击可\(alternate)。"
+        return SettingsGroup(PreviewDefaults.crossDisplaySection) {
+            SettingsToggle(PreviewDefaults.crossDisplayActionsTitle,
+                detail: preferences.scope == .local ? "范围设为“仅本屏”时，不显示其他屏幕的窗口。"
+                    : "悬停时标出单击结果，另一个动作可直接点按。",
+                isOn: $preferences.showCrossDisplayActions)
+            Divider()
+            SettingsRow(PreviewDefaults.clickTitle, detail: hint) {
+                Picker(PreviewDefaults.clickTitle, selection: $preferences.originalFirst) {
+                    Text(PreviewDefaults.moveHere).tag(false)
+                    Text(PreviewDefaults.switchInPlace).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .accessibilityHint(hint)
+            }
+        }
     }
 }
