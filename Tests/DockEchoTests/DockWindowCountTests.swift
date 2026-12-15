@@ -18,18 +18,21 @@ final class DockWindowCountTests: XCTestCase {
     @MainActor func testCountsNeverPaintInsideNotificationBand() throws {
         _ = NSApplication.shared
         XCTAssertNil(WindowCountBadge.image(count: 0, pixels: 64))
-        for width in [16, 32, 64, 128] {
+        for size in [16, 32, 64, 128] {
             for count in [1, 42, 120] {
-                let image = try XCTUnwrap(WindowCountBadge.image(count: count, pixels: CGFloat(width)))
+                let image = try XCTUnwrap(WindowCountBadge.image(count: count, pixels: CGFloat(size)))
                 let raster = NSBitmapImageRep(cgImage: image)
-                XCTAssertEqual(raster.pixelsWide, width)
-                let band = Int(ceil(CGFloat(width) * DockBadgeConstants.heightFraction))
+                // AppKit 可返回 1× 或 2× 表示。按实际像素检查整条通知带和左下角。
+                let width = raster.pixelsWide, height = raster.pixelsHigh
+                XCTAssertEqual(width, height)
+                XCTAssertTrue(width == size || width == 2 * size, "请求 \(size)，实际 \(width)×\(height)")
+                let band = Int(ceil(CGFloat(height) * DockBadgeConstants.heightFraction))
                 for y in 0..<band {
                     for x in 0..<width {
                         XCTAssertEqual(raster.colorAt(x: x, y: y)?.alphaComponent, 0)
                     }
                 }
-                XCTAssertGreaterThan(try XCTUnwrap(raster.colorAt(x: width / 5, y: width * 4 / 5)).alphaComponent, 0.95)
+                XCTAssertGreaterThan(try XCTUnwrap(raster.colorAt(x: width / 5, y: height * 4 / 5)).alphaComponent, 0.95)
             }
         }
     }
