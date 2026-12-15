@@ -379,6 +379,13 @@ with this option always yields to the native Dock. Presentation protection pause
 checks and keeps eligible copies visible; hiding all copies still takes precedence.
 See [native views, sampling rules and local checks](.scratch/dockecho-suite/overlap/README.md).
 
+To make room only for native macOS full screen, choose a display in **显示器与外观**
+and enable **原生全屏时收起副本** (off by default, saved on this Mac). DockEcho uses
+Accessibility to confirm the window on that display. Zooming, filling or tiling a
+window won't trigger this setting. The copy, its preview and reserved space go away
+together. On exit, the usual visibility rules apply again. A copy over the macOS
+Dock waits for a fresh backdrop. [Details and limits](docs/settings.md#只在原生全屏时收起副本).
+
 ## Clicking an icon in a copy
 - Running apps are activated through LaunchServices, like the real Dock (which also sends the
   app a "reopen"): since macOS 14, `NSRunningApplication.activate()` is ignored when called from

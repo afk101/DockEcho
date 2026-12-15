@@ -275,8 +275,9 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
             return SettingsSearchIndex.item(prerequisite.key) ?? item
         }
         let local = item.section == ShelfEditor.display
+        let needsStableID = local || item.key == DisplayPreferenceConstants.fullScreenKey
         if let screen = SettingsSearchIndex.item("screen"),
-           (model.selected == nil && item.section == screen.section) || (local && !model.canCustomize) {
+           (model.selected == nil && item.section == screen.section) || (needsStableID && !model.canCustomize) {
             return screen
         }
         if (local && !model.editsDisplayShelf) || (item.section == ShelfEditor.global && model.editsDisplayShelf) {
@@ -294,6 +295,7 @@ final class DockEchoSettingsWindow: NSObject, NSTableViewDataSource, NSTableView
         }
         if target.key == "screen" {
             if let hint = displayModel?.selectionHint { return hint }
+            if item.key == DisplayPreferenceConstants.fullScreenKey { return DisplayPreferenceConstants.fullScreenTemporary }
             if item.section == ShelfEditor.display { return ShelfEditor.temporary }
         }
         if target.key == ShelfEditor.scopeKey, target.key != item.key { return "请在编辑范围中选择“\(item.section)”。" }

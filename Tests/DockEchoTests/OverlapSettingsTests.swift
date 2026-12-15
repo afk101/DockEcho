@@ -70,7 +70,7 @@ extension OverlapSettingsTests {
     }
 
     private func overlap(_ ui: LaunchGroupUI) throws -> NSSwitch {
-        XCTAssertEqual(ui.controls(NSSwitch.self).count, 6)
+        XCTAssertEqual(ui.controls(NSSwitch.self).count, 7)
         let item = try XCTUnwrap(SettingsSearchIndex.item("overlap"))
         let content = try XCTUnwrap(ui.window.contentView)
         return try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch)

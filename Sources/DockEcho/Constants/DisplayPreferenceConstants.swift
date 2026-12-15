@@ -22,6 +22,10 @@ enum DisplayPreferenceConstants {
     static let defaultHideOnOverlap = false
     static let defaultHideInFullScreen = false
     static let fullScreenSampleLifetime: TimeInterval = 2.5
+    static let fullScreenKey = "native-full-screen"
+    static let fullScreenTitle = "原生全屏时收起副本"
+    static let fullScreenDetail = "仅响应本屏的 macOS 原生全屏。放大或平铺窗口不触发。需要辅助功能权限。"
+    static let fullScreenTemporary = "无法确认本屏的固定标识，请选择其他显示器。"
     static let defaultRunningItems = RunningItemMode.mirror
     static let hideUnpinnedTitle = "隐藏未固定"
     static let runningMenuTitle = "全部运行应用"

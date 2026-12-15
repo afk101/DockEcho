@@ -334,6 +334,53 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(picker.selectedSegment, 0)
     }
 
+    func testNativeFullScreenSearchAndKeyboardEditOnlyTheSelectedDisplay() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "工作屏", frame: .zero)
+        let b = DisplayChoice(id: UUID().uuidString, name: a.name, frame: .zero)
+        let screens = [a, b]
+        let existing = DisplayPreferences(autohide: true, hideOnOverlap: true)
+        existing.save(for: b.id, defaults: f.defaults)
+        let portable = PortableSetting.snapshot(f.defaults)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        screen.owner.connectedDisplays = { screens }
+        _ = try screen.find("选择显示器", at: "screen", page: .displays, in: f)
+        try screen.ui.choose(b.label(in: screens))
+        for query in ["原生全屏", "全屏隐藏"] {
+            let row = try screen.find(query, at: "native-full-screen", page: .displays, in: f)
+            let toggle = try XCTUnwrap(row.control as? NSSwitch)
+            XCTAssertTrue(toggle.isEnabled)
+            XCTAssertTrue(screen.window.firstResponder === toggle)
+            XCTAssertEqual(toggle.accessibilityLabel(), "原生全屏时收起副本")
+            XCTAssertEqual(toggle.accessibilityHelp(), DisplayPreferenceConstants.fullScreenDetail)
+            let opening = query == "原生全屏"
+            XCTAssertEqual(toggle.state, opening ? .off : .on)
+            try screen.key(" ", 49)
+            var expected = existing
+            expected.hideInFullScreen = opening
+            XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults), expected)
+            XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + a.id))
+            XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
+        }
+    }
+
+    func testNativeFullScreenSearchWithTemporaryIDPointsToScreenPickerWithoutWriting() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let temporary = DisplayChoice(id: "42", name: "临时", frame: .zero)
+        let stable = DisplayChoice(id: UUID().uuidString, name: "工作屏", frame: .zero)
+        screen.owner.connectedDisplays = { [temporary, stable] }
+        let row = try screen.find("全屏让位", at: "screen", page: .displays, in: f)
+        XCTAssertTrue(screen.window.firstResponder === row.control)
+        let item = try XCTUnwrap(SettingsSearchIndex.item("native-full-screen"))
+        XCTAssertFalse(try XCTUnwrap(SettingsSearchLocation(item, in: screen.content)).enabled)
+        XCTAssertNil(f.defaults.object(forKey: DisplayPreferenceConstants.keyPrefix + temporary.id))
+    }
+
     func testAutohideDelaySearchFindsThePrerequisiteThenEditsOnlyTheSelectedCopy() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

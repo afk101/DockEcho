@@ -133,6 +133,8 @@ enum SettingsSearchIndex {
         add(DockRetractDelay.searchKey, .displays, display, DockRetractDelay.title,
             "本屏 自动隐藏 离开 隐藏延迟 0.15 0.4 0.8 秒", after: "autohide")
         add("overlap", .displays, display, "窗口重叠时隐藏", "遮挡 智能隐藏")
+        add(DisplayPreferenceConstants.fullScreenKey, .displays, display, DisplayPreferenceConstants.fullScreenTitle,
+            "本屏 全屏隐藏 全屏让位 macOS fullscreen")
         add("icon-size", .displays, display, "图标大小", "跟随系统 尺寸 设定 实际 自动缩小 空间不足")
         add("icon-spacing", .displays, display, DockIconSpacing.title, "本屏 紧凑 标准 宽松 间隔")
         add(DockMagnification.searchKey, .displays, display, DockMagnification.title,

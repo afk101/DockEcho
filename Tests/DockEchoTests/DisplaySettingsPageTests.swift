@@ -262,8 +262,8 @@ final class DisplaySettingsPageTests: XCTestCase {
         XCTAssertEqual((0..<mark.segmentCount).map { mark.label(forSegment: $0) }, ["原样", "隐藏时空心"])
         let names: NSSegmentedControl = try target("hover-name", in: first)
         XCTAssertEqual((0..<names.segmentCount).map { names.label(forSegment: $0) }, ["原样", "停留后", "关闭"])
-        // 暂时隐藏、窗口数量、本屏启用、接缝保护、重叠隐藏、固定工具集。
-        let defaultSwitches: [NSControl.StateValue] = [.off, .off, .on, .on, .off, .off]
+        // 暂时隐藏、窗口数量、本屏启用、接缝保护、重叠隐藏、原生全屏、固定工具集。
+        let defaultSwitches: [NSControl.StateValue] = [.off, .off, .on, .on, .off, .off, .off]
         XCTAssertEqual(controls(NSSwitch.self, in: first).map(\.state), defaultSwitches)
         XCTAssertEqual(controls(NSSlider.self, in: first).map(\.isEnabled), [false, true, true, true, true, false])
         XCTAssertEqual(SettingsSearchIndex.results(for: "对齐").first?.key, DockAlignment.searchKey)
@@ -320,7 +320,7 @@ final class DisplaySettingsPageTests: XCTestCase {
         let again = try open()
         XCTAssertEqual(controls(NSSegmentedControl.self, in: again).map(\.selectedSegment),
                        [0, 0, 2, 0, 2, 0, 1, 1, 2, 1, 1, 1, 2, 2, 0, 1, 0, 0, 0])
-        XCTAssertEqual(controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .on, .off, .off])
+        XCTAssertEqual(controls(NSSwitch.self, in: again).map(\.state), [.off, .on, .on, .on, .off, .off, .off])
         let model = DisplaySettingsModel(defaults: defaults, displays: screens)
         XCTAssertEqual(model.profile, DisplayPreferences(orientation: .left, alignment: .end, edgeDistance: 16,
                                                          autohide: false, tileSize: 72,

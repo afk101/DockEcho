@@ -483,6 +483,14 @@ struct DisplaySettingsPage: View {
             演示保护期间副本保持可见。“暂时隐藏所有副本”优先。
             """, isOn: profile.hideOnOverlap)
         Divider()
+        let title = DisplayPreferenceConstants.fullScreenTitle
+        let detail = model.canCustomize ? DisplayPreferenceConstants.fullScreenDetail
+            : model.selectionHint ?? DisplayPreferenceConstants.fullScreenTemporary
+        SettingsRow(title, detail: detail) {
+            SettingsSwitch(title: title, detail: detail, isOn: profile.hideInFullScreen).fixedSize()
+        }
+        .disabled(!model.canCustomize)
+        Divider()
         sizeRow("图标大小", value: profile.tileSize, range: DisplayPreferenceConstants.iconSizes,
                 automatic: "跟随系统", fallback: controller.settings.tileSize, detail: iconSizeDetail(layout))
             .monospacedDigit()
