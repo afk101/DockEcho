@@ -199,6 +199,105 @@ final class WindowSearchCommandsTests: XCTestCase {
         }
     }
 
+    func testBackgroundHandoffKeepsKeyboardUntilExactMemberIsRecheckedAndNeverReopensOrSubstitutes() throws {
+        for change in ["none", "closed", "source", "edited", "cancelled", "protected", "rejected"] {
+            let host = try SearchHost()
+            defer { host.stop() }
+            let first = AXUIElementCreateApplication(310), chosen = AXUIElementCreateApplication(311)
+            let local = host.local.frame, remote = host.remote.frame
+            let lock = NSLock()
+            var prepared = false
+            host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+            host.start(WindowSearchCatalog(windows: { _ in
+                lock.withLock { prepared && change == "closed" ? [first] : [first, chosen] }
+            }, frame: { _, _, _ in
+                lock.withLock { prepared && change == "source" ? remote : local }
+            }, minimized: { _ in false }, title: { _ in "订单" }))
+            host.search.needsHandoff = { _ in true }
+            host.search.restore = { _ in false }
+            host.search.windowID = { CFEqual($0, chosen) ? 42 : 41 }
+            try host.click()
+            let panel = try host.loaded()
+            try panel.typeSearch("订单")
+            try panel.pressSearchKey(kVK_DownArrow)
+            var activations = 0
+            host.search.prepare = { [unowned host] element in
+                XCTAssertTrue(CFEqual(element, chosen))
+                XCTAssertTrue(host.search.panel === panel && panel.editingQuery)
+                lock.withLock { prepared = true }
+                switch change {
+                case "edited": try? panel.typeSearch("改词")
+                case "cancelled": try? panel.pressSearchKey(kVK_Escape)
+                case "protected": host.privacy.presentationProtected = true
+                default: break
+                }
+                return change != "rejected"
+            }
+            host.search.activate = { [unowned host] pair in
+                XCTAssertTrue(host.search.panel === panel)
+                XCTAssertTrue(CFEqual(pair.target.element, chosen))
+                XCTAssertEqual(pair.target.windowID, 42)
+                activations += 1
+                return true
+            }
+            try panel.pressSearchKey(kVK_Return)
+            try host.wait { lock.withLock { prepared } }
+            if change == "edited" {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                XCTAssertTrue(host.search.panel === panel)
+            } else {
+                try host.wait { host.search.panel == nil }
+            }
+            XCTAssertEqual(activations, change == "none" ? 1 : 0, change)
+            XCTAssertTrue(host.focused.isEmpty)
+        }
+    }
+
+    func testSearchWaitsForTheSelectedMemberToRestoreBeforeRaisingOrActivating() throws {
+        for closes in [false, true] {
+            let host = try SearchHost()
+            defer { host.stop() }
+            let other = AXUIElementCreateApplication(410), chosen = AXUIElementCreateApplication(411)
+            let local = host.local.frame
+            let lock = NSLock()
+            var requested = false, restored = false
+            host.f.defaults.set(true, forKey: WindowSearchDefaults.frontOnly)
+            host.start(WindowSearchCatalog(windows: { _ in
+                lock.withLock { restored && closes ? [other] : [other, chosen] }
+            }, frame: { _, _, _ in local }, minimized: { element in
+                lock.withLock {
+                    guard CFEqual(chosen, element) else { return false }
+                    let minimized = !restored
+                    if requested { restored = true }
+                    return minimized
+                }
+            }, title: { _ in "订单" }))
+            host.search.needsHandoff = { _ in true }
+            host.search.windowID = { _ in 42 }
+            var actions = [String]()
+            host.search.restore = { window in
+                XCTAssertTrue(CFEqual(window.element, chosen))
+                actions.append("restore")
+                lock.withLock { requested = true }
+                return true
+            }
+            host.search.prepare = { element in
+                XCTAssertTrue(CFEqual(element, chosen))
+                XCTAssertTrue(lock.withLock { restored })
+                actions.append("raise")
+                return true
+            }
+            host.search.activate = { _ in actions.append("activate"); return true }
+            try host.click()
+            let panel = try host.loaded()
+            try panel.pressSearchKey(kVK_DownArrow)
+            try panel.pressSearchKey(kVK_Return)
+            try host.wait { host.search.panel == nil }
+            XCTAssertEqual(actions, closes ? ["restore"] : ["restore", "raise", "activate"])
+            XCTAssertTrue(host.focused.isEmpty)
+        }
+    }
+
     func testPausedExcludedOrDisabledPanelCannotReviveSlowTitlesAcrossReopen() throws {
         for cause in ["pause", "exclude", "disable", "presentation"] {
             let host = try SearchHost()

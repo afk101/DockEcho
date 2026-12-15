@@ -20,6 +20,13 @@ final class WindowSearchController {
     var moveAccess = WindowPairAccess()
     var minimizeAccess = SearchWindowMinimize()
     var windowID = AX.windowID
+    var needsHandoff: (WindowSearchApp) -> Bool = {
+        guard let process = $0.process else { return false }
+        return process.activationPolicy == .regular && !process.isHidden
+    }
+    var restore = WindowActions.restore
+    var prepare = WindowActions.prepareInPlace
+    var activate = WindowActions.activatePrepared
     var displays = MoveDisplay.connected
     var idle: () -> Bool = { NSEvent.pressedMouseButtons == 0 }
 
@@ -128,14 +135,65 @@ final class WindowSearchController {
 
     private func choose(_ result: WindowSearchResult, _ context: WindowSearchContext) {
         guard let panel else { return }
+        verify(result, in: panel, context: context) { owner, panel in
+            guard owner.needsHandoff(result.app) else {
+                owner.dismiss()
+                owner.focus(result.window)
+                return
+            }
+            if owner.restore(result.window) || result.window.isMinimized {
+                owner.verify(result, in: panel, context: context, waitForRestore: true) { owner, panel in
+                    owner.handoff(result, in: panel, context: context)
+                }
+            } else {
+                owner.handoff(result, in: panel, context: context)
+            }
+        }
+    }
+
+    private func verify(_ result: WindowSearchResult, in panel: WindowSearchPanel, context: WindowSearchContext,
+                        waitForRestore: Bool = false, then action: @escaping (WindowSearchController, WindowSearchPanel) -> Void) {
         let revision = panel.revision
-        submit(context, panel, work: { [catalog] _ in
-            catalog.stillPresent(result, in: context)
+        submit(context, panel, work: { [catalog] operation in
+            if waitForRestore {
+                // A successful setter can precede the end of the Dock animation.
+                // Wait off the main thread. Never restore a second time.
+                let deadline = DispatchTime.now() + WindowSearchDefaults.minimizeSettle
+                while catalog.minimized(result.window.element) != false {
+                    guard !operation.isCancelled, DispatchTime.now() < deadline else { return false }
+                    Thread.sleep(forTimeInterval: WindowSearchDefaults.minimizeReadInterval)
+                }
+            }
+            return !operation.isCancelled && catalog.stillPresent(result, in: context)
         }) { owner, panel, present in
             guard panel.revision == revision else { return }
-            owner.dismiss()
-            guard present, context.allows(result.app) else { return }
-            owner.focus(result.window)
+            guard present, context.allows(result.app) else { owner.dismiss(); return }
+            action(owner, panel)
+        }
+    }
+
+    /// Do not give the old app its key window back or activate the new app's
+    /// previous window first. Prepare the exact member while search still owns
+    /// the keyboard, then revalidate it after AppKit has processed the raise.
+    private func handoff(_ result: WindowSearchResult, in panel: WindowSearchPanel, context: WindowSearchContext) {
+        let revision = panel.revision
+        let window = result.window
+        let target = MoveTarget(element: window.element, pid: window.pid, windowID: windowID(window.element))
+        let choice = PairWindow(owner: result.app, target: target)
+        guard prepare(window.element) else { dismiss(); return }
+        Task { [weak self, weak panel] in
+            try? await Task.sleep(nanoseconds: ShortcutConstants.cycleReadbackInterval)
+            guard let self, let panel, self.panel === panel, panel.revision == revision else { return }
+            guard valid(context, panel) else { dismiss(); return }
+            verify(result, in: panel, context: context) { owner, panel in
+                guard owner.needsHandoff(result.app), owner.activate(choice) else { owner.dismiss(); return }
+                // Resigning key normally closes search. Never close a newer search
+                // if the app accepted activation without taking keyboard focus.
+                DispatchQueue.main.asyncAfter(deadline: .now() + MouseShortcutConstants.focusSettle) { [weak owner, weak panel] in
+                    guard let panel, owner?.panel === panel, panel.revision == revision else { return }
+                    owner?.dismiss()
+                }
+            }
         }
     }
 
