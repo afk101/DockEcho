@@ -176,6 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configure(presentationItem, #selector(togglePresentation))
         mainMenu.addItem(presentationItem)
         add(mainMenu, SettingsWindowText.title + "…", #selector(showDockEchoSettings))
+        controller.panels.showCopySettings = { [weak self] key in self?.settingsWindow.show(copyDisplay: key) }
         configure(copyStatusItem, #selector(showCopyStatus))
         updateCopyStatusItem()
         mainMenu.addItem(copyStatusItem)
@@ -270,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windowSearch.dismiss()
         menuSearch.dismiss()
         controller.panels.menuSearch = nil
+        controller.panels.showCopySettings = nil
         windowPins.reset()
         controller.panels.windowPins = nil
         previews.hideNow()

@@ -7,6 +7,7 @@ final class DockPanels {
     let defaults: UserDefaults
     weak var windowPins: WindowPinController?
     weak var menuSearch: MenuSearchController?
+    var showCopySettings: ((String) -> Void)?
     var browser: CopyBrowser?
     var dragWindows: DragWindowController?
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
@@ -63,6 +64,7 @@ final class DockWindow: NSPanel {
     var onRevealChange: (() -> Void)?
     var onPlacementChange: (() -> Void)?
     var allowsShelf: ((ShelfFolder) -> Bool)?
+    var settingsDisplayKey: (() -> String?)?
     var holdsPreview: (() -> Bool)?
     var onChooseWindow: ((DockItem, HoverTarget, @escaping () -> Void) -> Bool)?
 
@@ -1079,6 +1081,10 @@ final class DockController: ObservableObject {
             let isNew = windows[id] == nil
             if isNew {
                 let window = DockWindow(panels: panels)
+                window.settingsDisplayKey = { [weak self, weak window] in
+                    guard let window else { return nil }
+                    return self?.settingsKey(for: window)
+                }
                 window.allowsShelf = { [weak self, weak window] folder in
                     guard let window else { return false }
                     return self?.allowsShelf(folder, on: window) == true
@@ -1115,6 +1121,18 @@ final class DockController: ObservableObject {
         }
         // A slider may update the layout many times per second. Sample only on a state change or timer tick.
         updateWindowSampling()
+    }
+
+    /// 菜单弹出和执行时都验证副本归属。不能仅凭可复用的显示器编号或同名屏幕定位。
+    private func settingsKey(for window: DockWindow) -> String? {
+        let id = window.displayID
+        guard id != 0, !changingScreens, !copiesHidden, !defaults.presentationProtected,
+              windows[id] === window, let key = profiles[id]?.key, UUID(uuidString: key) != nil,
+              CGDisplayIsOnline(id) != 0, CGDisplayIsActive(id) != 0, CGDisplayIsInMirrorSet(id) == 0 else { return nil }
+        let matches = connectedScreens().filter { ScreenGeometry.displayID($0) == id || displayKey($0) == key }
+        guard matches.count == 1, let screen = matches.first, ScreenGeometry.displayID(screen) == id,
+              displayKey(screen) == key, window.iconLayout?.screenFrame == screen.frame else { return nil }
+        return key
     }
 
     private enum LayoutChange { case all, sample, pins, display }

@@ -161,6 +161,8 @@ Bundle identifier: `com.glazou.DockEcho` · Version: 1.2.2
   real Dock to another display when you push the pointer against its bottom edge; DockEcho
   follows it (through the Accessibility API, checked every second). Without Accessibility
   access, the primary display is assumed.
+- Right-click an app on a copy and choose **设置此屏副本…** to open **显示器与外观**
+  with that display selected. Opening the page leaves its settings unchanged.
 - Check **副本状态** under the display picker in **显示器与外观**. If no copy is visible,
   choose **查看副本状态…** in the menu bar. In Settings, ⌘F also finds **看不到副本**.
   [Reading the status](docs/settings.md#先让副本显示在想用的屏幕上) does not enable a copy.

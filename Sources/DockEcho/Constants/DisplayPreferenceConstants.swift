@@ -39,6 +39,8 @@ enum DisplayPreferenceConstants {
     static let controlWidth: CGFloat = 224
     static let displayPickerWidth: CGFloat = 136
     static let displayPickerTitle = "选择显示器"
+    static let copySettingsTitle = "设置此屏副本…"
+    static let copySettingsUnavailable = "无法确认这块屏幕。请检查连接后重新打开菜单。"
     static let disconnected = "原屏幕已断开"
     static let percentWidth: CGFloat = 46
     static let didChange = Notification.Name("DockEchoDisplaySettingsDidChange")

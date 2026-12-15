@@ -165,6 +165,7 @@ final class IconsView: NSView, NSMenuDelegate {
     private weak var trackingMenu: NSMenu?
     private weak var pendingPin: CopyPinMenu?
     private weak var pendingSwap: CopyPinSwapMenu?
+    private weak var pendingSettings: NSMenuItem?
     private var copyRetired = false
     private weak var tileMenu: NSMenu?
     private var moreIsCurrent: (() -> Bool)?
@@ -241,6 +242,7 @@ final class IconsView: NSView, NSMenuDelegate {
     // MARK: Configuration
 
     func suspendTipAndPaging() {
+        pendingSettings = nil
         guard pages.overflows else { suspendTip(); return }
         retireInteraction()
         resetHover()
@@ -1210,6 +1212,7 @@ final class IconsView: NSView, NSMenuDelegate {
 
     private func resetTileMenu() {
         pendingSwap?.retire()
+        pendingSettings = nil
         moreIsCurrent = nil
         tileMenu?.discardPrivateItems()
         tileMenu = nil
@@ -1370,7 +1373,29 @@ final class IconsView: NSView, NSMenuDelegate {
             add("Hide", #selector(menuHide(_:)))
             add("Quit", #selector(menuQuit(_:)))
         }
+        if item.kind == .app, !copyRetired, !defaults.presentationProtected,
+           panels.showCopySettings != nil, let dock = window as? DockWindow {
+            menu.addItem(.separator())
+            let row = add(DisplayPreferenceConstants.copySettingsTitle, #selector(menuCopySettings(_:)))
+            row.representedObject = dock.settingsDisplayKey?()
+            if row.representedObject == nil {
+                row.action = nil
+                row.isEnabled = false
+                row.toolTip = DisplayPreferenceConstants.copySettingsUnavailable
+            } else {
+                pendingSettings = row
+            }
+        }
         return menu
+    }
+
+    @objc private func menuCopySettings(_ sender: NSMenuItem) {
+        guard sender === pendingSettings, sender.menu != nil else { NSSound.beep(); return }
+        pendingSettings = nil
+        guard let key = sender.representedObject as? String,
+              let dock = window as? DockWindow, dock.settingsDisplayKey?() == key,
+              let show = panels.showCopySettings else { NSSound.beep(); return }
+        show(key)
     }
 
     @objc private func menuTools() { toolPanel.show(on: window?.screen) }
