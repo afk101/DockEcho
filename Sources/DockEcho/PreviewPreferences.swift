@@ -60,6 +60,7 @@ final class PreviewPreferences: ObservableObject {
 
     @Published var pairEnabled: Bool { didSet { defaults.set(pairEnabled, forKey: Key.pairEnabled) } }
     @Published var pairSide: PairSide { didSet { defaults.savePreviewValue(pairSide.rawValue, forKey: Key.pairSide) } }
+    @Published var pairRatio: PairRatio { didSet { defaults.savePreviewValue(pairRatio.rawValue, forKey: Key.pairRatio) } }
 
     @Published var windowPinsEnabled: Bool {
         didSet { defaults.set(windowPinsEnabled, forKey: WindowPinDefaults.enabled) }
@@ -72,6 +73,7 @@ final class PreviewPreferences: ObservableObject {
         self.defaults = defaults
         pairEnabled = defaults.bool(forKey: Key.pairEnabled)
         pairSide = defaults.string(forKey: Key.pairSide).flatMap(PairSide.init) ?? Key.defaultPairSide
+        pairRatio = defaults.string(forKey: Key.pairRatio).flatMap(PairRatio.init) ?? Key.defaultPairRatio
         windowPinsEnabled = defaults.windowPinsEnabled
         windowPinsOnCopies = defaults.windowPinsOnCopies
         enabled = defaults.object(forKey: Key.enabled) as? Bool ?? Key.enabledByDefault

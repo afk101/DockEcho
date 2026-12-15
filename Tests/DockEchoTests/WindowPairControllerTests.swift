@@ -137,6 +137,32 @@ final class WindowPairControllerTests: XCTestCase {
         }
     }
 
+    func testRatioChangeInvalidatesBothThePreparedAndOpenMenu() throws {
+        try exercise { f, prefs, _, pairs in
+            prefs.pairEnabled = true
+            prefs.pairSide = .bottom
+            let info = tile(f.members[0])
+            let old = try XCTUnwrap(prepare(pairs, f))
+            let retained = try XCTUnwrap(old.command(info))
+            prefs.pairRatio = .currentTwoThirds
+            XCTAssertNil(old.command(info))
+            retained.run(info)
+            XCTAssertFalse(pairs.busy)
+            XCTAssertTrue(f.writes.isEmpty)
+
+            let menu = try XCTUnwrap(prepare(pairs, f))
+            XCTAssertEqual(menu.side.menuHelp(for: menu.ratio), "所选窗口在下方，当前窗口在上方，占约 ⅔。")
+            try XCTUnwrap(menu.command(info)).run(info)
+            finish(pairs)
+            XCTAssertEqual(f.frames[0], CGRect(x: 0, y: 499, width: 1201, height: 240))
+            XCTAssertEqual(f.frames[1], CGRect(x: 0, y: 20, width: 1201, height: 479))
+            prefs.pairRatio = .halves
+            try XCTUnwrap(prepare(pairs, f)?.command(info)).run(info)
+            finish(pairs)
+            XCTAssertEqual(f.frames, [f.area.half(.bottom), f.area.half(.top), f.original[2]])
+        }
+    }
+
     func testDisabledMenuKeepsSelectedOrientationWhenFocusUnavailable() throws {
         try exercise { f, prefs, _, pairs in
             prefs.pairEnabled = true

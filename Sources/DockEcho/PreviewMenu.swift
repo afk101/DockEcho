@@ -75,7 +75,7 @@ extension PreviewTileView {
             item.isEnabled = command != nil
             item.toolTip = command == nil
                 ? "请选择本屏上另一扇能移动和调整大小的普通窗口。"
-                : "所选窗口在\(preparePair.side.label)，当前窗口在\(preparePair.side.opposite.label)。"
+                : preparePair.side.menuHelp(for: preparePair.ratio)
         }
         menu.addItem(.separator())
         for (index, display) in PreviewDisplay.connected.enumerated() {

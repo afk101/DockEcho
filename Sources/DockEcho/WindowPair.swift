@@ -63,7 +63,7 @@ struct WindowPair {
     private let original: [CGRect]
     private let goal: [CGRect]
 
-    init?(selected: PairWindow, current: PairWindow, side: PairSide, ratio: PairRatio = PreviewDefaults.defaultPairRatio,
+    init?(selected: PairWindow, current: PairWindow, side: PairSide, ratio: PairRatio,
           area: WindowPairArea, access: WindowPairAccess) {
         guard let destinations = area.split(selected: side, ratio: ratio),
               !CFEqual(selected.target.element, current.target.element),

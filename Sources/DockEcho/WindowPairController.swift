@@ -10,6 +10,7 @@ final class WindowPairController {
     /// The label and placement share one snapshot, even for a disabled menu item.
     struct Prepare {
         let side: PairSide
+        let ratio: PairRatio
         let command: (WindowInfo) -> Command?
     }
 
@@ -35,7 +36,7 @@ final class WindowPairController {
         self.preferences = preferences
         self.privacy = privacy
         privacy.invalidated.sink { [weak self] in self?.contextChanged() }.store(in: &observations)
-        preferences.$enabled.combineLatest(preferences.$pairEnabled, preferences.$pairSide)
+        preferences.$enabled.combineLatest(preferences.$pairEnabled, preferences.$pairSide, preferences.$pairRatio)
             .dropFirst().sink { [weak self] _ in self?.invalidate() }.store(in: &observations)
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.willSleepNotification] {
             NSWorkspace.shared.notificationCenter.publisher(for: name)
@@ -62,18 +63,19 @@ final class WindowPairController {
         guard preferences.enabled, preferences.pairEnabled, !privacy.rules.blocksPreviews else { return nil }
         let saved = revision
         let side = preferences.pairSide
+        let ratio = preferences.pairRatio
         guard !busy, let owner, let front = frontmost(), front.pid != getpid(),
               let area = area(on: id, key: key), permitted(owner, front, in: area),
-              let focused = access.focused(front.pid) else { return Prepare(side: side) { _ in nil } }
+              let focused = access.focused(front.pid) else { return Prepare(side: side, ratio: ratio) { _ in nil } }
         let target = MoveTarget(element: focused, pid: front.pid, windowID: windowID(focused))
         let current = PairWindow(owner: front, target: target)
         // Query resize/move capabilities only for the tile whose menu is opened.
-        return Prepare(side: side) { [weak self] info in
+        return Prepare(side: side, ratio: ratio) { [weak self] info in
             guard let self, !self.busy, self.revision == saved, !info.isMinimized,
                   info.pid == owner.pid, self.valid(owner, front, in: area) else { return nil }
             let target = MoveTarget(element: info.element, pid: info.pid, windowID: info.windowID)
             let selected = PairWindow(owner: owner, target: target)
-            guard let pair = WindowPair(selected: selected, current: current, side: side,
+            guard let pair = WindowPair(selected: selected, current: current, side: side, ratio: ratio,
                                         area: area, access: self.access) else { return nil }
             return Command { [weak self] tile in
                 guard let self, !self.busy, self.revision == saved, tile.pid == target.pid,

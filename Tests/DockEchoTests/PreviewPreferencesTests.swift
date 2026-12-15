@@ -3,6 +3,27 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewPreferencesTests: XCTestCase {
+    func testPairRatioStaysLocalAndDoesNotOptInOrChangeSide() throws {
+        let name = "DockEcho.PairRatio." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("bottom", forKey: PreviewDefaults.pairSide)
+        let prefs = PreviewPreferences(defaults: defaults)
+        XCTAssertEqual(prefs.pairRatio, .halves)
+        XCTAssertNil(defaults.object(forKey: "windowPreviewPairRatio"))
+        let portable = PortableSetting.snapshot(defaults)
+        prefs.pairRatio = .currentTwoThirds
+        let reopened = PreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+        XCTAssertEqual(reopened.pairRatio, .currentTwoThirds)
+        XCTAssertEqual(reopened.pairSide, .bottom)
+        XCTAssertFalse(reopened.pairEnabled)
+        XCTAssertEqual(PortableSetting.snapshot(defaults), portable)
+        reopened.pairRatio = .halves
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).pairRatio, .halves)
+        defaults.set("unknown", forKey: "windowPreviewPairRatio")
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).pairRatio, .halves)
+    }
+
     func testPairUsesExistingKeysAndFallsBackToRightWithoutOptingIn() throws {
         let name = "DockEcho.PairSide." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

@@ -41,13 +41,20 @@ enum PairRatio: String, CaseIterable {
 }
 
 extension PairSide {
-    var label: String {
+    var label: String { label(for: .halves) }
+
+    func label(for ratio: PairRatio) -> String {
         switch self {
         case .left: return "左侧"
         case .right: return "右侧"
-        case .top: return "上半"
-        case .bottom: return "下半"
+        case .top: return ratio == .halves ? "上半" : "上方"
+        case .bottom: return ratio == .halves ? "下半" : "下方"
         }
+    }
+
+    func menuHelp(for ratio: PairRatio) -> String {
+        let positions = "所选窗口在\(label(for: ratio))，当前窗口在\(opposite.label(for: ratio))"
+        return positions + (ratio == .halves ? "。" : "，占约 ⅔。")
     }
 
     var menuTitle: String {
@@ -88,6 +95,7 @@ enum PreviewDefaults {
     static let tileStateAttributes = ["AXTiled", "AXIsTiled", "AXWindowTiled", "AXWindowTilingState"]
     static let pairEnabled = "windowPreviewPairEnabled"
     static let pairSide = "windowPreviewSelectedSide"
+    static let pairRatio = "windowPreviewPairRatio"
     static let defaultPairSide = PairSide.right
     static let defaultPairRatio = PairRatio.halves
     static let pairMenuTitle = "与当前窗口并排"
