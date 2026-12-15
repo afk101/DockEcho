@@ -289,7 +289,8 @@ final class PreviewController {
         let allowed = WindowList.windows(of: app).filter { policy.allowsSource($0.previewFrame) }
         let displays = preferences.showCrossDisplayActions && preferences.scope == .all ? MoveDisplay.connected() : []
         var moves = [AXUIElement: SearchWindowMove]()
-        let groups = PreviewGroup.make(allowed, local: local, sort: preferences.sort, scope: preferences.scope) { info in
+        let groups = PreviewGroup.make(allowed, local: local, sort: preferences.sort, scope: preferences.scope,
+                                       minimizedLast: preferences.minimizedLast) { info in
             let frame = info.previewFrame
             let source = PreviewGroup.displayID(for: frame)
             if displays.count > 1, let source, source != local, let frame {

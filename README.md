@@ -464,6 +464,11 @@ windows or little space. You can adjust the delay, sort order, size and layout.
   the display of the Dock or copy you hovered. Spanning windows belong to the
   display with the most overlap. Unplaced windows are omitted. Privacy rules
   still apply. **全部屏幕** (default) restores all groups, local one first.
+- Under **窗口预览 → 显示方式**, turn on **最小化窗口放在本组末尾** (off by default)
+  to put minimized windows last on each display the next time you hover. Both
+  sections keep your chosen order. Changes to a window’s minimized state don’t
+  reorder an open preview. The minimize and restore buttons still dismiss it.
+  Window search, the icon-click picker and keyboard selection keep their own order.
 - By default, click a thumbnail to bring that window to the front **on the display of the Dock you used**:
   DockEcho un-minimizes it, moves it there if it is on another display (keeping its size
   and relative position), activates its app and raises it. Option-click keeps it on its original

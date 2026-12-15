@@ -18,12 +18,16 @@ final class PreviewSettingsTests: XCTestCase {
         let controls = descendants(view)
         let switches = controls.compactMap { $0 as? NSSwitch }
         let pickers = controls.compactMap { $0 as? NSPopUpButton }
-        XCTAssertEqual(switches.count, 7)
+        XCTAssertEqual(switches.count, 8)
         XCTAssertEqual(pickers.count, 6)
-        guard switches.count == 7, pickers.count == 6 else { return }
+        guard switches.count == 8, pickers.count == 6 else { return }
         XCTAssertFalse(defaults.windowPinsEnabled)
         XCTAssertTrue(defaults.windowPinsOnCopies)
-        XCTAssertFalse(switches[5].isEnabled, "副本上的图钉仍从属于固定窗口")
+        XCTAssertFalse(switches[6].isEnabled, "副本上的图钉仍从属于固定窗口")
+        let minimizedLast = switches[2]
+        XCTAssertEqual(minimizedLast.state, .off)
+        XCTAssertTrue(minimizedLast.isEnabled, "排序不依赖最小化按钮")
+        XCTAssertNil(defaults.object(forKey: "windowPreviewMinimizedLast"))
         let minimize = try XCTUnwrap(controls.compactMap { $0 as? NSButton }.first { $0.title == "最小化／还原按钮" })
         let visibility = pickers[4]
         XCTAssertEqual(minimize.accessibilityLabel(), "最小化／还原按钮")
@@ -71,8 +75,8 @@ final class PreviewSettingsTests: XCTestCase {
         })
         XCTAssertEqual(action.label(forSegment: 1), "在原屏切换")
         XCTAssertEqual(action.selectedSegment, 0)
-        XCTAssertEqual(switches[3].state, .on)
-        for control in switches.prefix(4).dropFirst() { control.performClick(nil) }
+        XCTAssertEqual(switches[4].state, .on)
+        for control in switches.prefix(5).dropFirst() { control.performClick(nil) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertTrue(action.isEnabled, "隐藏动作后，仍能更改单击偏好")
         action.selectedSegment = 1
@@ -87,6 +91,8 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertEqual(reopened.delay, 0.5)
         XCTAssertEqual(reopened.size, .large)
         XCTAssertEqual(reopened.sort, .title)
+        XCTAssertTrue(reopened.minimizedLast)
+        XCTAssertEqual(defaults.object(forKey: "windowPreviewMinimizedLast") as? Bool, true)
         XCTAssertEqual(reopened.mode, .list)
         XCTAssertFalse(reopened.showCrossDisplayActions)
         XCTAssertTrue(reopened.skipSingle && reopened.magnify && reopened.originalFirst)
@@ -99,7 +105,7 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(minimize.isEnabled)
         XCTAssertFalse(visibility.isEnabled)
-        XCTAssertFalse(action.isEnabled || switches[3].isEnabled)
+        XCTAssertFalse(action.isEnabled || switches[4].isEnabled || minimizedLast.isEnabled)
         XCTAssertFalse(PreviewPreferences(defaults: defaults).enabled)
     }
 

@@ -1032,6 +1032,27 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertNil(shelf.window)
     }
 
+    func testMinimizedLastSearchFocusAndToggleWithoutChangingTheBaseSort() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        f.defaults.set("title", forKey: PreviewDefaults.sort)
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let row = try screen.find("最小化 置后", at: "minimized-last", page: .previews, in: f)
+        let toggle = try XCTUnwrap(row.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        XCTAssertEqual(toggle.state, .off)
+        try capture(screen.content, "preview-minimized-last")
+        screen.settings.previews.onHoverInvalidation = { XCTFail("切换顺序不应收起当前预览") }
+        screen.settings.previews.onPanelInvalidation = { XCTFail("切换顺序不应打断选窗") }
+        try screen.key(" ", 49)
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertTrue(screen.settings.previews.minimizedLast)
+        XCTAssertEqual(screen.settings.previews.sort, .title)
+        try screen.key(" ", 49)
+        XCTAssertFalse(PreviewPreferences(defaults: f.defaults).minimizedLast)
+    }
+
     func testCrossDisplaySearchKeepsExistingClickPreferenceWhenActionsAreHidden() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

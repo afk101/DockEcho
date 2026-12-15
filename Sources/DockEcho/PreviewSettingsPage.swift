@@ -85,6 +85,10 @@ struct PreviewSettingsPage: View {
                 }
             }
             Divider()
+            SettingsToggle(PreviewDefaults.minimizedLastTitle,
+                detail: "只调整每块屏幕内的顺序。下次打开悬停预览时生效。",
+                isOn: $preferences.minimizedLast)
+            Divider()
             SettingsToggle("悬停放大", detail: "指向窗口可查看大图。需要屏幕录制权限。", isOn: $preferences.magnify)
             Divider()
             minimizeButton

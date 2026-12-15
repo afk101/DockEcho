@@ -36,6 +36,7 @@ final class SettingsArchiveTests: XCTestCase {
         defaults.set("nextWindow", forKey: "mouseScrollDownAction")
         defaults.set(true, forKey: "chooseWindowOnClick")
         defaults.set("title", forKey: "windowPreviewSort")
+        defaults.set(true, forKey: "windowPreviewMinimizedLast")
         defaults.set("name", forKey: "folderPreviewSort")
         defaults.set(1.2, forKey: "dragHoverWindowDelay")
         let key = try XCTUnwrap(ShortcutKey(code: 2, flags: [.option, .command]))

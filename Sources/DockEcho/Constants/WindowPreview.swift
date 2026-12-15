@@ -64,6 +64,8 @@ enum PreviewDefaults {
     static let mode = "windowPreviewLayout"
     static let size = "windowPreviewSize"
     static let sort = "windowPreviewSort"
+    static let minimizedLast = "windowPreviewMinimizedLast"
+    static let minimizedLastTitle = "最小化窗口放在本组末尾"
     static let magnify = "windowPreviewMagnify"
     static let minimizeEnabled = "windowPreviewMinimizeEnabled"
     static let minimizeVisibility = "windowPreviewMinimizeVisibility"

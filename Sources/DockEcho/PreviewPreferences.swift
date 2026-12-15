@@ -28,6 +28,7 @@ final class PreviewPreferences: ObservableObject {
     @Published var mode: PreviewMode { didSet { defaults.savePreviewValue(mode.rawValue, forKey: Key.mode) } }
     @Published var size: PreviewSize { didSet { defaults.savePreviewValue(size.rawValue, forKey: Key.size) } }
     @Published var sort: PreviewSort { didSet { defaults.savePreviewValue(sort.rawValue, forKey: Key.sort) } }
+    @Published var minimizedLast: Bool { didSet { defaults.savePreviewValue(minimizedLast, forKey: Key.minimizedLast) } }
     @Published var magnify: Bool { didSet { defaults.set(magnify, forKey: Key.magnify) } }
     @Published var minimizeEnabled: Bool {
         didSet {
@@ -81,6 +82,7 @@ final class PreviewPreferences: ObservableObject {
         mode = defaults.string(forKey: Key.mode).flatMap(PreviewMode.init) ?? Key.defaultMode
         size = PreviewSize(rawValue: defaults.integer(forKey: Key.size)) ?? Key.defaultSize
         sort = defaults.string(forKey: Key.sort).flatMap(PreviewSort.init) ?? Key.defaultSort
+        minimizedLast = defaults.object(forKey: Key.minimizedLast) as? Bool ?? false
         magnify = defaults.bool(forKey: Key.magnify)
         minimizeEnabled = defaults.object(forKey: Key.minimizeEnabled) as? Bool ?? false
         minimizeVisibility = defaults.string(forKey: Key.minimizeVisibility).flatMap(PreviewMinimizeVisibility.init) ?? .hover

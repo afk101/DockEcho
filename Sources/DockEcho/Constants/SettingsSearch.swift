@@ -79,6 +79,8 @@ enum SettingsSearchIndex {
         add("layout", .previews, "显示方式", "布局", "自动 缩略图 标题列表", after: "previews")
         add("thumbnail-size", .previews, "显示方式", "缩略图大小", "尺寸", after: "layout")
         add("sort", .previews, "显示方式", "组内排序", "标题 顺序", after: "previews")
+        add("minimized-last", .previews, "显示方式", PreviewDefaults.minimizedLastTitle,
+            "组内排序 最小化置后 排到最后 悬停", after: "previews")
         add("magnify", .previews, "显示方式", "悬停放大", "大图", after: "previews")
         add("minimize", .previews, "显示方式", PreviewDefaults.minimizeTitle, "最小化按钮 恢复", after: "previews")
         add("minimize-style", .previews, "显示方式", "按钮显示方式", "最小化 还原 常显 悬停显示", after: "minimize")
