@@ -1,7 +1,7 @@
 import AppKit
 
 enum RunningItemMode: String, Codable {
-    case mirror, local
+    case mirror, local, hidden
 }
 
 /// Unspecified properties continue to follow the system Dock, including subsequent changes.

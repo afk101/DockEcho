@@ -221,5 +221,19 @@ final class CopyPinMenuTests: XCTestCase {
         XCTAssertNil(preview)
         DisplayPreferences().save(for: display, defaults: copy.host.defaults)
         XCTAssertEqual(copy.icons.items.filter { $0.url == target }.map(\.inRecentSection), [true])
+
+        // 反方向：最近应用启动后离开最近区，不能用旧菜单操作隐藏的运行项。
+        DisplayPreferences(runningItems: .hidden).save(for: display, defaults: copy.host.defaults)
+        let recentMenu = try menu(copy, target)
+        XCTAssertNotNil(recentMenu.item(withTitle: "Open"))
+        running = true
+        copy.host.applyDockSnapshot(DockSettings())
+        XCTAssertEqual(copy.icons.items.map(\.kind), [.app, .separator, .trash])
+        XCTAssertTrue(recentMenu.items.isEmpty)
+        DisplayPreferences().save(for: display, defaults: copy.host.defaults)
+        copy.icons.mouseMoved(with: try copy.event(.mouseMoved, index: index))
+        XCTAssertEqual(preview, DockModel.appID(for: target))
+        DisplayPreferences(runningItems: .hidden).save(for: display, defaults: copy.host.defaults)
+        XCTAssertNil(preview)
     }
 }

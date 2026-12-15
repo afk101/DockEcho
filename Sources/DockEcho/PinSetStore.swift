@@ -200,7 +200,7 @@ final class PinSetStore: ObservableObject {
             guard !item.isRunning, profile.recentApps == .system,
                   defaults.bool(forKey: CopyPinDefaults.includeRecent) else { return nil }
         } else {
-            guard item.runningOnly, item.isRunning else { return nil }
+            guard item.runningOnly, item.isRunning, profile.runningItems != .hidden else { return nil }
         }
         let rules = PreviewPrivacyRules(defaults)
         let screens = PreviewPrivacyDisplay.connected(checkMirrors: rules.hideMirrors)

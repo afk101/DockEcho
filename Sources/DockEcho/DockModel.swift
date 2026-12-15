@@ -264,13 +264,15 @@ enum DockModel {
                          recentApps: RecentAppMode = .system)
         -> (items: [DockItem], counts: [String: Int]) {
         let local = mode == .local ? sample?.local[display] : nil
-        let counts = (mode == .mirror ? sample?.all : local) ?? [:]
-        guard recentApps == .hidden || local != nil || !hiddenRunningIDs.isEmpty else { return (items, counts) }
+        let counts = (mode == .local ? local : sample?.all) ?? [:]
+        guard mode == .hidden || recentApps == .hidden || local != nil || !hiddenRunningIDs.isEmpty else {
+            return (items, counts)
+        }
         let visible = items.filter { item in
             if item.inRecentSection { return recentApps == .system }
             guard item.runningOnly else { return true }
             // 没有可靠的窗口样本时仍遵守本屏名单，只放宽窗口位置限制。
-            guard !hiddenRunningIDs.contains(item.id) else { return false }
+            guard mode != .hidden, !hiddenRunningIDs.contains(item.id) else { return false }
             guard let local else { return true }
             return local[item.id] != nil || sample?.unplaced.contains(item.id) == true
         }

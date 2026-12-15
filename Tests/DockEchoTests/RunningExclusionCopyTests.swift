@@ -85,6 +85,15 @@ final class RunningExclusionCopyTests: XCTestCase {
         XCTAssertEqual(a.items, hidden)
         XCTAssertEqual(b.layer?.sublayers, untouched)
         XCTAssertEqual(builds, 1)
+        profile.runningItems = .hidden
+        f.save(profile, f.left)
+        XCTAssertEqual(a.items, original.filter { !$0.runningOnly })
+        XCTAssertNil(f.host.countRefresh)
+        profile.recentApps = .hidden
+        f.save(profile, f.left)
+        XCTAssertEqual(a.items.map(\.kind), [.app, .separator, .trash])
+        XCTAssertEqual(b.layer?.sublayers, untouched)
+        profile.recentApps = .system
         f.host.readWindows = { _, _, _ in nil }
         profile.runningItems = .local
         f.save(profile, f.left)
@@ -101,6 +110,10 @@ final class RunningExclusionCopyTests: XCTestCase {
         try await f.finish()
         XCTAssertEqual(a.items, hidden.filter { $0.url != peer })
         XCTAssertEqual(b.items, original)
+        f.save(DisplayPreferences(runningItems: .hidden), f.main)
+        XCTAssertEqual(b.items, original.filter { !$0.runningOnly })
+        XCTAssertEqual(a.items, hidden.filter { $0.url != peer })
+        f.save(DisplayPreferences(), f.main)
         profile.hidesRunningApps = false
         f.save(profile, f.left)
         XCTAssertEqual(a.items, original.filter { $0.url != peer })

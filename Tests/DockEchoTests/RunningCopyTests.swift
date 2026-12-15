@@ -61,6 +61,28 @@ import XCTest
         XCTAssertFalse(copy.isVisible)
     }
 
+    func testHidingRunningItemsCancelsLocalSamplingButStillUpdatesPinCounts() async throws {
+        let f = try Fixture()
+        defer { f.close() }
+        let copy = try XCTUnwrap(f.copy)
+        let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
+        f.next(f.both)
+        f.mode(.local)
+        let pending = try XCTUnwrap(f.host.countRefresh)
+        f.mode(.hidden)
+        XCTAssertTrue(pending.isCancelled)
+        await pending.value
+        XCTAssertNil(f.host.countRefresh)
+        XCTAssertEqual(copy.items.map(\.id), ["Messages"])
+        f.next(f.both, needsTopology: false)
+        f.counts(true)
+        try await f.finish()
+        XCTAssertEqual(icons.windowCounts["Messages"], 1)
+        XCTAssertEqual(icons.items.map(\.id), ["Messages"])
+        f.mode(.mirror)
+        XCTAssertEqual(copy.items, f.items)
+    }
+
     func testNativePickerFiltersTheLiveCopyButNotTheStatusMenu() async throws {
         let f = try Fixture()
         defer { f.close() }

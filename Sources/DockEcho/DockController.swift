@@ -617,7 +617,7 @@ final class DockController: ObservableObject {
         syncMirrors(refreshExisting: true)
     }
 
-    /// 角标或底板变化时保留图层与进行中的点击。布局或最近应用变化只重排对应的已有副本。
+    /// 角标或底板变化时保留图层与进行中的点击。布局、运行或最近应用变化只重排对应的已有副本。
     private func updateInPlace(from previous: [CGDirectDisplayID: Profile], oldStyle: DockStyle) -> Bool {
         guard previous.count == profiles.count else { return false }
         var relayout = Set<CGDirectDisplayID>()
@@ -637,6 +637,7 @@ final class DockController: ObservableObject {
                 old.preferences.iconSpacing = profile.preferences.iconSpacing
                 old.preferences.hoverMagnification = profile.preferences.hoverMagnification
                 old.preferences.magnificationPercent = profile.preferences.magnificationPercent
+                old.preferences.runningItems = profile.preferences.runningItems
                 old.preferences.recentApps = profile.preferences.recentApps
                 guard old.preferences == profile.preferences else { return false }
                 relayout.insert(id)
@@ -651,6 +652,10 @@ final class DockController: ObservableObject {
                 let id = ScreenGeometry.displayID(screen)
                 guard relayout.contains(id), let window = windows[id] else { continue }
                 layout(window, on: screen, change: .display)
+            }
+            // 进入或离开「本屏运行项」时，重新判断是否还需要分屏采样。
+            if relayout.contains(where: { previous[$0]?.preferences.runningItems != profiles[$0]?.preferences.runningItems }) {
+                updateWindowSampling()
             }
         }
         return true
@@ -1203,8 +1208,9 @@ final class DockController: ObservableObject {
             visible: shelf.enabled && privacy.policy().allowsPanel(on: profile.key), effectiveID: group?.id)
         let replaced = window.items != projected
         guard change == .all || change == .display || replaced else { return }
-        // 除了切换本屏选项，应用退出后也可能直接从运行区退回已隐藏的最近区。
-        if change == .pins || (replaced && (change == .display || profile.preferences.recentApps == .hidden)) {
+        // 启动或退出时，应用也可能从可见区转入已隐藏的运行区或最近区。
+        let hidesSection = profile.preferences.runningItems == .hidden || profile.preferences.recentApps == .hidden
+        if change == .pins || (replaced && (change == .display || hidesSection)) {
             resetStripHover(in: window)
         }
         let previous = window.iconLayout

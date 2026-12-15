@@ -182,6 +182,25 @@ final class CopyBrowserTests: XCTestCase {
         XCTAssertEqual(CopySelection.first(in: icons)?.item, recent)
     }
 
+    func testHidingRunningSectionKeepsThePinnedFocusButRetiresTheLastPageSelection() throws {
+        let f = ShortcutFixture(), apps = ToolApplications()
+        defer { apps.clean(); f.cleanUp() }
+        let copy = window(f)
+        let screen = SampleScreen(28, NSRect(x: 0, y: 0, width: 121, height: 240))
+        let items = try (0..<8).map { try application(apps, "Item\($0)", id: "example.copy.\($0)", runningOnly: $0 > 1) }
+        copy.update(items: items, settings: DockSettings(), on: screen)
+        let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
+        let first = try XCTUnwrap(CopySelection.first(in: icons))
+        let last = try XCTUnwrap(first.moved(in: icons, forward: false))
+        XCTAssertTrue(last.item.runningOnly && icons.page > 0)
+        let hidden = DockModel.contents(items, on: "A", mode: .hidden, sample: nil)
+        copy.update(items: hidden.items, settings: DockSettings(), on: screen)
+        XCTAssertNil(last.current(in: icons, reveal: true))
+        XCTAssertEqual(icons.page, 0)
+        XCTAssertFalse(icons.pages.overflows)
+        XCTAssertEqual(first.current(in: icons)?.item, first.item)
+    }
+
     func testMoreMenuUsesFilteredModelAndRetiresOldInstallationsAndTitles() throws {
         let f = ShortcutFixture(), apps = ToolApplications()
         defer { apps.clean(); f.cleanUp() }

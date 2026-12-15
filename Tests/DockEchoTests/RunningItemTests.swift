@@ -22,6 +22,32 @@ final class RunningItemTests: XCTestCase {
         XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: reopened), DisplayPreferences())
     }
 
+    func testHiddenModeUsesTheSameLocalKeyAndLeavesOtherFieldsAndV1Alone() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let archive = SettingsArchive(defaults: defaults).items
+        let key = DisplayPreferenceConstants.keyPrefix + "A"
+        var profile = DisplayPreferences(recentApps: .hidden, pinSetID: UUID(), hidesRunningApps: true,
+                                         excludedRunningAppIDs: ["test.editor"])
+        profile.save(for: "B", defaults: defaults)
+        for mode in [RunningItemMode.local, .hidden, .mirror] {
+            profile.runningItems = mode
+            profile.save(for: "A", defaults: defaults)
+            let data = try XCTUnwrap(defaults.data(forKey: key))
+            let record = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            XCTAssertEqual(record?["runningItems"] as? String, mode.rawValue)
+            XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: defaults), profile)
+            XCTAssertEqual(DisplayPreferences.load(for: "B", defaults: defaults).runningItems, .mirror)
+            XCTAssertEqual(SettingsArchive(defaults: defaults).items, archive)
+        }
+        let unknown = try PropertyListSerialization.data(fromPropertyList: ["runningItems": "future", "tileSize": 48],
+                                                         format: .binary, options: 0)
+        defaults.set(unknown, forKey: key)
+        XCTAssertEqual(DisplayPreferences.load(for: "A", defaults: defaults), DisplayPreferences(tileSize: 48))
+        XCTAssertEqual(defaults.data(forKey: key), unknown)
+    }
+
     func testWindowMovesAndAddsWithoutReorderingPinsRecentsOrTrash() {
         exercise(staticOnly: false)
         exercise(staticOnly: true)
@@ -74,6 +100,9 @@ final class RunningItemTests: XCTestCase {
             let mirror = DockModel.contents(items, on: screen.key, mode: .mirror, sample: sample)
             XCTAssertEqual(mirror.items, items)
             XCTAssertEqual(mirror.counts, sample?.all ?? [:])
+            let quiet = DockModel.contents(items, on: screen.key, mode: .hidden, sample: sample)
+            XCTAssertEqual(quiet.items, items.filter { $0.id != noteID })
+            XCTAssertEqual(quiet.counts[pinID], mirror.counts[pinID])
         }
         let a = Sample.row(-800), b = Sample.row(100), pin = Sample.row(10, pid: 2)
         check(read([a, pin]), left, 1, 0)
