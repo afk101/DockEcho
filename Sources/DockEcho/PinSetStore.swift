@@ -259,11 +259,8 @@ final class PinSetStore: ObservableObject {
         let pinSetID: UUID?
     }
 
-    func copyPinSwap(for item: DockItem, on display: String) -> CopyPinSwap? {
-        guard canSwitch, defaults.bool(forKey: CopyPinSwapDefaults.enabled),
-              item.kind == .app, !item.runningOnly, let pin = item.pin,
-              pin.url == item.url, pin.application.identifier == item.id,
-              defaults.data(forKey: PinSetDefaults.key) == saved else { return nil }
+    private func editablePins(on display: String) -> (overrideID: UUID?, group: PinSet, privacy: PreviewPrivacyRules)? {
+        guard canSwitch, defaults.data(forKey: PinSetDefaults.key) == saved else { return nil }
         let key = DisplayPreferenceConstants.keyPrefix + display
         var overrideID: UUID?
         if let raw = defaults.object(forKey: key) {
@@ -272,10 +269,19 @@ final class PinSetStore: ObservableObject {
             overrideID = choice.pinSetID
         }
         guard let id = overrideID ?? catalog.selection, let group = groups.first(where: { $0.id == id }),
-              group.applications.count > 1, let source = group.applications.firstIndex(of: pin) else { return nil }
+              group.applications.count > 1 else { return nil }
         let rules = PreviewPrivacyRules(defaults)
         let policy = PreviewPrivacyPolicy(rules: rules, displays: PreviewPrivacyDisplay.connected(checkMirrors: rules.hideMirrors))
-        guard policy.allowsPanel(on: display, bundleID: item.id), pin.isInstalledApp else { return nil }
+        guard policy.allowsPanel(on: display) else { return nil }
+        return (overrideID, group, rules)
+    }
+
+    func copyPinSwap(for item: DockItem, on display: String) -> CopyPinSwap? {
+        guard defaults.bool(forKey: CopyPinSwapDefaults.enabled),
+              item.kind == .app, !item.runningOnly, let pin = item.pin,
+              pin.url == item.url, pin.application.identifier == item.id,
+              let (overrideID, group, rules) = editablePins(on: display), !rules.excludedApps.contains(item.id),
+              let source = group.applications.firstIndex(of: pin), pin.isInstalledApp else { return nil }
         return CopyPinSwap(display: display, overrideID: overrideID, group: group, item: item, source: source,
                            wholeSet: defaults.bool(forKey: CopyPinSwapDefaults.wholeSet), privacy: rules)
     }
@@ -286,6 +292,54 @@ final class PinSetStore: ObservableObject {
         else { return false }
         var next = catalog
         next.groups[i].applications.swapAt(request.source, target)
+        save(next)
+        return catalog == next
+    }
+
+    /// 两端保留完整副本下标。访达、已失效的安装和上一页都可能使它不同于数字键槽位。
+    struct CopyPinOrder: Equatable {
+        let display: String
+        let overrideID: UUID?
+        let group: PinSet
+        let generation: Int
+        let page: Range<Int>
+        let visible: Range<Int>
+        let firstSlot: Int
+        let privacy: PreviewPrivacyRules
+
+        func destination(from index: Int, before gap: Int) -> Int? {
+            guard visible.contains(index), gap >= visible.lowerBound, gap <= visible.upperBound else { return nil }
+            // 先拿走来源，再放到原空隙。来源两边的空隙都不改变顺序。
+            let target = gap > index ? gap - 1 : gap
+            return target == index ? nil : target
+        }
+    }
+
+    func pinOrder(on display: String, page: ArraySlice<DockItem>) -> CopyPinOrder? {
+        guard let first = page.firstIndex(where: { $0.pin != nil }),
+              let last = page.lastIndex(where: { $0.pin != nil }), first < last, let pin = page[first].pin,
+              let (overrideID, group, rules) = editablePins(on: display),
+              let start = group.applications.firstIndex(of: pin) else { return nil }
+        // 绘制时会省略失效项，不能把分属断点两端的图标当成相邻槽位。
+        for (offset, item) in page[first...last].enumerated() {
+            guard item.kind == .app, !item.runningOnly, !item.inRecentSection,
+                  let app = item.pin, app.application.identifier == item.id, app.url == item.url,
+                  group.applications.indices.contains(start + offset), group.applications[start + offset] == app,
+                  !rules.excludedApps.contains(item.id), app.isInstalledApp else { return nil }
+        }
+        return CopyPinOrder(display: display, overrideID: overrideID, group: group, generation: repairGeneration,
+                            page: page.indices, visible: first..<(last + 1), firstSlot: start, privacy: rules)
+    }
+
+    func insert(_ order: CopyPinOrder, from index: Int, before gap: Int, on display: String,
+                page: ArraySlice<DockItem>) -> Bool {
+        guard let target = order.destination(from: index, before: gap),
+              pinOrder(on: display, page: page) == order,
+              let i = groups.firstIndex(where: { $0.id == order.group.id }) else { return false }
+        let offset = order.firstSlot - order.visible.lowerBound
+        var next = catalog
+        let app = next.groups[i].applications.remove(at: index + offset)
+        next.groups[i].applications.insert(app, at: target + offset)
         save(next)
         return catalog == next
     }
