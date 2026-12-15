@@ -106,6 +106,21 @@ struct PreviewSettingsPage: View {
             Divider()
             SettingsToggle("悬停放大", detail: "指向窗口可查看大图。需要屏幕录制权限。", isOn: $preferences.magnify)
             Divider()
+            SettingsToggle(PreviewDefaults.refreshZoomTitle,
+                detail: "仅更新指针下的窗口，移开即停。需要 macOS 14 或更高版本，并遵循预览隐私设置。",
+                isOn: $preferences.refreshZoom)
+                .disabled(!preferences.magnify)
+            Divider()
+            SettingsRow(PreviewDefaults.zoomRateTitle) {
+                Picker(PreviewDefaults.zoomRateTitle, selection: $preferences.zoomRefreshRate) {
+                    ForEach(PreviewRefreshRate.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .accessibilityLabel(PreviewDefaults.zoomRateTitle)
+            }
+            .disabled(!preferences.magnify || !preferences.refreshZoom)
+            Divider()
             minimizeButton
         }
     }

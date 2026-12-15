@@ -1194,6 +1194,35 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertNil(shelf.window)
     }
 
+    func testZoomRefreshSearchFollowsPrerequisitesAndChangesOnlyTheLocalControls() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let magnify = try screen.find("动态预览", at: "magnify", page: .previews, in: f)
+        XCTAssertEqual((magnify.control as? NSSwitch)?.state, .off)
+        try screen.key(" ", 49)
+        let refresh = try screen.find("刷新频率", at: "zoom-refresh", page: .previews, in: f)
+        XCTAssertEqual((refresh.control as? NSSwitch)?.state, .off)
+        XCTAssertTrue(screen.window.firstResponder === refresh.control)
+        try screen.key(" ", 49)
+        let row = try screen.find("每秒两次", at: "zoom-rate", page: .previews, in: f)
+        let rate = try XCTUnwrap(row.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === rate)
+        XCTAssertEqual(rate.selectedSegment, 0)
+        XCTAssertEqual(rate.label(forSegment: 0), "1 次/秒")
+        XCTAssertEqual(rate.label(forSegment: 1), "2 次/秒")
+        rate.selectedSegment = 1
+        XCTAssertTrue(rate.sendAction(rate.action, to: rate.target))
+        screen.ui.settle()
+        XCTAssertEqual(f.defaults.integer(forKey: "windowPreviewZoomRefreshRate"), 2)
+        XCTAssertTrue(f.defaults.bool(forKey: "windowPreviewRefreshZoom"))
+        screen.settings.previews.enabled = false
+        screen.ui.settle()
+        let master = try screen.find("刷新频率", at: "previews", page: .previews, in: f)
+        XCTAssertEqual((master.control as? NSSwitch)?.state, .off)
+    }
+
     func testMinimizedLastSearchFocusAndToggleWithoutChangingTheBaseSort() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

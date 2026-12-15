@@ -18,12 +18,15 @@ final class PreviewSettingsTests: XCTestCase {
         let controls = descendants(view)
         let switches = controls.compactMap { $0 as? NSSwitch }
         let pickers = controls.compactMap { $0 as? NSPopUpButton }
-        XCTAssertEqual(switches.count, 8)
+        XCTAssertEqual(switches.count, 9)
         XCTAssertEqual(pickers.count, 6)
-        guard switches.count == 8, pickers.count == 6 else { return }
+        guard switches.count == 9, pickers.count == 6 else { return }
         XCTAssertFalse(defaults.windowPinsEnabled)
         XCTAssertTrue(defaults.windowPinsOnCopies)
-        XCTAssertFalse(switches[6].isEnabled, "副本上的图钉仍从属于固定窗口")
+        XCTAssertFalse(switches[7].isEnabled, "副本上的图钉仍从属于固定窗口")
+        let refresh = switches[4], crossDisplay = switches[5]
+        XCTAssertFalse(refresh.isEnabled, "刷新依赖悬停放大")
+        XCTAssertEqual(refresh.state, .off)
         let minimizedLast = switches[2]
         XCTAssertEqual(minimizedLast.state, .off)
         XCTAssertTrue(minimizedLast.isEnabled, "排序不依赖最小化按钮")
@@ -84,9 +87,11 @@ final class PreviewSettingsTests: XCTestCase {
         })
         XCTAssertEqual(action.label(forSegment: 1), "在原屏切换")
         XCTAssertEqual(action.selectedSegment, 0)
-        XCTAssertEqual(switches[4].state, .on)
-        for control in switches.prefix(5).dropFirst() { control.performClick(nil) }
+        XCTAssertEqual(crossDisplay.state, .on)
+        for control in [switches[1], minimizedLast, switches[3], crossDisplay] { control.performClick(nil) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertTrue(refresh.isEnabled)
+        XCTAssertFalse(controller.preferences.refreshZoom)
         XCTAssertTrue(action.isEnabled, "隐藏动作后，仍能更改单击偏好")
         action.selectedSegment = 1
         XCTAssertTrue(action.sendAction(action.action, to: action.target))
@@ -115,7 +120,7 @@ final class PreviewSettingsTests: XCTestCase {
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(minimize.isEnabled)
         XCTAssertFalse(visibility.isEnabled)
-        XCTAssertFalse(action.isEnabled || switches[4].isEnabled || minimizedLast.isEnabled)
+        XCTAssertFalse(action.isEnabled || crossDisplay.isEnabled || minimizedLast.isEnabled || refresh.isEnabled)
         XCTAssertFalse(PreviewPreferences(defaults: defaults).enabled)
     }
 

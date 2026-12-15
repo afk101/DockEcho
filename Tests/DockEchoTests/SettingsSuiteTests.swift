@@ -111,7 +111,7 @@ final class SettingsSuiteTests: XCTestCase {
                     let toggle = try XCTUnwrap(SettingsSearchLocation(item, in: content)?.control as? NSSwitch, key)
                     try edit(XCTUnwrap(toggles.firstIndex(of: toggle)), initiallyOn: initiallyOn)
                 }
-                XCTAssertEqual(toggles.count, 8)
+                XCTAssertEqual(toggles.count, 9)
                 try editPreview("skip-single")
                 XCTAssertTrue(settings.previews.skipSingle)
                 try editPreview("pins")

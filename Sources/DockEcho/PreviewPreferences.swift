@@ -29,7 +29,27 @@ final class PreviewPreferences: ObservableObject {
     @Published var size: PreviewSize { didSet { defaults.savePreviewValue(size.rawValue, forKey: Key.size) } }
     @Published var sort: PreviewSort { didSet { defaults.savePreviewValue(sort.rawValue, forKey: Key.sort) } }
     @Published var minimizedLast: Bool { didSet { defaults.savePreviewValue(minimizedLast, forKey: Key.minimizedLast) } }
-    @Published var magnify: Bool { didSet { defaults.set(magnify, forKey: Key.magnify) } }
+    @Published var magnify: Bool {
+        didSet {
+            guard magnify != oldValue else { return }
+            defaults.savePreviewValue(magnify, forKey: Key.magnify)
+            onPanelInvalidation?()
+        }
+    }
+    @Published var refreshZoom: Bool {
+        didSet {
+            guard refreshZoom != oldValue else { return }
+            defaults.savePreviewValue(refreshZoom, forKey: Key.refreshZoom)
+            onPanelInvalidation?()
+        }
+    }
+    @Published var zoomRefreshRate: PreviewRefreshRate {
+        didSet {
+            guard zoomRefreshRate != oldValue else { return }
+            defaults.savePreviewValue(zoomRefreshRate.rawValue, forKey: Key.zoomRefreshRate)
+            onPanelInvalidation?()
+        }
+    }
     @Published var minimizeEnabled: Bool {
         didSet {
             guard minimizeEnabled != oldValue else { return }
@@ -86,6 +106,8 @@ final class PreviewPreferences: ObservableObject {
         sort = defaults.string(forKey: Key.sort).flatMap(PreviewSort.init) ?? Key.defaultSort
         minimizedLast = defaults.object(forKey: Key.minimizedLast) as? Bool ?? false
         magnify = defaults.bool(forKey: Key.magnify)
+        refreshZoom = defaults.object(forKey: Key.refreshZoom) as? Bool ?? false
+        zoomRefreshRate = PreviewRefreshRate(rawValue: defaults.integer(forKey: Key.zoomRefreshRate)) ?? Key.defaultZoomRate
         minimizeEnabled = defaults.object(forKey: Key.minimizeEnabled) as? Bool ?? false
         minimizeVisibility = defaults.string(forKey: Key.minimizeVisibility).flatMap(PreviewMinimizeVisibility.init) ?? .hover
         showCrossDisplayActions = defaults.object(forKey: Key.showCrossDisplayActions) as? Bool

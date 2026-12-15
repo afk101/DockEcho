@@ -36,6 +36,13 @@ enum PreviewMinimizeVisibility: String {
     case hover, always
 }
 
+enum PreviewRefreshRate: Int, CaseIterable {
+    case once = 1, twice = 2
+
+    var interval: TimeInterval { 1 / Double(rawValue) }
+    var label: String { "\(rawValue) 次/秒" }
+}
+
 enum PairRatio: String, CaseIterable {
     case halves, currentTwoThirds
 
@@ -80,6 +87,11 @@ enum PreviewDefaults {
     static let minimizedLast = "windowPreviewMinimizedLast"
     static let minimizedLastTitle = "最小化窗口放在本组末尾"
     static let magnify = "windowPreviewMagnify"
+    static let refreshZoom = "windowPreviewRefreshZoom"
+    static let refreshZoomTitle = "低频刷新放大的预览"
+    static let zoomRefreshRate = "windowPreviewZoomRefreshRate"
+    static let zoomRateTitle = "刷新频率"
+    static let defaultZoomRate = PreviewRefreshRate.once
     static let minimizeEnabled = "windowPreviewMinimizeEnabled"
     static let minimizeVisibility = "windowPreviewMinimizeVisibility"
     static let minimizeTitle = "最小化／还原按钮"

@@ -82,6 +82,10 @@ enum SettingsSearchIndex {
         add("minimized-last", .previews, "显示方式", PreviewDefaults.minimizedLastTitle,
             "组内排序 最小化置后 排到最后 悬停", after: "previews")
         add("magnify", .previews, "显示方式", "悬停放大", "大图", after: "previews")
+        add("zoom-refresh", .previews, "显示方式", PreviewDefaults.refreshZoomTitle,
+            "动态预览 窗口进度 大图", after: "magnify")
+        add("zoom-rate", .previews, "显示方式", PreviewDefaults.zoomRateTitle,
+            "每秒一次 每秒两次 1 次/秒 2 次/秒", after: "zoom-refresh")
         add("minimize", .previews, "显示方式", PreviewDefaults.minimizeTitle, "最小化按钮 恢复", after: "previews")
         add("minimize-style", .previews, "显示方式", "按钮显示方式", "最小化 还原 常显 悬停显示", after: "minimize")
         add("cross-display-actions", .previews, PreviewDefaults.crossDisplaySection,

@@ -3,6 +3,37 @@ import XCTest
 @testable import DockEcho
 
 final class PreviewPreferencesTests: XCTestCase {
+    func testZoomRefreshIsLocalOptInAndInvalidatesOnlyWhenItsInputsChange() throws {
+        let name = "DockEcho.ZoomRefresh." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: PreviewDefaults.magnify)
+        let prefs = PreviewPreferences(defaults: defaults)
+        let portable = PortableSetting.snapshot(defaults)
+        XCTAssertFalse(prefs.refreshZoom)
+        XCTAssertNil(defaults.object(forKey: "windowPreviewRefreshZoom"))
+        XCTAssertEqual(prefs.zoomRefreshRate, .once)
+        var invalidations = 0
+        prefs.onPanelInvalidation = { invalidations += 1 }
+        prefs.refreshZoom = false
+        prefs.zoomRefreshRate = .once
+        prefs.magnify = true
+        XCTAssertEqual(invalidations, 0)
+        prefs.refreshZoom = true
+        prefs.zoomRefreshRate = .twice
+        XCTAssertEqual(PortableSetting.snapshot(defaults), portable)
+        prefs.magnify = false
+        XCTAssertEqual(invalidations, 3)
+        let reopened = PreviewPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+        XCTAssertFalse(reopened.magnify)
+        XCTAssertTrue(reopened.refreshZoom)
+        XCTAssertEqual(reopened.zoomRefreshRate, .twice)
+        reopened.refreshZoom = false
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).zoomRefreshRate, .twice)
+        defaults.set(30, forKey: "windowPreviewZoomRefreshRate")
+        XCTAssertEqual(PreviewPreferences(defaults: defaults).zoomRefreshRate, .once)
+    }
+
     func testPairRatioStaysLocalAndDoesNotOptInOrChangeSide() throws {
         let name = "DockEcho.PairRatio." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
