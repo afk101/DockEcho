@@ -118,6 +118,41 @@ final class PreviewMinimizeTests: XCTestCase {
         }
     }
 
+    func testLiveUpdatesPreserveHitTargetsUntilReopen() throws {
+        _ = NSApplication.shared
+        let panel = PreviewPanel()
+        let content = panel.content
+        let rows = (1...3).map {
+            WindowInfo(element: AXUIElementCreateApplication(pid_t(-$0)), windowID: CGWindowID($0),
+                       pid: -1, title: "同名", isMinimized: $0 == 1)
+        }
+        func open(_ windows: [WindowInfo], mode: PreviewMode) {
+            let groups = PreviewGroup.make(windows, local: 1, sort: .system, minimizedLast: true,
+                                           displays: [PreviewDisplay(id: 1, name: "屏幕")]) { _ in 1 }
+            let size = content.show(appName: "测试", groups: groups, placeholder: NSImage(),
+                                    available: NSSize(width: 760, height: 480), mode: mode,
+                                    size: .small, minimizeVisibility: .always)
+            panel.setFrame(NSRect(origin: .zero, size: size), display: false)
+            content.layoutSubtreeIfNeeded()
+        }
+        for mode in [PreviewMode.list, .thumbnails] {
+            open(rows, mode: mode)
+            XCTAssertEqual(content.isList, mode == .list)
+            let tiles = content.visibleMinimizeTiles
+            XCTAssertEqual(tiles.map(\.info.windowID), [2, 3, 1])
+            let frames = tiles.map(\.frame)
+            let centers = tiles.map { $0.convert(NSPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: nil) }
+            try XCTUnwrap(tiles.first).updateMinimizeState(true)
+            try XCTUnwrap(tiles.last).updateMinimizeState(false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertEqual(content.windows.map(\.isMinimized), [true, false, false])
+            XCTAssertEqual(content.visibleMinimizeTiles.map(\.frame), frames)
+            for (point, tile) in zip(centers, tiles) { XCTAssertTrue(content.hitTest(point) === tile) }
+            open([rows[0].withMinimized(false), rows[1].withMinimized(true), rows[2]], mode: mode)
+            XCTAssertEqual(content.windows.map(\.windowID), [1, 3, 2])
+        }
+    }
+
     func testShortestPanelLeavesBothLabelsAndAdjacentActionsClear() throws {
         _ = NSApplication.shared
         let panel = PreviewPanel()

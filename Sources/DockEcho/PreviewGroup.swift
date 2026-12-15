@@ -30,7 +30,7 @@ struct PreviewGroup {
     let windows: [WindowInfo]
 
     static func make(_ windows: [WindowInfo], local: CGDirectDisplayID, sort: PreviewSort,
-                     scope: PreviewScope = .all,
+                     scope: PreviewScope = .all, minimizedLast: Bool = false,
                      displays: [PreviewDisplay] = PreviewDisplay.connected,
                      displayID: (WindowInfo) -> CGDirectDisplayID? = { displayID(for: $0.previewFrame) }) -> [PreviewGroup] {
         // Snapshot assignment once per window, never query AX from a sort comparator.
@@ -46,6 +46,10 @@ struct PreviewGroup {
             guard var members = byScreen[id] else { return }
             if sort == .title {
                 members.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            }
+            // Partition the opening snapshot only. Live button updates must not move a tile under the pointer.
+            if minimizedLast {
+                members = members.filter { !$0.isMinimized } + members.filter(\.isMinimized)
             }
             groups.append(PreviewGroup(label: label, windows: members))
         }

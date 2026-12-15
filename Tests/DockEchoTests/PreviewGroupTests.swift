@@ -34,6 +34,27 @@ final class PreviewGroupTests: XCTestCase {
         XCTAssertEqual(groups(3, scope: .all).map { $0.windows.map(\.windowID) }, [[12, 13], [11], [14, 15]])
     }
 
+    func testMinimizedLastKeepsBothSectionsStableWithinEachDisplay() {
+        let displays = [PreviewDisplay(id: 1, name: "同型号"), PreviewDisplay(id: 2, name: "同型号")]
+        func window(_ id: CGWindowID, _ title: String, minimized: Bool = false) -> WindowInfo {
+            WindowInfo(element: AXUIElementCreateApplication(-1), windowID: id, pid: -1,
+                       title: title, isMinimized: minimized)
+        }
+        let rows = [window(13, "稿 10", minimized: true), window(23, "稿 2"),
+                    window(12, "稿 10"), window(21, "稿 1", minimized: true),
+                    window(14, "稿 2", minimized: true), window(22, "稿 2"),
+                    window(11, "稿 2"), window(24, "稿 1", minimized: true)]
+        func ids(_ sort: PreviewSort, last: Bool, scope: PreviewScope = .all) -> [[CGWindowID]] {
+            PreviewGroup.make(rows, local: 2, sort: sort, scope: scope, minimizedLast: last,
+                              displays: displays) { $0.windowID / 10 }.map { $0.windows.map(\.windowID) }
+        }
+        XCTAssertEqual(ids(.system, last: false), [[23, 21, 22, 24], [13, 12, 14, 11]])
+        XCTAssertEqual(ids(.system, last: true), [[23, 22, 21, 24], [12, 11, 13, 14]])
+        XCTAssertEqual(ids(.title, last: false), [[21, 24, 23, 22], [14, 11, 13, 12]])
+        XCTAssertEqual(ids(.title, last: true), [[23, 22, 21, 24], [11, 12, 14, 13]])
+        XCTAssertEqual(ids(.title, last: true, scope: .local), [[23, 22, 21, 24]])
+    }
+
     func testLocalGroupWinsRegardlessOfOrderAndMissingWindowsRemainSelectable() {
         let displays = [PreviewDisplay(id: 9, name: "Ultra"), PreviewDisplay(id: 4, name: "内建"),
                         PreviewDisplay(id: 3, name: "Ultra")]
