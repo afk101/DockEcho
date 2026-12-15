@@ -1,6 +1,16 @@
 import AppKit
 import Carbon.HIToolbox
 
+private extension DockOrientation {
+    var inwardArrow: (key: Int, direction: String) {
+        switch self {
+        case .bottom: return (kVK_UpArrow, "向上")
+        case .left: return (kVK_RightArrow, "向右")
+        case .right: return (kVK_LeftArrow, "向左")
+        }
+    }
+}
+
 extension DockItem {
     /// 键盘、分页和“更多”都只打开所选安装，不能按标识转交给另一份正在运行的应用。
     var exactCopyItem: DockItem? {
@@ -21,6 +31,8 @@ struct CopySelection {
     let frame: NSRect
     private let installation: LaunchTarget
     private let position: Int
+    private let page: Int
+    private let orientation: DockOrientation
 
     private init?(in icons: IconsView, at index: Int, reveal: Bool, expected: LaunchTarget? = nil) {
         let item = icons.items[index]
@@ -30,6 +42,8 @@ struct CopySelection {
         guard let rect = icons.visibleAppFrame(at: index) else { return nil }
         self.item = item
         position = index
+        page = icons.page
+        orientation = icons.metrics.orientation
         frame = rect
         installation = target
     }
@@ -67,6 +81,13 @@ struct CopySelection {
         return self
     }
 
+    /// 选窗期间不翻页，也不把原来的位置交给新图标。
+    func stillInPlace(in icons: IconsView) -> Bool {
+        guard icons.page == page, icons.metrics.orientation == orientation,
+              let now = current(in: icons) else { return false }
+        return now.position == position && now.frame == frame && now.item.isRunning
+    }
+
     /// 只给本次打开加上精确安装约束，不修改副本、固定工具集或数字键。
     var activationItem: DockItem {
         var exact = item
@@ -76,18 +97,22 @@ struct CopySelection {
 }
 
 /// 单次使用的非激活面板。只借键盘，鼠标仍直接落到原来的副本或其他应用。
-final class CopyBrowser: DockPopoverPanel {
+class CopyBrowser: DockPopoverPanel {
     private(set) weak var icons: IconsView?
     private weak var previousKey: NSWindow?
     private var selection: CopySelection
     private let screenIfCurrent: () -> NSScreen?
     private let activate: (DockItem, NSScreen) -> Void
+    private weak var previews: PreviewController?
+    private var session: CopyWindowSession?
 
     init(icons: IconsView, selection: CopySelection, screen: @escaping () -> NSScreen?,
+         previews: PreviewController? = nil,
          activate: @escaping (DockItem, NSScreen) -> Void) {
         self.icons = icons
         self.selection = selection
         screenIfCurrent = screen
+        self.previews = previews
         self.activate = activate
         super.init(content: NSView())
         ignoresMouseEvents = true
@@ -106,21 +131,27 @@ final class CopyBrowser: DockPopoverPanel {
     }
 
     func refresh() {
+        if session != nil {
+            if !validOrigin { dismiss() }
+            return
+        }
         guard let icons, icons.browser === self, let screen = screenIfCurrent(), let current = selection.current(in: icons, reveal: true),
               screen.frame.contains(current.frame) else { return dismiss() }
         display(current, in: icons, on: screen)
     }
 
-    private func display(_ next: CopySelection, in icons: IconsView, on screen: NSScreen) {
+    private func display(_ next: CopySelection, in icons: IconsView, on screen: NSScreen, message: String? = nil) {
         selection = next
         let focus = CopyFocus(next, orientation: icons.metrics.orientation, bounds: screen.frame,
-                              contrast: icons.increasedContrast)
+                              contrast: icons.increasedContrast, choose: icons.defaults.chooseWindowWithArrows,
+                              message: message)
         if icons.pages.overflows {
             focus.setAccessibilityValue("已选中，系统焦点色边框，第 \(icons.page + 1) 页，共 \(icons.pages.ranges.count) 页")
         }
         appearance = icons.effectiveAppearance
+        retireContent()
+        hasShadow = false
         setFrame(focus.frame, display: false)
-        (contentView as? CopyFocus)?.retire()
         contentView = focus
         guard makeFirstResponder(focus) else { return dismiss() }
         NSAccessibility.post(element: focus, notification: .focusedUIElementChanged)
@@ -129,8 +160,9 @@ final class CopyBrowser: DockPopoverPanel {
     override func sendEvent(_ event: NSEvent) {
         guard event.type == .keyDown else { return super.sendEvent(event) }
         guard event.window === self, isKeyWindow, let icons, icons.browser === self else { return }
-        guard firstResponder === contentView else { return dismiss() }
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return }
+        if session != nil { return windowKey(event, in: icons) }
+        guard firstResponder === contentView else { return dismiss() }
         let horizontal = icons.metrics.orientation == .bottom
         switch Int(event.keyCode) {
         case kVK_Escape: dismiss()
@@ -138,8 +170,87 @@ final class CopyBrowser: DockPopoverPanel {
             if !event.isARepeat { _ = open(contentView) }
         case (horizontal ? kVK_RightArrow : kVK_DownArrow): move(forward: true)
         case (horizontal ? kVK_LeftArrow : kVK_UpArrow): move(forward: false)
+        case icons.metrics.orientation.inwardArrow.key:
+            if !event.isARepeat && icons.defaults.chooseWindowWithArrows { enterWindows(in: icons) }
         default: break
         }
+    }
+
+    private var validOrigin: Bool {
+        guard let icons, icons.browser === self, let screen = screenIfCurrent() else { return false }
+        return screen.frame.contains(selection.frame) && selection.stillInPlace(in: icons)
+    }
+
+    private func enterWindows(in icons: IconsView) {
+        guard let screen = screenIfCurrent(), let current = selection.current(in: icons),
+              screen.frame.contains(current.frame) else { return dismiss() }
+        let icon = HoverTarget(bundleID: current.item.id, anchor: current.frame, screen: screen,
+                               orientation: icons.metrics.orientation)
+        guard let previews, let visit = CopyWindowSession(for: current.activationItem, at: icon,
+                                                         previews: previews, defaults: icons.defaults) else {
+            let message: String
+            if previews?.isEnabled == false { message = CopyFocusStyle.previewsOff }
+            else if !Permissions.accessibilityReported { message = CopyFocusStyle.needsAccess }
+            else { message = CopyFocusStyle.empty }
+            return display(current, in: icons, on: screen, message: message)
+        }
+        session = visit
+        display(current, in: icons, on: screen, message: CopyFocusStyle.loading)
+        visit.load(cancel: { [weak self] in self?.dismiss() }) { [weak self, weak visit] groups in
+            guard let self, let visit, self.session === visit else { return }
+            self.showWindows(groups, at: visit.placement)
+        }
+    }
+
+    private func showWindows(_ groups: [PreviewGroup], at placement: PreviewPlacement) {
+        guard let icons, isKeyWindow, isVisible, firstResponder === contentView, validOrigin else { return dismiss() }
+        guard !groups.isEmpty else { return returnToIcon(message: CopyFocusStyle.empty) }
+        let list = PreviewContentView()
+        let item = selection.item
+        let size = list.showKeyboardList(appName: item.name, groups: groups,
+                                         placeholder: NSWorkspace.shared.icon(forFile: item.url.path),
+                                         available: placement.region.size)
+        list.onSelect = { [weak self, weak list] window, _ in
+            guard let self, let list, self.contentView === list else { return }
+            self.openWindow(window)
+        }
+        retireContent()
+        setFrame(placement.frame(for: size), display: false)
+        hasShadow = true
+        contentView = list
+        if !list.focusKeyboardRow(offset: 0, contrast: icons.increasedContrast) { dismiss() }
+    }
+
+    private func windowKey(_ event: NSEvent, in icons: IconsView) {
+        let key = Int(event.keyCode)
+        if key == kVK_Escape { return returnToIcon() }
+        // A slow AX read must never route Return to the underlying app icon.
+        guard let list = contentView as? PreviewContentView else { return }
+        guard let tile = firstResponder as? PreviewTileView, tile.isAccessibilitySelected() else { return dismiss() }
+        switch key {
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            if !event.isARepeat { openWindow(tile.info) }
+        case kVK_UpArrow, kVK_DownArrow:
+            if !list.focusKeyboardRow(offset: key == kVK_UpArrow ? -1 : 1, contrast: icons.increasedContrast) {
+                dismiss()
+            }
+        default: break
+        }
+    }
+
+    private func openWindow(_ window: WindowInfo) {
+        defer { dismiss() }
+        guard let session, isKeyWindow, isVisible, validOrigin else { return }
+        // 先注销列表，但要等目标获得焦点后才归还键盘，否则系统会先把旧窗口变为 key。
+        retireContent()
+        guard isKeyWindow, validOrigin else { return }
+        session.focus(window)
+    }
+
+    private func returnToIcon(message: String? = nil) {
+        guard let icons, validOrigin, let screen = screenIfCurrent() else { return dismiss() }
+        session = nil
+        display(selection, in: icons, on: screen, message: message)
     }
 
     private func move(forward: Bool) {
@@ -150,7 +261,7 @@ final class CopyBrowser: DockPopoverPanel {
     }
 
     fileprivate func open(_ sender: NSView?) -> Bool {
-        guard let icons, icons.browser === self, isKeyWindow, isVisible,
+        guard session == nil, let icons, icons.browser === self, isKeyWindow, isVisible,
               sender === contentView, firstResponder === sender else { return false }
         // 先注销键盘和旧辅助功能控件。归还焦点可能触发同步回调，之后再核对目标。
         dismiss()
@@ -160,11 +271,21 @@ final class CopyBrowser: DockPopoverPanel {
         return true
     }
 
-    override func cancelOperation(_ sender: Any?) { dismiss() }
+    override func cancelOperation(_ sender: Any?) {
+        if session != nil { returnToIcon() } else { dismiss() }
+    }
 
     override func resignKey() {
         super.resignKey()
         dismiss()
+    }
+
+    private func retireContent() {
+        (contentView as? CopyFocus)?.retire()
+        if let list = contentView as? PreviewContentView {
+            list.onSelect = nil
+            list.clear()
+        }
     }
 
     func dismiss() {
@@ -173,7 +294,8 @@ final class CopyBrowser: DockPopoverPanel {
         previousKey = nil
         self.icons = nil
         if icons.panels.browser === self { icons.panels.browser = nil }
-        (contentView as? CopyFocus)?.retire()
+        session = nil
+        retireContent()
         orderOut(nil)
         contentView = nil
         if NSApp.isActive, NSApp.keyWindow == nil, let restore, restore.isVisible { restore.makeKey() }
@@ -187,9 +309,10 @@ private final class CopyFocus: NSView {
     private let text: NSAttributedString
     private let contrast: Bool
 
-    init(_ selection: CopySelection, orientation: DockOrientation, bounds: NSRect, contrast: Bool) {
+    init(_ selection: CopySelection, orientation: DockOrientation, bounds: NSRect, contrast: Bool,
+         choose: Bool, message: String?) {
         self.contrast = contrast
-        let name = selection.item.name
+        let name = selection.item.name + (message.map { PreviewPanelConstants.captionSeparator + $0 } ?? "")
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byTruncatingMiddle
@@ -218,7 +341,8 @@ private final class CopyFocus: NSView {
         setAccessibilityLabel(ShortcutAction.browseCopy.title + "：" + name)
         setAccessibilitySelected(true)
         setAccessibilityValue("已选中，系统焦点色边框")
-        setAccessibilityHelp((orientation == .bottom ? "左右" : "上下") + "方向键选择应用，回车打开，Esc 退出。")
+        let action = choose ? orientation.inwardArrow.direction + "选择窗口，" : ""
+        setAccessibilityHelp((orientation == .bottom ? "左右" : "上下") + "方向键选择应用，" + action + "回车打开，Esc 退出。")
     }
 
     required init?(coder: NSCoder) { nil }
@@ -229,6 +353,7 @@ private final class CopyFocus: NSView {
         setAccessibilitySelected(false)
         setAccessibilityLabel(nil)
         setAccessibilityValue(nil)
+        setAccessibilityHelp(nil)
     }
 
     override func accessibilityPerformPress() -> Bool {

@@ -106,6 +106,10 @@ extension UserDefaults {
 }
 
 enum CopyFocusStyle {
+    static let loading = "正在查找窗口…"
+    static let empty = "没有可选窗口"
+    static let previewsOff = "请先开启窗口预览"
+    static let needsAccess = "需要辅助功能权限"
     static let validationInterval: UInt64 = 500_000_000 // 0.5 s while choosing a window
     static let listHelp = "上下方向键选择窗口，回车在原屏切换，Esc 返回图标。"
     static let listHint = "↑↓ 选择窗口     ↩ 在原屏切换     Esc 返回图标"

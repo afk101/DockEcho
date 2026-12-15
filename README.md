@@ -328,6 +328,11 @@ To browse **apps across pages**, including unpinned ones, record **系统与快�
 Start on the current page and follow the focus ring and app name: use ←/→ along the
 bottom or ↑/↓ on either side. If only **更多** fits, the shortcut opens its menu (↑/↓).
 Return opens the selected installation directly. Esc exits without opening anything.
+With **用方向键选择窗口** on (default), press the arrow pointing into the screen
+(↑ from the bottom, → from the left, ← from the right) to list that app’s windows.
+Use ↑/↓ to select, Return to focus on the original display, or Esc to return to the same icon.
+The list uses Accessibility and follows window preview privacy and display scope.
+If no window qualifies, the icon stays selected; nothing launches.
 The selection stays on that display. The shortcut never reveals a hidden copy, takes over the
 macOS Dock or runs during presentation protection. [Details](docs/settings.md#用方向键浏览本屏副本).
 

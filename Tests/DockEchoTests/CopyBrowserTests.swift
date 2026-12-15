@@ -287,6 +287,38 @@ final class CopyBrowserTests: XCTestCase {
         }
     }
 
+    func testWindowEntryFollowsEachEdgeAndDisappearsWhenDisabled() throws {
+        let f = ShortcutFixture(), apps = ToolApplications()
+        defer { apps.clean(); f.cleanUp() }
+        let copy = window(f)
+        let screen = SampleScreen(30, NSRect(x: 0, y: 0, width: 760, height: 420))
+        let item = try application(apps, "文稿", runningOnly: true)
+        let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
+        var previous: CopySelection?
+        for (edge, direction) in [(DockOrientation.bottom, "向上"), (.left, "向右"), (.right, "向左")] {
+            copy.update(items: [item], settings: DockSettings(orientation: edge), on: screen)
+            if let previous {
+                XCTAssertNotNil(previous.current(in: icons), "icon browsing still follows the same app")
+                XCTAssertFalse(previous.stillInPlace(in: icons), "a window list may not change its origin")
+            }
+            let first = try XCTUnwrap(CopySelection.first(in: icons))
+            XCTAssertTrue(first.stillInPlace(in: icons))
+            previous = first
+            let browser = CopyBrowser(icons: icons, selection: first, screen: { screen }) { _, _ in XCTFail() }
+            icons.panels.browser = browser
+            for enabled in [true, false] {
+                f.defaults.set(enabled, forKey: ShortcutConstants.chooseKey)
+                browser.refresh()
+                let focus = try XCTUnwrap(browser.contentView)
+                XCTAssertTrue(browser.firstResponder === focus)
+                let hint = try XCTUnwrap(focus.accessibilityHelp())
+                XCTAssertEqual(hint.contains(direction + "选择窗口"), enabled)
+                XCTAssertTrue(hint.contains("回车打开"))
+            }
+            browser.dismiss()
+        }
+    }
+
     func testFinderIsBrowsableWithoutBecomingAnAllowedCustomPin() throws {
         let finder = try XCTUnwrap(LaunchTarget(copyApplication: TrashMenuConstants.finderURL))
         XCTAssertTrue(finder.isInstalledApp)

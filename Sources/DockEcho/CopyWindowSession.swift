@@ -80,6 +80,6 @@ final class CopyWindowSession {
         read?.cancel()
         onCancel = nil
         guard allowed, choice.current([window]) else { return }
-        previews.focusChoice(window) { [self] in allowed && choice.current([window]) }
+        previews.focusChoice(window, .keyboardChoice) { [self] in allowed && choice.current([window]) }
     }
 }

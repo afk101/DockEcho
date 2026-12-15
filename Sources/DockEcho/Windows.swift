@@ -161,6 +161,8 @@ enum WindowLayout {
 }
 
 enum WindowActions {
+    enum FocusOrder { case applicationFirst, windowFirst, keyboardChoice }
+
     // Only the latest selection may repeat its raise, even within the same app.
     private static var focusGeneration: UInt = 0
 
@@ -196,7 +198,7 @@ enum WindowActions {
     /// Omit the destination to activate the window on its original display.
     /// A pinned selection can be invalidated between activation and the delayed raise.
     static func focus(_ window: WindowInfo, onto screen: NSScreen? = nil, request: MoveUndo.Request? = nil,
-                      raiseFirst: Bool = false, allowed: (() -> Bool)? = nil) {
+                      order: FocusOrder = .applicationFirst, allowed: (() -> Bool)? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard AX.string(window.element, kAXRoleAttribute) == kAXWindowRole,
               let app = NSRunningApplication(processIdentifier: window.pid), allowed?() != false else { return }
@@ -213,13 +215,25 @@ enum WindowActions {
         if let screen {
             move(window, onto: screen, request: request)
         }
-        if raiseFirst {
+        if order != .applicationFirst {
             // An app-level activation can otherwise briefly focus the previous same-title window.
             guard AX.perform(window.element, kAXRaiseAction), allowed?() != false else { return }
             markFocused(window.element)
         }
-        AX.setBool(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute, true)
-        if !raiseFirst { raise(window.element) }
+        let owner = AXUIElementCreateApplication(window.pid)
+        if order == .keyboardChoice {
+            // AXFrontmost can restore the previous key window even after AXRaise. Only
+            // activate the running owner once it reports the exact selection as focused.
+            if !app.isActive {
+                guard let selected = AX.element(owner, kAXFocusedWindowAttribute),
+                      CFEqual(selected, window.element), allowed?() != false,
+                      app.activate(options: []), allowed?() != false else { return }
+                AX.perform(window.element, kAXRaiseAction)
+            }
+        } else {
+            AX.setBool(owner, kAXFrontmostAttribute, true)
+            if order == .applicationFirst { raise(window.element) }
+        }
         // Some apps reorder their windows while they activate: raise once more when that has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             guard generation == focusGeneration, app.isActive,

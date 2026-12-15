@@ -971,7 +971,7 @@ final class DockController: ObservableObject {
         icons.prepareToBrowse()
         guard let first = CopySelection.first(in: icons) else { return }
         dismissPreviews()
-        let browser = CopyBrowser(icons: icons, selection: first, screen: screen) { [weak self] item, screen in
+        let browser = CopyBrowser(icons: icons, selection: first, screen: screen, previews: previews) { [weak self] item, screen in
             guard let self else { return }
             self.activateItem(item, GeneralPreference.openOnClickedDisplay.value(in: self.defaults) ? screen : nil)
         }

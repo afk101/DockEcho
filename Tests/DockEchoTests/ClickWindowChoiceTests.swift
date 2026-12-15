@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import XCTest
 @testable import DockEcho
 
@@ -22,6 +23,13 @@ private final class ChoiceWindows {
         request.number = { [self] in ids[$0] ?? ($0 == a ? 11 : 12) }
         return request
     }
+}
+
+/// 像暂存预览的测试面板一样，只在进程内接收按键，不接管桌面焦点。
+private final class KeyboardChoicePanel: CopyBrowser {
+    override var isKeyWindow: Bool { icons != nil }
+    override var isVisible: Bool { icons != nil }
+    override func makeKeyAndOrderFront(_ sender: Any?) {}
 }
 
 @MainActor final class ClickWindowChoiceTests: XCTestCase {
@@ -148,7 +156,11 @@ private final class ChoiceWindows {
         c.canReadChoice = { true }
         c.resolveChoice = source.request
         var focused = [AXUIElement](), allowed: (() -> Bool)?
-        c.focusChoice = { info, check in focused.append(info.element); allowed = check }
+        c.focusChoice = { info, order, check in
+            XCTAssertEqual(order, .keyboardChoice)
+            focused.append(info.element)
+            allowed = check
+        }
         defer { allowed = nil }
         func open() throws -> (CopyWindowSession, WindowInfo) {
             let visit = try XCTUnwrap(CopyWindowSession(for: f.item, at: icon, previews: c, defaults: f.defaults))
@@ -170,6 +182,49 @@ private final class ChoiceWindows {
         c.privacy.paused = true
         c.privacy.paused = false
         XCTAssertEqual(allowed?(), false)
+    }
+
+    func testKeyboardRetiresRowsButKeepsThePanelUntilTheExactWindowGetsFocus() throws {
+        let f = ShortcutFixture(), apps = ToolApplications()
+        defer { apps.clean(); f.cleanUp() }
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let url = try apps.make("文稿", identifier: "example.copy")
+        let item = DockItem(id: "example.copy", url: url, name: "文稿", isRunning: true, kind: .app)
+        let copy = DockWindow(defaults: f.defaults)
+        copy.update(items: [item], settings: DockSettings(), on: screen)
+        let icons = try XCTUnwrap((copy.contentView as? DockRootView)?.icons)
+        let selection = try XCTUnwrap(CopySelection.first(in: icons))
+        let source = ChoiceWindows()
+        let c = PreviewController(defaults: f.defaults)
+        c.canReadChoice = { true }
+        c.resolveChoice = source.request
+        let panel = KeyboardChoicePanel(icons: icons, selection: selection, screen: { screen }, previews: c) {
+            _, _ in XCTFail("window keys must not open the icon")
+        }
+        icons.panels.browser = panel
+        panel.show()
+        defer { panel.dismiss() }
+        func press(_ code: Int, _ text: String) throws {
+            panel.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code))))
+        }
+        try press(kVK_UpArrow, "\u{f700}")
+        try press(kVK_Return, "\r")
+        waitUntil { panel.contentView is PreviewContentView }
+        try press(kVK_DownArrow, "\u{f701}")
+        let target = try XCTUnwrap(panel.firstResponder as? PreviewTileView)
+        var submitted = [AXUIElement]()
+        c.focusChoice = { info, order, current in
+            XCTAssertEqual(order, .keyboardChoice)
+            XCTAssertTrue(icons.browser === panel && panel.isKeyWindow, "ordering out first can refocus the previous window")
+            XCTAssertNil(target.accessibilityLabel())
+            XCTAssertFalse(target.accessibilityPerformPress())
+            if current() { submitted.append(info.element) }
+        }
+        try press(kVK_Return, "\r")
+        XCTAssertEqual(submitted, [source.b])
+        XCTAssertNil(icons.panels.browser)
     }
 
     func testKeyboardDoesNotRequestAccessOrReviveCancelledReads() throws {
@@ -292,7 +347,10 @@ private final class ChoiceWindows {
         var content: PreviewContentView?
         c.showChoice = { view, _ in content = view.content }
         var focused: AXUIElement?
-        c.focusChoice = { info, current in if current() { focused = info.element } }
+        c.focusChoice = { info, order, current in
+            XCTAssertEqual(order, .windowFirst)
+            if current() { focused = info.element }
+        }
         var successes = 0
         c.onThumbnailSuccess = { successes += 1 }
         func open() throws -> PreviewTileView {
@@ -350,7 +408,11 @@ private final class ChoiceWindows {
         status.refresh()
         c.onThumbnailSuccess = status.thumbnailSucceeded
         var focused = [AXUIElement](), allowed: (() -> Bool)?
-        c.focusChoice = { info, check in focused.append(info.element); allowed = check }
+        c.focusChoice = { info, order, check in
+            XCTAssertEqual(order, .windowFirst)
+            focused.append(info.element)
+            allowed = check
+        }
         var panel: PreviewPanel?
         c.showChoice = { view, _ in panel = view } // Never order a window in XCTest.
         func open() throws -> PreviewTileView {

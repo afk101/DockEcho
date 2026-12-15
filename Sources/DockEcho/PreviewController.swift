@@ -40,8 +40,8 @@ final class PreviewController {
     var canReadChoice = { AXIsProcessTrusted() }
     var resolveChoice = ClickWindowChoice.resolve
     var showChoice: (PreviewPanel, @escaping () -> Void) -> Void = { $0.showChoice(cancel: $1) }
-    var focusChoice: (WindowInfo, @escaping () -> Bool) -> Void = {
-        WindowActions.focus($0, raiseFirst: true, allowed: $1)
+    var focusChoice: (WindowInfo, WindowActions.FocusOrder, @escaping () -> Bool) -> Void = {
+        WindowActions.focus($0, order: $1, allowed: $2)
     }
     private let work: PreviewWork
     let privacy: PreviewPrivacy
@@ -557,7 +557,7 @@ final class PreviewController {
             guard validateVisible([info]) else { return }
             hideNow()
             let current = work.isCurrent()
-            focusChoice(info) { [weak self] in
+            focusChoice(info, .windowFirst) { [weak self] in
                 guard let self, current(), self.permits(choice) else { return false }
                 return choice.current([info])
             }
@@ -589,7 +589,7 @@ final class PreviewController {
         }
         hideNow()
         let current = work.isCurrent()
-        WindowActions.focus(info, onto: screen, request: MoveUndo.request(for: screen), raiseFirst: true) {
+        WindowActions.focus(info, onto: screen, request: MoveUndo.request(for: screen), order: .windowFirst) {
             current() && !app.isTerminated && target.isListed(in: AX.windows(of: info.pid), currentID: AX.windowID(info.element))
         }
     }
