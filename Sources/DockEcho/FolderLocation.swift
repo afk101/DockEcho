@@ -37,6 +37,14 @@ struct FolderEntry: Equatable {
     }
 }
 
+extension ShelfFolder {
+    /// Compare the actual directory handle used by a copy, not another lookup of its path.
+    func matches(directory: Int32) -> Bool {
+        var info = stat()
+        return fstat(directory, &info) == 0 && (try? FolderEntry(url, info).shelfID()) == id
+    }
+}
+
 struct FolderLevel {
     let location: FolderLocation
     fileprivate let entries: [URL: FolderEntry]

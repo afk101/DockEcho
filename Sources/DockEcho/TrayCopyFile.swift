@@ -31,7 +31,19 @@ enum TrayCopyResult: Equatable {
 
 /// The picker, batch preflight and final write use the same rules. Never enumerate a directory.
 private enum TrayLocalItem {
-    static func openChecked(_ url: URL, folder: Bool, expected: FileTrayItem? = nil) throws -> FileHandle {
+    static func selected(_ url: URL, folder: Bool, shelf: ShelfFolder? = nil) throws -> FileTrayItem {
+        try FolderLocalIO.withoutDownloads {
+            let handle = try openChecked(url, folder: folder, shelf: shelf)
+            defer { try? handle.close() }
+            var info = stat()
+            guard let item = FileTrayItem(url), fstat(handle.fileDescriptor, &info) == 0,
+                  item.matches(info) else { throw folder ? TrayCopyIssue.folder : .source }
+            return item
+        }
+    }
+
+    static func openChecked(_ url: URL, folder: Bool, expected: FileTrayItem? = nil,
+                            shelf: ShelfFolder? = nil) throws -> FileHandle {
         guard FolderLocalIO.isLocal(url) else { throw TrayCopyIssue.offline }
         let missing: TrayCopyIssue = folder ? .folder : .source
         let flags = O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK
@@ -52,6 +64,10 @@ private enum TrayLocalItem {
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         let actual = try inspect(fd, folder: folder, expected: expected)
         guard initial.st_dev == actual.st_dev, initial.st_ino == actual.st_ino else { throw missing }
+        if let shelf {
+            guard shelf.url == url, shelf.matches(directory: fd) else { throw TrayCopyIssue.folder }
+            guard faccessat(fd, ".", W_OK | X_OK, 0) == 0 else { throw TrayCopyIssue.permission }
+        }
         return handle
     }
 
@@ -85,20 +101,52 @@ struct TrayCopyFolder: Codable, Equatable {
     var url: URL { item.url }
 
     init(_ selection: URL) throws {
-        item = try FolderLocalIO.withoutDownloads {
-            let handle = try TrayLocalItem.openChecked(selection, folder: true)
-            defer { try? handle.close() }
-            var info = stat()
-            guard let item = FileTrayItem(selection), fstat(handle.fileDescriptor, &info) == 0,
-                  item.matches(info) else { throw TrayCopyIssue.folder }
-            return item
-        }
+        item = try TrayLocalItem.selected(selection, folder: true)
+    }
+
+    fileprivate init(shelf: ShelfFolder) throws {
+        item = try TrayLocalItem.selected(shelf.url, folder: true, shelf: shelf)
+    }
+}
+
+/// One immutable selection. It neither inserts files into the tray nor registers another destination there.
+struct ShelfCopyDrop: Equatable {
+    let sources: [FileTrayItem]
+    let target: ShelfFolder
+    let folder: TrayCopyFolder
+    private let catalog: Data
+    private let pins: Data?
+    private let displayPreference: String
+    private let display: Data?
+    private let privacy: PreviewPrivacyRules
+
+    init?(urls: [URL], target: ShelfFolder, displayKey: String, defaults: UserDefaults) {
+        privacy = PreviewPrivacyRules(defaults)
+        guard !privacy.blocksPreviews, !privacy.excludedDisplays.contains(displayKey),
+              let catalog = defaults.data(forKey: ShelfFolderDefaults.key),
+              let shelf = ShelfFolders.load(defaults), shelf.enabled, shelf.copyOnDrop, shelf.folders.contains(target),
+              !urls.isEmpty, let folder = try? TrayCopyFolder(shelf: target),
+              let sources = try? urls.map({ try TrayLocalItem.selected($0, folder: false) }),
+              Set(sources.map(\.url.path)).count == sources.count else { return nil }
+        self.catalog = catalog
+        self.sources = sources
+        self.target = target
+        self.folder = folder
+        pins = defaults.data(forKey: PinSetDefaults.key)
+        displayPreference = DisplayPreferenceConstants.keyPrefix + displayKey
+        display = defaults.data(forKey: displayPreference)
+    }
+
+    func permitted(in defaults: UserDefaults) -> Bool {
+        privacy == PreviewPrivacyRules(defaults) && defaults.data(forKey: ShelfFolderDefaults.key) == catalog &&
+            defaults.data(forKey: PinSetDefaults.key) == pins && defaults.data(forKey: displayPreference) == display
     }
 }
 
 struct TrayCopyJob: Equatable {
     let source: FileTrayItem
     let folder: TrayCopyFolder
+    var shelf: ShelfFolder?
     typealias Publish = (Int32, Int32, String) throws -> TrayCopyResult
 
     /// Metadata and two open handles only. Never reserve a name or write during preflight.
@@ -111,7 +159,7 @@ struct TrayCopyJob: Equatable {
         try FolderLocalIO.withoutDownloads {
             let file = try TrayLocalItem.openChecked(source.url, folder: false, expected: source)
             defer { try? file.close() }
-            let directory = try TrayLocalItem.openChecked(folder.url, folder: true, expected: folder.item)
+            let directory = try TrayLocalItem.openChecked(folder.url, folder: true, expected: folder.item, shelf: shelf)
             defer { try? directory.close() }
             return try operation(file.fileDescriptor, directory.fileDescriptor)
         }
