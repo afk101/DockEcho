@@ -675,6 +675,12 @@ Under **文件与暂存 → 副本常用目录**, enable **在副本中显示常
 to 12 local folders alongside system folders. **只显示自选目录** hides system folders
 on copies. Both switches start off. Re-add moved or replaced folders.
 
+**拖到常用目录可复制文件** (off by default, local to this Mac) lets you drop
+local files on a highlighted folder you added. No file tray is required.
+Check the path and count, then choose **只复制** or press Esc to cancel.
+Nothing is written until you confirm. Originals stay in place and existing names
+are skipped. [Review individual results](docs/settings.md#拖到常用目录复制文件)
+
 Press **⌘F** and search for **目录显示范围** to choose where a folder appears.
 New and existing folders default to **全部副本** (all copies). Pick **仅：** and a
 pin set to show the folder only on copies using that set. System pins and other
