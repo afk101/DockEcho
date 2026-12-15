@@ -48,6 +48,7 @@ final class PreviewController {
     let preferences: PreviewPreferences
     weak var windowPins: WindowPinController?
     let windowPairs: WindowPairController
+    let windowReturn: WindowReturnController
     let tileUndo: TileUndoController
 
     var isEnabled: Bool {
@@ -83,16 +84,21 @@ final class PreviewController {
         work = PreviewWork(privacy: privacy)
         preferences = PreviewPreferences(defaults: defaults)
         windowPairs = WindowPairController(preferences: preferences, privacy: privacy)
+        windowReturn = WindowReturnController(defaults: defaults, privacy: privacy)
         tileUndo = TileUndoController(defaults: defaults, privacy: privacy)
         self.mouseLocation = mouseLocation
         work.clearPanel = { [weak self] in self?.clearPanel() }
         windowPairs.onContextChange = { [weak self] in
             self?.tileUndo.reset()
+            self?.windowReturn.reset()
             if self?.previewApp != nil { self?.hideNow() }
         }
         preferences.onEnabledChange = { [weak self] enabled in
             self?.tileUndo.reset()
-            if enabled { self?.requestPermissionsIfNeeded() } else { self?.hideNow() }
+            if enabled { self?.requestPermissionsIfNeeded() } else {
+                self?.windowReturn.reset()
+                self?.hideNow()
+            }
         }
         // A keyboard change in Settings need not move the pointer out of the old panel.
         preferences.onPanelInvalidation = { [weak self] in self?.hideNow() }
@@ -562,6 +568,7 @@ final class PreviewController {
     /// The ordinary click uses the Dock display by default; Option inverts that choice.
     private func select(_ info: WindowInfo, option: Bool) {
         guard let screen = target?.screen else { return }
+        windowReturn.reset()
         if let choice {
             guard validateVisible([info]) else { return }
             hideNow()
@@ -573,6 +580,18 @@ final class PreviewController {
             return
         }
         let destination = preferences.useOriginalDisplay(option: option) ? nil : screen
+        if destination == nil, windowReturn.enabled, !info.isMinimized {
+            let target = MoveTarget(element: info.element, pid: info.pid, windowID: info.windowID)
+            guard let app = previewApp, !app.isTerminated, app.processIdentifier == info.pid,
+                  validateVisible([info]),
+                  target.isListed(in: AX.windows(of: info.pid), currentID: AX.windowID(info.element))
+            else { hideNow(); return }
+            if let owner = WindowSearchApp.eligible(app),
+               windowReturn.select(PairWindow(owner: owner, target: target)) {
+                hideNow()
+                return
+            }
+        }
         if let route = previewMoves[info.element] {
             selectCrossDisplay(info, route: route, destination: destination)
             return

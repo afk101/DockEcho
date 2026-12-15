@@ -63,6 +63,10 @@ final class MoveUndoPanel: DockPopoverPanel {
         }
     }
 
+    static func noPreviousWindow() -> MoveUndoPanel {
+        MoveUndoPanel(text: ("arrow.uturn.backward.circle", "没有可切回的窗口", "请先在悬停预览中选择“在原屏切换”"))
+    }
+
     /// A one-shot recovery report, never an undo offer.
     convenience init(recovery: OffscreenWindow.Result) {
         switch recovery {

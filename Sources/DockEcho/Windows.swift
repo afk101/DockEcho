@@ -268,11 +268,29 @@ enum WindowActions {
         return true
     }
 
+    /// No restore, move, reopen or delayed raise. The return shortcut waits for
+    /// the destination to settle before it can activate the running owner.
+    static func prepareInPlace(_ element: AXUIElement) -> Bool {
+        guard raiseInPlace(element) else { return false }
+        markFocused(element)
+        return true
+    }
+
+    static func activatePrepared(_ window: PairWindow) -> Bool {
+        let target = window.target
+        let owner = AXUIElementCreateApplication(target.pid)
+        guard let app = window.owner.process, !app.isTerminated, app.processIdentifier == target.pid,
+              AXUIElementSetMessagingTimeout(owner, MoveUndoDefaults.elementTimeout) == .success,
+              let selected = AX.element(owner, kAXFocusedWindowAttribute), CFEqual(selected, target.element),
+              let main = AX.element(owner, kAXMainWindowAttribute), CFEqual(main, target.element),
+              AX.windowID(selected) == target.windowID else { return false }
+        return app.activate(options: [])
+    }
+
     /// No restore, move, reopen or delayed second raise during a file drag.
     /// Raise the selected AX member first: a vanished target must not activate its app.
     static func focusDuringDrag(_ window: WindowInfo) {
-        guard !window.isMinimized, raiseInPlace(window.element) else { return }
-        markFocused(window.element)
+        guard !window.isMinimized, prepareInPlace(window.element) else { return }
         AX.setBool(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute, true)
     }
 
