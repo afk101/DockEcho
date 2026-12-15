@@ -150,6 +150,21 @@ enum DockRevealDelay: String, CaseIterable, Codable {
     }
 }
 
+enum DockSeamDwell: String, CaseIterable, Codable {
+    case ms100, ms150, ms300
+
+    static let defaultEnabled = true
+    static let initial = Self.ms150
+
+    var seconds: TimeInterval {
+        switch self {
+        case .ms100: 0.1
+        case .ms150: 0.15
+        case .ms300: 0.3
+        }
+    }
+}
+
 enum DockRetractDelay: String, CaseIterable, Codable {
     case ms150, ms400, ms800
 

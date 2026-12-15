@@ -57,7 +57,8 @@ final class DockWindow: NSPanel {
     private(set) var overlapShelf: CGRect?  // Only the drawn shelf, in WindowServer coordinates.
     private var overlap = ShelfOverlap()
     // 收起时只等连续触边，显示时只等连续离开。切换状态时丢弃上一段时间。
-    private var waitingSince: Date?
+    private var waiting: (since: Date, segment: DockPlacement.RevealSegment?)?
+    var revealScreens = { NSScreen.screens }
 
     var onHover: ((DockHover) -> Void)?
     var onIconClick: (() -> Void)?
@@ -116,14 +117,14 @@ final class DockWindow: NSPanel {
     }
 
     override func orderOut(_ sender: Any?) {
-        waitingSince = nil
+        waiting = nil
         root.icons.browser?.dismiss()
         root.icons.suspendTipAndPaging()
         super.orderOut(sender)
     }
 
     func screenWillChange() {
-        waitingSince = nil
+        waiting = nil
         clearOverlap()
         root.icons.suspendTipAndPaging()
     }
@@ -137,9 +138,15 @@ final class DockWindow: NSPanel {
         let next = DockPlacement(screen: screen.frame, visible: screen.visibleFrame, edge: newSettings.orientation,
                                  coversNative: centerTiles)
         let fitted = next.fitted(style.applying(to: newSettings), items: newItems)
-        let moved = placement.screen != next.screen || placement.visible != next.visible ||
+        let nextID = ScreenGeometry.displayID(screen)
+        let moved = displayID != nextID || placement.screen != next.screen || placement.visible != next.visible ||
             placement.edge != next.edge || placement.coversNative != next.coversNative ||
             settings.alignment != fitted.alignment || settings.edgeDistance != fitted.edgeDistance
+        // 单独调整接缝只取消待唤出，不打断收起或重建图标。
+        if settings.seamDwell != fitted.seamDwell {
+            settings.seamDwell = fitted.seamDwell
+            if !isRevealed && overlapShelf == nil { waiting = nil }
+        }
         // 在长栏上拖动滑块时，多个设定值可能得到同一实际尺寸。保留图层和正在进行的交互。
         let sameStrip = resizingIcons && newItems == items && !moved
         if sameStrip && fitted == settings { return }
@@ -148,7 +155,7 @@ final class DockWindow: NSPanel {
 
         let wasPaged = root.icons.pages.overflows
         let changedStrip = items != newItems || moved || settings.iconSpacing != fitted.iconSpacing
-        if moved || (!hideOnOverlap && (items != newItems || fitted != settings)) { waitingSince = nil }
+        if moved || (!hideOnOverlap && (items != newItems || fitted != settings)) { waiting = nil }
         if moved && !placement.shelf.isEmpty {
             onPlacementChange?()
             root.icons.placementWillChange()
@@ -156,7 +163,7 @@ final class DockWindow: NSPanel {
         items = newItems
         reduceMotion = style.reduceMotion
         placement = next
-        displayID = ScreenGeometry.displayID(screen)
+        displayID = nextID
         let wasAutohide = settings.autohide && overlapShelf == nil
         settings = fitted
         metrics = DockMetrics(settings: fitted)
@@ -295,7 +302,7 @@ final class DockWindow: NSPanel {
     private func setRevealed(_ revealed: Bool, animated: Bool) {
         let changed = isRevealed != revealed
         isRevealed = revealed
-        waitingSince = nil
+        waiting = nil
         ignoresMouseEvents = !revealed
         if !revealed {
             root.icons.browser?.dismiss()
@@ -331,9 +338,35 @@ final class DockWindow: NSPanel {
         }
     }
 
-    private func elapsed(at now: Date) -> TimeInterval {
-        guard let waitingSince else { waitingSince = now; return 0 }
-        return now.timeIntervalSince(waitingSince)
+    private func waitStart(at now: Date, on segment: DockPlacement.RevealSegment? = nil) -> Date {
+        if let waiting, waiting.segment == segment { return waiting.since }
+        waiting = (now, segment)
+        return now
+    }
+
+    private func revealSegment(at point: NSPoint) -> DockPlacement.RevealSegment? {
+        var layout = [CGDirectDisplayID: NSRect]()
+        for screen in revealScreens() {
+            let id = ScreenGeometry.displayID(screen)
+            guard layout.updateValue(screen.frame, forKey: id) == nil else { return nil }
+        }
+        guard displayID != 0, layout[displayID] == placement.screen else { return nil }
+        return placement.revealSegment(at: point, layout: layout)
+    }
+
+    private func readyToReveal(at mouse: NSPoint, now: Date) -> Bool {
+        let delay = settings.revealDelay.seconds(system: settings.autohideDelay)
+        guard let minimum = settings.seamDwell else {
+            return now.timeIntervalSince(waitStart(at: now)) >= delay
+        }
+        guard let segment = revealSegment(at: mouse) else { waiting = nil; return false }
+        let required = segment.shared ? max(delay, minimum.seconds) : delay
+        guard now >= waitStart(at: now, on: segment).addingTimeInterval(required) else { return false }
+        guard segment.layout.count > 1 else { return true }
+        // 同一轮可能逐个处理多块屏幕。真正弹出前，复核指针仍在原屏同一段触发带内。
+        let current = mouseLocation()
+        guard atRevealEdge(current), revealSegment(at: current) == segment else { waiting = nil; return false }
+        return true
     }
 
     /// Called about 20 times per second while auto-hide is active.
@@ -342,29 +375,29 @@ final class DockWindow: NSPanel {
             overlap.expire(at: now)
             guard overlap.confirmed else {
                 if !isRevealed { setRevealed(true, animated: false) }
-                waitingSince = nil
+                waiting = nil
                 return
             }
         } else if !settings.autohide { return }
         let browsing = (overlapShelf == nil || root.icons.pages.overflows) && root.icons.browser != nil
         if root.icons.holdsShelfOpen || holdsPreview?() == true ||
             root.icons.panels.dragWindows?.owns(self) == true || browsing {
-            waitingSince = nil
+            waiting = nil
             return
         }
         if isRevealed {
             // 从物理屏边到放大图标的整段都保持显示，空隙不参与 pointerTick 命中。
             let active = placement.band(along: placement.shelf, depth: placement.inset + metrics.overhang + 12,
                                         extra: metrics.base * 2)
-            if active.contains(mouse) { waitingSince = nil; return }
+            if active.contains(mouse) { waiting = nil; return }
             let delay = overlapShelf == nil ? settings.retractDelay : .ms150
-            if elapsed(at: now) > delay.seconds { setRevealed(false, animated: true) }
+            if now.timeIntervalSince(waitStart(at: now)) > delay.seconds { setRevealed(false, animated: true) }
         } else if atRevealEdge(mouse) {
-            if overlapShelf != nil || elapsed(at: now) >= settings.revealDelay.seconds(system: settings.autohideDelay) {
+            if overlapShelf != nil || readyToReveal(at: mouse, now: now) {
                 setRevealed(true, animated: true)
             }
         } else {
-            waitingSince = nil
+            waiting = nil
         }
     }
 }
@@ -455,6 +488,7 @@ final class DockController: ObservableObject {
     var buildItems = DockModel.items(settings:applications:defaults:fixed:)
     var activateItem = DockActions.activate
     var connectedScreens = { NSScreen.screens }
+    var mouseLocation = { NSEvent.mouseLocation }
     var displayKey = ScreenGeometry.displayKey
     var readWindows: (@Sendable ([pid_t: String], [MoveDisplay], [CGDirectDisplayID: CGRect]) -> DockWindowCounts?)?
 
@@ -1080,7 +1114,15 @@ final class DockController: ObservableObject {
             guard wanted.contains(id) else { continue }
             let isNew = windows[id] == nil
             if isNew {
-                let window = DockWindow(panels: panels)
+                let window = DockWindow(panels: panels, mouseLocation: mouseLocation)
+                window.revealScreens = { [weak self, weak window] in
+                    guard let self, let window, !self.changingScreens, !self.copiesHidden,
+                          self.windows[id] === window, self.realDock.dockDisplay != id else { return [] }
+                    let screens = self.connectedScreens()
+                    guard let source = screens.first(where: { ScreenGeometry.displayID($0) == id }),
+                          self.displayKey(source) == self.profiles[id]?.key else { return [] }
+                    return screens
+                }
                 window.settingsDisplayKey = { [weak self, weak window] in
                     guard let window else { return nil }
                     return self?.settingsKey(for: window)
@@ -1232,7 +1274,7 @@ final class DockController: ObservableObject {
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let mouse = NSEvent.mouseLocation
+                let mouse = self.mouseLocation()
                 self.windows.values.forEach {
                     if !self.changingScreens { $0.autohideTick(mouse: mouse) }
                     $0.pointerTick(mouse: mouse)

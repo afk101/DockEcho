@@ -59,6 +59,7 @@ final class AutohideDelayTests: XCTestCase {
                                         "edgeDistance": edge == .bottom ? 0 : 16])
                 let system = DockSettings(orientation: edge, autohideDelay: 0.47)
                 let window = DockWindow(defaults: defaults)
+                window.revealScreens = { [screen] }
                 defer { window.close() }
                 window.update(items: DockPreviewSample.items, settings: profile.applying(to: system),
                               on: screen, style: reduced)
@@ -79,6 +80,7 @@ final class AutohideDelayTests: XCTestCase {
         let away = NSPoint(x: frame.midX, y: frame.midY)
         let hot = NSPoint(x: frame.midX, y: frame.minY + 1)
         let copy = DockWindow(defaults: defaults)
+        copy.revealScreens = { [screen] }
         defer { copy.close() }
         var settings = DockSettings(autohide: true, revealDelay: .ms300, retractDelay: .ms800)
         func update() { copy.update(items: DockPreviewSample.items, settings: settings, on: screen, style: reduced) }
@@ -122,6 +124,7 @@ final class AutohideDelayTests: XCTestCase {
         let away = NSPoint(x: frame.midX, y: frame.midY)
         let hot = NSPoint(x: frame.midX, y: frame.minY + 1)
         let copy = DockWindow(defaults: defaults)
+        copy.revealScreens = { XCTFail("同屏覆盖和重叠隐藏不应查询接缝"); return [] }
         defer { copy.close() }
         var settings = DockSettings(autohideDelay: 0.47, revealDelay: .immediate, retractDelay: .ms800)
         copy.update(items: DockPreviewSample.items, settings: settings, on: screen, style: reduced)

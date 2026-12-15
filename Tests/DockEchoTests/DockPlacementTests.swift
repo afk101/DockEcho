@@ -121,6 +121,7 @@ final class DockPlacementTests: XCTestCase {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let window = DockWindow(defaults: defaults)
+        window.revealScreens = { [screen] } // 明确为外露边，不依赖测试机是否另接了屏幕。
         defer { window.close() }
         let icons = try XCTUnwrap((window.contentView as? DockRootView)?.icons)
         let now = Date()

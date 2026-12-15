@@ -18,6 +18,8 @@ struct DockSettings: Equatable {
     var autohideDelay: Double = 0.5            // autohide-delay
     var autohideTimeModifier: Double = 1.0     // autohide-time-modifier
     var revealDelay = DockRevealDelay.system   // 仅普通副本使用，不覆盖系统延迟或动画时长
+    // nil 表示所有边段只用原出现延迟。
+    var seamDwell: DockSeamDwell? = DockSeamDwell.defaultEnabled ? .initial : nil
     var retractDelay = DockRetractDelay.ms150
     var showIndicators = true                  // show-process-indicators
     var showRecents = true                     // show-recents

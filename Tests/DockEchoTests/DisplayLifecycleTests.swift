@@ -326,6 +326,7 @@ final class DisplayLifecycleTests: XCTestCase {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let window = DockWindow()
+        window.revealScreens = { [screen] } // 本例测试没有邻屏的右侧边缘。
         let settings = DockSettings(orientation: .right, autohide: true, autohideDelay: 0)
         let item = DockItem(id: "A", url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"),
                             name: "A", isRunning: true, kind: .app)

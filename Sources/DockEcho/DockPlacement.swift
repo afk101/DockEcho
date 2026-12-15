@@ -44,6 +44,7 @@ struct DockPlacement {
             settings.alignment = .center
             settings.edgeDistance = DockEdgeDistance.initial
             settings.revealDelay = .system
+            settings.seamDwell = nil
             settings.retractDelay = .ms150
         } else {
             let thickness = DockMetrics(settings: settings).shelfThickness
@@ -78,6 +79,42 @@ struct DockPlacement {
         let start = edge == .bottom ? rect.minX - screen.minX : screen.maxY - rect.maxY
         return edge.strip(in: screen, start: start - extra, length: edge.length(of: rect) + extra * 2,
                           distance: 0, thickness: depth).intersection(usable)
+    }
+
+    /// 同样是接缝（或外露），可能已换段。保留布局，避免重排或邻屏更换后沿用旧计时。
+    struct RevealSegment: Equatable {
+        let layout: [CGDirectDisplayID: NSRect]
+        let span: Range<CGFloat>
+        let shared: Bool
+    }
+
+    /// 只在唤出带内调用。按真实接边的投影端点分段，与 CGRect.contains 一样左闭右开。
+    func revealSegment(at point: NSPoint, layout: [CGDirectDisplayID: NSRect]) -> RevealSegment {
+        let position = edge == .bottom ? point.x : point.y
+        let origin = edge == .bottom ? screen.minX : screen.minY
+        let limit = edge == .bottom ? screen.maxX : screen.maxY
+        var lower = origin, upper = limit
+        var shared = false
+        for other in layout.values where !other.isEmpty {
+            switch edge {
+            case .bottom: guard other.maxY == screen.minY else { continue }
+            case .left: guard other.maxX == screen.minX else { continue }
+            case .right: guard other.minX == screen.maxX else { continue }
+            }
+            let start = max(origin, edge == .bottom ? other.minX : other.minY)
+            let end = min(limit, edge == .bottom ? other.maxX : other.maxY)
+            guard start < end else { continue }
+            if position < start {
+                upper = min(upper, start)
+            } else if position >= end {
+                lower = max(lower, end)
+            } else {
+                lower = max(lower, start)
+                upper = min(upper, end)
+                shared = true
+            }
+        }
+        return RevealSegment(layout: layout, span: lower..<upper, shared: shared)
     }
 }
 
