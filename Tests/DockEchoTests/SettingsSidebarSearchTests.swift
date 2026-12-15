@@ -1787,3 +1787,30 @@ extension SettingsSidebarSearchTests {
         XCTAssertEqual(store.active?.separatorBefore, ["test.second"])
     }
 }
+
+extension SettingsSidebarSearchTests {
+    func testPreviousWindowSearchLeadsToRecorderThenSavedSwitch() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let key = "previous-window-shortcut"
+        let result = try screen.find("切回上一窗口", at: key, page: .system, in: f)
+        let button = try XCTUnwrap(result.control as? ShortcutRecordButton)
+        XCTAssertTrue(screen.window.firstResponder === button)
+        XCTAssertEqual(button.accessibilityLabel(), "切回上一窗口：录制…")
+        XCTAssertTrue(button.accessibilityHelp()?.contains("悬停预览") == true)
+        XCTAssertTrue(button.accessibilityHelp()?.contains("原屏") == true)
+        let keys = screen.settings.system.shortcuts
+        XCTAssertNil(keys.choices[button.command])
+        try screen.key(" ", 49)
+        XCTAssertEqual(keys.recording, button.command)
+        let chord = try screen.event("t", f.second.code, flags: [.control, .shift])
+        XCTAssertTrue(screen.window.performKeyEquivalent(with: chord))
+        screen.ui.settle()
+        let saved = try screen.find("两窗 往返", at: key, page: .system, in: f)
+        XCTAssertEqual((saved.control as? NSSwitch)?.state, .on)
+        XCTAssertEqual(keys.choices[button.command], ShortcutPreference(key: f.second, enabled: true))
+        XCTAssertEqual(SettingsSearchIndex.results(for: "previous window").first?.key, key)
+    }
+}

@@ -54,8 +54,8 @@ On the other Mac, choose **导入预览…** and check only the changes you want
 Conflicting shortcuts stay unchanged. No paths, history, app resources, display or
 device identities, permissions or login items travel with the file. Version 1 still
 includes only the show/hide copies, tray and window-search shortcuts. The pinned-window,
-focused-window move, same-screen window cycle, tools, presentation protection and copy
-browsing shortcuts stay local.
+focused-window move, same-screen window cycle, previous window, tools, presentation
+protection and copy browsing shortcuts stay local.
 See the [v1 field list and native previews](.scratch/dockecho-suite/settings-transfer/README.md).
 
 Under **系统与快捷键 → 全局快捷键**, switch off a recorded shortcut to keep its
@@ -406,6 +406,19 @@ windows count; minimized, full-screen and spanning windows do not. With fewer
 than two eligible windows, nothing happens. This requires Accessibility, respects
 preview privacy and skips mirrored displays. It never moves or restores windows,
 changes ⌘Tab or changes the mouse actions.
+
+## Return to the window you just left
+
+Record **系统与快捷键 → 全局快捷键 → 切回上一窗口** (unassigned by default).
+Hover an app in the Dock or a copy and choose **在原屏切换** in its preview.
+Press the shortcut to return to the window you left. Press again to go back
+to the selected window. Neither window moves.
+
+Only a confirmed in-place switch between two ordinary windows starts a pair.
+DockEcho needs Accessibility to verify both original windows. It keeps no
+title history. Closing either window, focusing a third, switching Spaces,
+enabling presentation protection or quitting clears the pair.
+[Details](docs/settings.md#切回上一窗口)
 
 ## Move the focused window by keyboard
 

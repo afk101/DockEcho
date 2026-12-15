@@ -153,6 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(cycleSameScreen(_:)),
                                   name: .dockEchoCycleSameScreenRequested, object: nil)
+        notifications.addObserver(self, selector: #selector(previousWindow(_:)),
+                                  name: .dockEchoPreviousWindowRequested, object: nil)
         notifications.addObserver(self, selector: #selector(activatePinOnPointerDisplay(_:)),
                                   name: .dockEchoActivatePinRequested, object: nil)
         notifications.addObserver(self, selector: #selector(browseCopy(_:)),
@@ -168,6 +170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refreshCommands()
         }
         settings.system.shortcuts.onBrowseInvalidated = { [weak self] in self?.controller.panels.browser?.dismiss() }
+        settings.system.shortcuts.onPreviousWindowChange = { [weak self] enabled in
+            self?.controller.previews?.windowReturn.enabled = enabled
+        }
         settings.system.shortcuts.start(pinSets: controller.panels.pinSets)
 
         mainMenu.delegate = self
@@ -262,6 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         idleSleep.stop()
         settings.system.shortcuts.stop()
         settings.system.shortcuts.onBrowseInvalidated = nil
+        settings.system.shortcuts.onPreviousWindowChange = nil
         presentationObservation = nil
         NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSMenu.didEndTrackingNotification, object: nil)
@@ -287,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.removeObserver(self, name: .dockEchoOpenToolsRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoMoveFocusedWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoCycleSameScreenRequested, object: nil)
+        notifications.removeObserver(self, name: .dockEchoPreviousWindowRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoActivatePinRequested, object: nil)
         notifications.removeObserver(self, name: .dockEchoBrowseCopyRequested, object: nil)
         NotificationCenter.default.removeObserver(self, name: UserDefaults.didChangeNotification, object: controller.defaults)
@@ -591,6 +598,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sameScreenCycle.cycle { [weak self] in
             self?.settings.system.shortcuts.isCurrent(registration, for: .cycleSameScreen) == true
         }
+    }
+
+    @objc private func previousWindow(_ note: Notification) {
+        guard commandsStarted, trackingMenu == nil, NSApp.modalWindow == nil,
+              let registration = note.object as? UUID,
+              settings.system.shortcuts.isCurrent(registration, for: .previousWindow) else { return }
+        controller.previews?.windowReturn.press()
     }
 
     @objc private func browseCopy(_ note: Notification) {

@@ -232,3 +232,63 @@ final class WindowReturnTests: XCTestCase {
         }
     }
 }
+
+extension WindowReturnTests {
+    func testOnlyTheLiveRegistrationCanUseThePairAndItNeverTravelsWithSettings() throws {
+        let scene = ReturnScene()
+        defer { scene.close() }
+        scene.control.enabled = false
+        let f = scene.f
+        let keys = f.makeManager(defaults: f.defaults)
+        let settings = DockEchoSettings.isolated(f.defaults, shortcuts: keys, privacy: scene.previews.privacy)
+        settings.controller.previews = scene.previews
+        let app = AppDelegate(settings: settings, notifications: f.center, permissionState: { (false, false) })
+        _ = app.startCommands()
+        defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let action = ShortcutAction.previousWindow
+        XCTAssertNil(keys.choices[action])
+        XCTAssertEqual(f.registrar.attempts, 0)
+        XCTAssertFalse(scene.select())
+        let initial = try JSONEncoder().encode(SettingsArchive(defaults: f.defaults))
+        keys.beginRecording(action)
+        keys.finishRecording(f.first)
+        let press = try XCTUnwrap(f.registrar.callbacks[f.first])
+        scene.start()
+        f.center.post(name: .dockEchoPreviousWindowRequested, object: UUID())
+        XCTAssertFalse(scene.control.busy)
+        f.registrar.rejected[f.second] = .conflict
+        keys.beginRecording(action)
+        keys.finishRecording(f.second)
+        XCTAssertTrue(keys.feedback[action]?.contains("占用") == true)
+        XCTAssertEqual(keys.choices[action]?.key, f.first)
+        press()
+        scene.wait()
+        XCTAssertEqual(scene.active, 0)
+        XCTAssertEqual(try JSONEncoder().encode(SettingsArchive(defaults: f.defaults)), initial)
+        let invalid = Data(#"["DockEcho",1,[["shortcutPreviousWindow",2,2304,true]]]"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(SettingsArchive.self, from: invalid)) {
+            XCTAssertEqual($0 as? TransferError, .field)
+        }
+
+        keys.setEnabled(false, for: action)
+        XCTAssertFalse(scene.control.enabled)
+        XCTAssertNil(scene.invalidate)
+        keys.setEnabled(true, for: action)
+        press()
+        XCTAssertTrue(scene.notices.isEmpty)
+        let current = try XCTUnwrap(f.registrar.callbacks[f.first])
+        current()
+        XCTAssertEqual(scene.notices.count, 1)
+        scene.previews.privacy.presentationProtected = true
+        current()
+        XCTAssertFalse(scene.control.enabled)
+        XCTAssertTrue(f.registrar.callbacks.isEmpty)
+        scene.previews.privacy.presentationProtected = false
+        keys.refreshAvailability()
+        XCTAssertTrue(scene.control.enabled)
+        keys.delete(action)
+        XCTAssertFalse(scene.control.enabled)
+        XCTAssertNil(f.defaults.data(forKey: action.rawValue))
+        XCTAssertEqual(scene.raised, [1, 0])
+    }
+}

@@ -38,6 +38,7 @@ enum ShortcutAction: String, CaseIterable {
     case enablePresentationProtection = "shortcutEnablePresentationProtection"
     case browseCopy = "shortcutBrowseCopy"
     case cycleSameScreen = "shortcutCycleSameScreen"
+    case previousWindow = "shortcutPreviousWindow"
     case moveWindowLeft = "shortcutMoveWindowLeft"
     case moveWindowRight = "shortcutMoveWindowRight"
     case moveWindowUp = "shortcutMoveWindowUp"
@@ -58,6 +59,7 @@ enum ShortcutAction: String, CaseIterable {
         case .enablePresentationProtection: return "开启演示保护"
         case .browseCopy: return "浏览本屏副本"
         case .cycleSameScreen: return "本屏同应用下一窗"
+        case .previousWindow: return "切回上一窗口"
         }
     }
 }
@@ -79,6 +81,9 @@ extension ShortcutConstants {
     static let cycleHelp = "只切换前台应用的普通窗口。本屏以当前焦点窗为准，不跟随指针。需要辅助功能权限。"
     static let cycleAliases = "同屏切换窗口 本屏切窗 同应用切窗 当前屏幕 焦点屏 同一应用 同一程序 轮换窗口 下一个窗口 录制 same app next window cycle"
     static let cycleReadbackInterval: UInt64 = 30_000_000 // 30 ms
+    static let previousKey = "previous-window-shortcut"
+    static let previousHelp = "在 DockEcho 悬停预览中选择“在原屏切换”后，按此键在刚才的两扇窗口间往返。"
+    static let previousAliases = "上一窗 上一个窗口 返回前窗 来回切换 两窗 往返 原屏切换 悬停预览 录制 previous window back and forth"
     static let recordingHint = "按住至少两个修饰键（⌃ ⌥ ⇧ ⌘），再按字母、数字或空格。"
     static let saveFailedUnset = "未能保存，快捷键仍未设置。"
     static let saveFailedDisabled = "未能保存，原快捷键仍处于停用状态。"
@@ -97,6 +102,7 @@ extension Notification.Name {
     static let dockEchoActivatePinRequested = Notification.Name("DockEcho.activatePinRequested")
     static let dockEchoBrowseCopyRequested = Notification.Name("DockEcho.browseCopyRequested")
     static let dockEchoCycleSameScreenRequested = Notification.Name("DockEcho.cycleSameScreenRequested")
+    static let dockEchoPreviousWindowRequested = Notification.Name("DockEcho.previousWindowRequested")
 }
 
 extension UserDefaults {

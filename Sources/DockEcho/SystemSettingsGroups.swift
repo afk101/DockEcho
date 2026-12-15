@@ -131,6 +131,9 @@ struct ShortcutSettingsGroup: View {
             recordedRow(.cycleSameScreen, key: ShortcutConstants.cycleKey)
                 .environment(\.settingsSearchPage, nil)
             Divider()
+            recordedRow(.previousWindow, key: ShortcutConstants.previousKey)
+                .environment(\.settingsSearchPage, nil)
+            Divider()
             focusedWindowSettings
             Divider()
             toolSettings
@@ -279,6 +282,9 @@ struct ShortcutSettingsGroup: View {
         }
         if command == .cycleSameScreen {
             return shortcuts.canRecord(command) ? ShortcutConstants.cycleHelp : Move.pausedHelp
+        }
+        if command == .previousWindow {
+            return shortcuts.canRecord(command) ? ShortcutConstants.previousHelp : Move.pausedHelp
         }
         if command == .enablePresentationProtection { return ShortcutConstants.presentationShortcutHelp }
         if command == .openFileTray && !shortcuts.trayEnabled {

@@ -26,10 +26,14 @@ final class DockEchoShortcuts: ObservableObject {
     private let notifications: NotificationCenter
     private let pointerDisplay: () -> CGDirectDisplayID?
     var onBrowseInvalidated: (() -> Void)?
+    var onPreviousWindowChange: ((Bool) -> Void)?
     private var registrations: [ShortcutAction: Registration] = [:] {
         didSet {
             if let old = oldValue[.browseCopy], old.id != registrations[.browseCopy]?.id {
                 onBrowseInvalidated?()
+            }
+            if oldValue[.previousWindow]?.id != registrations[.previousWindow]?.id {
+                onPreviousWindowChange?(registrations[.previousWindow] != nil)
             }
         }
     }
@@ -101,7 +105,8 @@ final class DockEchoShortcuts: ObservableObject {
         let allowed = !PreviewPrivacyRules(defaults).blocksPreviews
         if focusedWindowAvailable != allowed {
             focusedWindowAvailable = allowed
-            for action in [ShortcutAction.moveFocusedWindow, .cycleSameScreen] + WindowMoveDirection.allCases.map(\.action) {
+            let focused: [ShortcutAction] = [.moveFocusedWindow, .cycleSameScreen, .previousWindow]
+            for action in focused + WindowMoveDirection.allCases.map(\.action) {
                 if !allowed && recording == action { cancelRecording() }
                 restore(action)
             }
@@ -207,7 +212,8 @@ final class DockEchoShortcuts: ObservableObject {
         case .openFileTray: return trayEnabled
         case .openWindowSearch: return searchEnabled
         case .openWindowPins: return windowPinsAvailable
-        case .moveFocusedWindow, .cycleSameScreen, .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
+        case .moveFocusedWindow, .cycleSameScreen, .previousWindow,
+             .moveWindowLeft, .moveWindowRight, .moveWindowUp, .moveWindowDown:
             return focusedWindowAvailable
         case .openTools: return toolsAvailable
         case .browseCopy: return browseAvailable
@@ -354,6 +360,8 @@ final class DockEchoShortcuts: ObservableObject {
         case .openTools: request = .dockEchoOpenToolsRequested
         case .cycleSameScreen:
             return notifications.post(name: .dockEchoCycleSameScreenRequested, object: registration)
+        case .previousWindow:
+            return notifications.post(name: .dockEchoPreviousWindowRequested, object: registration)
         case .browseCopy:
             guard let id = pointerDisplay(), id != 0 else { return }
             return notifications.post(name: .dockEchoBrowseCopyRequested, object: registration,
