@@ -1,7 +1,7 @@
 import XCTest
 @testable import DockEcho
 
-private final class RepairDefaults: UserDefaults {
+final class PinSetTestDefaults: UserDefaults {
     enum Failure { case write, sync, readback }
     var failure: Failure?
     private var wrote = false
@@ -26,7 +26,7 @@ private final class RepairDefaults: UserDefaults {
 final class PinSetRepairTests: XCTestCase {
     private let suite = UUID().uuidString
     private let apps = ToolApplications()
-    private lazy var defaults = RepairDefaults(suiteName: suite)!
+    private lazy var defaults = PinSetTestDefaults(suiteName: suite)!
     private var bytes: Data? { defaults.data(forKey: PinSetDefaults.key) }
 
     override func tearDown() {
@@ -181,7 +181,7 @@ final class PinSetRepairTests: XCTestCase {
         let before = try XCTUnwrap(bytes)
         let observer = store.changed.sink { _ in XCTFail("不应更新副本") }
         defer { observer.cancel() }
-        for failure in [RepairDefaults.Failure.write, .sync, .readback] {
+        for failure in [PinSetTestDefaults.Failure.write, .sync, .readback] {
             defaults.failure = failure
             let result = store.reselect(at: 1, in: group, generation: store.repairGeneration,
                                         choose: { new }, confirm: { _ in true })

@@ -23,10 +23,14 @@ struct PinSet: Codable, Equatable, Identifiable {
         applications.contains { $0.url.path == app.url.path || $0.application.identifier == app.application.identifier }
     }
 
+    static func validName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= PinSetDefaults.nameLimit && name != PinSetDefaults.system
+            && name == name.trimmingCharacters(in: .whitespacesAndNewlines)
+            && name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+    }
+
     var valid: Bool {
-        guard !name.isEmpty, name.count <= PinSetDefaults.nameLimit, name != PinSetDefaults.system,
-              name == name.trimmingCharacters(in: .whitespacesAndNewlines),
-              name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { return false }
+        guard Self.validName(name) else { return false }
         var paths = Set<String>(), ids = Set<String>()
         for app in applications {
             let id = app.application.identifier
@@ -67,8 +71,9 @@ final class PinSetStore: ObservableObject {
     }
 
     let defaults: UserDefaults
+    private let readSystemPins: () -> [[String: Any]]?
     /// Notify menus after readback. Only a change to the effective strip invalidates a hover.
-    /// true 需要重新核对安装和列表，false 只涉及名称或分隔线。
+    /// true 需要重新核对安装和列表，false 只涉及名称、分隔线或未应用的新组。
     let changed = PassthroughSubject<Bool, Never>()
     @Published private var catalog = Catalog()
     @Published private(set) var issue: PinSetIssue?
@@ -96,8 +101,9 @@ final class PinSetStore: ObservableObject {
         overrideGroup(for: display) ?? active
     }
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, readSystemPins: @escaping () -> [[String: Any]]? = DockSettings.persistentApps) {
         self.defaults = defaults
+        self.readSystemPins = readSystemPins
         guard let raw = defaults.object(forKey: PinSetDefaults.key) else { return }
         guard let data = raw as? Data, data.count <= PinSetDefaults.maximumBytes,
               let stored = try? JSONDecoder().decode(Catalog.self, from: data), stored.valid else {
@@ -115,15 +121,18 @@ final class PinSetStore: ObservableObject {
         save(next)
     }
 
-    func create() {
-        guard canSwitch else { return }
-        let base = PinSetDefaults.newGroup
+    private func nextName(_ base: String) -> String {
         var name = base, suffix = 1
         while groups.contains(where: { $0.name == name }) {
             suffix += 1
             name = "\(base) \(suffix)"
         }
-        let group = PinSet(name: name)
+        return name
+    }
+
+    func create() {
+        guard canSwitch else { return }
+        let group = PinSet(name: nextName(PinSetDefaults.newGroup))
         save(Catalog(enabled: true, groups: groups + [group], selection: group.id))
     }
 
@@ -320,14 +329,18 @@ final class PinSetStore: ObservableObject {
         defaults.set(data, forKey: key)
         guard defaults.synchronize(), defaults.data(forKey: key) == data else {
             // 回读接口本身也可能失败。仅在偏好仍是本次写入时撤销，不覆盖其他写入。
-            if defaults.object(forKey: key) as? Data == data { defaults.set(saved, forKey: key) }
+            if defaults.object(forKey: key) as? Data == data {
+                defaults.set(saved, forKey: key)
+                defaults.synchronize()
+            }
             issue = .write
             return
         }
         // An override may change while global stays on another group (or system). Invalidate
         // the shared strip cache only after readback; a rename still leaves every strip intact.
+        // 仅在末尾追加未选中的新组时，只刷新菜单，不替换现有副本。
         let stripChanged = enabled != next.enabled || catalog.selection != next.selection
-            || groups.map(\.applications) != next.groups.map(\.applications)
+            || groups.map(\.applications) != next.groups.prefix(groups.count).map(\.applications)
         saved = data
         // 即使切走后又选回同一组，之前的选择与确认也已过期。
         repairGeneration &+= 1
@@ -369,6 +382,76 @@ final class PinSetStore: ObservableObject {
             guard self.canSwitch, result != self.missingByGroup else { return }
             self.missingByGroup = result
             self.changed.send(true)
+        }
+    }
+}
+
+extension PinSetStore {
+    /// 一次对话框只持有一份待确认的快照。更新预览本身永不写入。
+    @MainActor
+    final class SystemImport: ObservableObject, Identifiable {
+        private let store: PinSetStore
+        private let request: PresentationRequest
+        private var closed = false
+        private var saving = false
+        @Published var name: String
+        @Published private(set) var preview: SystemPinPreview?
+        @Published private var failure: PinSetIssue?
+
+        init(_ store: PinSetStore) {
+            self.store = store
+            request = PresentationRequest(defaults: store.defaults)
+            name = store.nextName(PinSetDefaults.systemGroup)
+            refresh()
+        }
+
+        private var current: Bool { !closed && request.isCurrent && store.canSwitch }
+        var groupName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+        var issue: PinSetIssue? {
+            guard let preview else { return failure }
+            guard !preview.applications.isEmpty else { return .emptyPins }
+            let proposed = groupName
+            guard PinSet.validName(proposed), !store.groups.contains(where: { $0.name == proposed })
+            else { return .invalidName }
+            return failure
+        }
+
+        var canCreate: Bool {
+            current && !saving && preview != nil && (issue == nil || issue == .write)
+        }
+
+        func cancel() {
+            closed = true
+            preview = nil
+        }
+
+        func refresh() {
+            guard current, !saving else { return }
+            preview = store.readSystemPins().map(SystemPinPreview.init)
+            failure = preview == nil ? .systemRead : nil
+        }
+
+        func confirm() -> Bool {
+            guard canCreate, let preview else { return false }
+            // 偏好写入和通知都可能同步重入；保存期间拒绝第二次确认。
+            saving = true
+            defer { saving = false }
+            let fresh = store.readSystemPins().map(SystemPinPreview.init)
+            guard current, fresh == preview else {
+                self.preview = nil
+                failure = fresh == nil ? .systemRead : .systemChanged
+                return false
+            }
+            var next = store.catalog
+            next.groups.append(PinSet(name: groupName, applications: preview.applications))
+            store.save(next)
+            guard store.catalog == next else {
+                failure = store.issue ?? .write
+                return false
+            }
+            closed = true
+            return true
         }
     }
 }

@@ -34,4 +34,7 @@ enum PinSetIssue: String {
     case duplicate = "组内已有这个应用或安装位置。失效项可在原行重新选择。"
     case wrongIdentifier = "应用标识不符。请选择原应用的另一份安装。"
     case changed = "工具集或应用已变化。请核对后重新选择。"
+    case systemRead = "无法读取系统固定项。请更新预览后重试。"
+    case emptyPins = "没有可加入的应用。请检查系统程序坞后更新预览。"
+    case systemChanged = "系统固定项或应用安装已变化。请更新预览并重新确认。"
 }
