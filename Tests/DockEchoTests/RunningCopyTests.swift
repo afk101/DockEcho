@@ -103,7 +103,8 @@ import XCTest
         page.layoutSubtreeIfNeeded()
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         let mode = try XCTUnwrap(descendants(page).compactMap { $0 as? NSSegmentedControl }
-            .first { $0.segmentCount == 2 && $0.label(forSegment: 1) == "本屏运行项" })
+            .first { $0.segmentCount == 3 && $0.label(forSegment: 1) == "本屏运行项" })
+        XCTAssertEqual((0..<3).map { mode.label(forSegment: $0) }, ["镜像全部", "本屏运行项", "隐藏未固定"])
         XCTAssertEqual(mode.selectedSegment, 0)
         let copy = try XCTUnwrap(f.copy)
         XCTAssertEqual(copy.items, f.items)
@@ -112,6 +113,12 @@ import XCTest
         XCTAssertTrue(mode.sendAction(mode.action, to: mode.target))
         try await f.finish()
         XCTAssertEqual(copy.items.map(\.id), ["Messages"])
+        try await f.tick(f.both)
+        XCTAssertEqual(copy.items, f.items)
+        mode.selectedSegment = 2
+        XCTAssertTrue(mode.sendAction(mode.action, to: mode.target))
+        XCTAssertEqual(copy.items.map(\.id), ["Messages"])
+        XCTAssertNil(f.host.countRefresh)
         menu.delegate?.menuNeedsUpdate?(menu)
         menu.update()
         let root = try XCTUnwrap(menu.item(withTitle: "全部运行应用"))

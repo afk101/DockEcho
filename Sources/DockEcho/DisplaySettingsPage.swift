@@ -422,14 +422,20 @@ struct DisplaySettingsPage: View {
             : "系统程序坞所在的屏幕还需在“通用”中开启“\(GeneralPreference.includePrimaryScreen.title)”。", isOn: profile.isEnabled)
         DisplayPinSetPicker(store: controller.panels.pinSets, profile: profile)
         Divider()
-        SettingsRow("运行应用", detail: "固定图标保留。其他应用可从菜单栏的“\(DisplayPreferenceConstants.runningMenuTitle)”打开。") {
+        let hidesUnpinned = model.profile.runningItems == .hidden
+        let runningDetail = hidesUnpinned && model.profile.recentApps == .system
+            ? "固定图标保留运行标记。只看固定应用时，也请隐藏“最近应用”。"
+            : "固定图标保留。其他应用可从菜单栏的“\(DisplayPreferenceConstants.runningMenuTitle)”打开。"
+        SettingsRow("运行应用", detail: runningDetail) {
             Picker("运行应用", selection: profile.runningItems) {
                 Text("镜像全部").tag(RunningItemMode.mirror)
                 Text("本屏运行项").tag(RunningItemMode.local)
+                Text(DisplayPreferenceConstants.hideUnpinnedTitle).tag(RunningItemMode.hidden)
             }
             .labelsHidden().pickerStyle(.segmented)
-            .frame(width: DisplayPreferenceConstants.controlWidth, alignment: .trailing)
-            .accessibilityHint("本屏模式只显示在此屏幕有可见窗口的未固定应用。")
+            .fixedSize()
+            .accessibilityLabel("运行应用")
+            .accessibilityHint(hidesUnpinned ? runningDetail : "本屏模式只显示在此屏幕有可见窗口的未固定应用。")
         }
         RunningExclusionSettings(profile: profile, issue: model.runningAppIssue) {
             guard model.editID == editID else { return }
@@ -685,6 +691,7 @@ struct DisplaySettingsPage: View {
 
     private func recentAppsSample(shown: Bool) -> some View {
         let size = SettingsWindowLayout.iconSize
+        let apps = model.profile.runningItems == .hidden ? "固定应用" : "固定和运行应用"
         func icon(_ item: DockItem) -> some View {
             Image(nsImage: IconCache.image(for: item)).resizable().frame(width: size, height: size)
         }
@@ -703,7 +710,7 @@ struct DisplaySettingsPage: View {
         .frame(height: size)
         .font(.callout).foregroundStyle(.secondary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(shown ? "示例：固定和运行应用、最近应用、文件" : "示例：固定和运行应用、文件")
+        .accessibilityLabel(shown ? "示例：\(apps)、最近应用、文件" : "示例：\(apps)、文件")
     }
 
     private func notificationBadgeRow(_ selection: Binding<NotificationBadgeMode>) -> some View {

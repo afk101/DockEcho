@@ -58,6 +58,9 @@ struct RunningExclusionSettings: View {
     }
 
     private var detail: String {
+        if profile.runningItems == .hidden {
+            return "名单会保留，只在“镜像全部”和“本屏运行项”下生效。"
+        }
         if !profile.hidesRunningApps && !profile.excludedRunningAppIDs.isEmpty {
             return "已暂停，保留了 \(profile.excludedRunningAppIDs.count) 个应用。"
         }

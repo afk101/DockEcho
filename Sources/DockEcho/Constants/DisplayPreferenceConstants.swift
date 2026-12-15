@@ -21,6 +21,7 @@ enum DisplayPreferenceConstants {
     static let defaultEnabled = true
     static let defaultHideOnOverlap = false
     static let defaultRunningItems = RunningItemMode.mirror
+    static let hideUnpinnedTitle = "隐藏未固定"
     static let runningMenuTitle = "全部运行应用"
     static let runningMenuIcon = NSSize(width: 16, height: 16)
     static let defaultTheme = DockAppearance.Theme.system

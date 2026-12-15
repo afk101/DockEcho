@@ -268,11 +268,15 @@ and click the color well. **着色强度** adjusts either material from 0% to 25
 this Mac. **恢复默认外观** resets the global tint and its saved color and strength.
 
 In **显示器与外观 → 运行应用**, each display defaults to **镜像全部**. Choose **本屏运行项**
-to show unpinned running apps only when they have visible windows on that display. Pinned
-icons stay in place. Optional counts follow the display mode; notification badges do not.
+to show unpinned running apps only when they have visible windows on that display.
+Choose **隐藏未固定** to hide the unpinned running section even without window data.
+Pinned apps keep their running marks and use the same window counts as **镜像全部**.
+Notification badges and files are independent. For pinned apps only, also set
+**最近应用 → 隐藏** on that display. These per-display choices stay on this Mac.
 Use **全部运行应用** in the status menu to reopen apps even with no visible windows.
-Both modes support **隐藏指定运行项** (off by default). It hides selected unpinned
-running apps on this display only. Under **所有副本的外观 → 前台应用**, keep the
+**隐藏指定运行项** (off by default) hides selected unpinned running apps on this
+display only. Its list still applies when you switch back to **镜像全部** or **本屏运行项**.
+Under **所有副本的外观 → 前台应用**, keep the
 running dot (default) or choose a short line or accent line for the frontmost
 app when its running icon is present.
 See the [illustrated comparison and sampling limits](.scratch/dockecho-suite/running-apps/README.md).

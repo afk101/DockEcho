@@ -111,7 +111,8 @@ enum SettingsSearchIndex {
         add(CopyStatus.searchKey, .displays, display, CopyStatus.title, "看不到副本 没有副本 副本不显示")
         add("enabled", .displays, display, "在此屏幕显示副本", "本屏")
         add("display-pins", .displays, display, PinSetDefaults.displayTitle, "跟随全局", after: "pin-sets")
-        add("running", .displays, display, "运行应用", "镜像全部 本屏运行项")
+        add("running", .displays, display, "运行应用",
+            "镜像全部 本屏运行项 \(DisplayPreferenceConstants.hideUnpinnedTitle)运行项 不显示未固定运行项 只留固定应用")
         add(RecentAppMode.searchKey, .displays, display, RecentAppMode.title, "本屏 隐藏最近应用 跟随系统 最近使用的应用 程序坞")
         add(NotificationBadgeMode.searchKey, .displays, display, NotificationBadgeMode.title, NotificationBadgeMode.aliases)
         add("running-exclusions", .displays, display, RunningExclusionDefaults.title, "逐屏隐藏运行应用 本屏 排除")

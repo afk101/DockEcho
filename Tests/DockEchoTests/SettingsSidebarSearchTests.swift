@@ -773,6 +773,27 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(f.defaults.persistentDomain(forName: f.suite) as NSDictionary?, before)
     }
 
+    func testKeyboardHidesOnlyUnpinnedRunningItemsOnTheSelectedDisplay() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let a = DisplayChoice(id: UUID().uuidString, name: "工作屏", frame: NSRect(x: 0, y: 0, width: 1440, height: 900))
+        let b = DisplayChoice(id: UUID().uuidString, name: a.name, frame: a.frame.offsetBy(dx: 1440, dy: 0))
+        screen.owner.connectedDisplays = { [a, b] }
+        let row = try screen.find("隐藏未固定", at: "running", page: .displays, in: f)
+        let control = try XCTUnwrap(row.control as? NSSegmentedControl)
+        XCTAssertTrue(screen.window.firstResponder === control)
+        XCTAssertEqual(control.selectedSegment, 0)
+        try screen.key("\u{f703}", 124)
+        try screen.key("\u{f703}", 124)
+        try screen.key(" ", 49)
+        XCTAssertEqual(control.selectedSegment, 2)
+        XCTAssertTrue(screen.window.firstResponder === control)
+        XCTAssertEqual(DisplayPreferences.load(for: a.id, defaults: f.defaults), DisplayPreferences(runningItems: .hidden))
+        XCTAssertEqual(DisplayPreferences.load(for: b.id, defaults: f.defaults), DisplayPreferences())
+    }
+
     func testDisconnectedDisplayPausesEditsAndSearchRevealsTheOnlinePicker() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
