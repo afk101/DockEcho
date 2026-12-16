@@ -733,6 +733,14 @@ With the tray enabled, turn on **空格预览** (default: off). Press Space on a
 image or PDF, use ↑/↓ to switch files and ←/→ to turn pages. For multiple selections,
 **仅浏览所选** defaults to on. Space or Esc returns to the original selection.
 
+To use the clipboard, enable the tray and **文件与暂存 → 文件拖放 → 复制和粘贴文件引用**
+(off by default, saved on this Mac only). Copy local files or folders in Finder,
+focus the tray list and press ⌘V. Pasting twice does not duplicate entries.
+Press ⌘C to replace the system clipboard with references to the selected originals.
+If any selected original is missing, unreadable or replaced, the clipboard stays intact.
+The receiving app controls the paste. Presentation protection blocks new transfers
+but cannot recall references already copied.
+
 To copy a selection to several folders, enable the file tray and **文件与暂存 → 多目录复制**
 and choose local destinations with **添加目录…**. Select files in the tray, click **复制到…** (⇧⌘C),
 check the folders and choose **确认复制**. Nothing is written before confirmation.
