@@ -40,6 +40,7 @@ struct ProjectQuickPickItem {
     let pinned: Bool
     let isFolder: Bool
     let open: @MainActor () -> Void
+    var openInNewWindow: (@MainActor () -> Void)?
 
     init(_ project: ProjectTarget, pinned: Bool, open: @escaping @MainActor () -> Void) {
         name = project.url.lastPathComponent

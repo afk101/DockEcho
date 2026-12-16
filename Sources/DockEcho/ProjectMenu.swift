@@ -6,11 +6,26 @@ struct ProjectReceiver {
     var open: (URL, ApplicationTarget, @escaping (Error?) -> Void) -> Void = { url, app, completion in
         app.open([url], completion: completion)
     }
+    var submitNewWindow: ApplicationTarget.Submit = ApplicationTarget.workspace
+    var codeInstances: () -> [URL?] = {
+        NSRunningApplication.runningApplications(withBundleIdentifier: VSCodeHistoryLayout.bundleID)
+            .filter { !$0.isTerminated }.map(\.bundleURL)
+    }
     var report: (String, String) -> Void = { title, detail in
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = detail
         alert.runModal()
+    }
+
+    func openInNewWindow(_ folder: URL, with app: ApplicationTarget, completion: @escaping (Error?) -> Void) {
+        app.open([], submit: { files, bundle, config, reply in
+            // As in AppLaunch, a running app ignores launch arguments. Send them
+            // via a fresh instance of this bundle, not an additional open-URL event.
+            config.createsNewApplicationInstance = true
+            config.arguments = [AppShortcutConstants.newWindow, folder.path]
+            submitNewWindow(files, bundle, config, reply)
+        }, completion: completion)
     }
 }
 
@@ -26,8 +41,13 @@ extension IconsView {
             return fileID.isEqual(project.currentFileID)
         }
 
-        func choice(pinned: Bool) -> ProjectQuickPickItem {
-            ProjectQuickPickItem(project, pinned: pinned) { IconsView.openProject(self) }
+        func choice(pinned: Bool, code: PinnedApplication?) -> ProjectQuickPickItem {
+            var item = ProjectQuickPickItem(project, pinned: pinned) { IconsView.openProject(self) }
+            if let code, code.identifier == VSCodeHistoryLayout.bundleID,
+               project.isFolder, fileID != nil, AppLaunch.isLocalDirectory(project.url) {
+                item.openInNewWindow = { IconsView.openProject(self, newWindow: code) }
+            }
+            return item
         }
     }
 
@@ -54,7 +74,9 @@ extension IconsView {
         let visiblePins = pins.filter(\.isAvailable).map(selection)
         let recentActions = recent.map(selection)
         if defaults.bool(forKey: ProjectQuickPickDefaults.enabled) {
-            let choices = visiblePins.map { $0.choice(pinned: true) } + recentActions.map { $0.choice(pinned: false) }
+            let code = item.id == VSCodeHistoryLayout.bundleID ? PinnedApplication(selection: collection.application.url) : nil
+            let choices = visiblePins.map { $0.choice(pinned: true, code: code) }
+                + recentActions.map { $0.choice(pinned: false, code: code) }
             let entry = menu.addItem(withTitle: ProjectQuickPickDefaults.menuTitle,
                                      action: #selector(findProject(_:)), keyEquivalent: "")
             entry.target = self
@@ -142,23 +164,38 @@ extension IconsView {
         Self.openProject(action)
     }
 
-    private static func openProject(_ action: ProjectAction) {
+    private static func openProject(_ action: ProjectAction, newWindow: PinnedApplication? = nil) {
         guard !action.collection.defaults.presentationProtected else { return }
-        guard action.isCurrent else {
+        guard action.isCurrent, newWindow == nil || AppLaunch.isLocalDirectory(action.project.url) else {
             action.receiver.report("项目已不可用", action.project.url.path)
             return
         }
         let app = action.collection.app
-        guard action.collection.applicationAvailable else {
+        guard action.collection.applicationAvailable, newWindow?.isAvailable != false else {
             action.receiver.report("应用已不可用", app.url.path)
             return
         }
         let request = PresentationRequest(defaults: action.collection.defaults)
-        action.receiver.open(action.project.url, action.collection.application) { error in
+        let completion: (Error?) -> Void = { error in
             if let error { DispatchQueue.main.async {
                 guard request.isCurrent else { return }
                 action.receiver.report("未能用 \(app.name) 打开项目", error.localizedDescription)
             } }
         }
+        let target = action.collection.application
+        guard let newWindow else {
+            action.receiver.open(action.project.url, target, completion)
+            return
+        }
+        // Even with Launch Services substitution disabled, VS Code can forward
+        // arguments to a running peer using the same user data directory.
+        guard action.receiver.codeInstances().allSatisfy({
+            $0?.resolvingSymlinksInPath().path == newWindow.path
+        }) else {
+            action.receiver.report(ProjectQuickPickDefaults.ambiguousInstallation,
+                                   ProjectQuickPickDefaults.ambiguousInstallationHelp)
+            return
+        }
+        action.receiver.openInNewWindow(action.project.url, with: target, completion: completion)
     }
 }

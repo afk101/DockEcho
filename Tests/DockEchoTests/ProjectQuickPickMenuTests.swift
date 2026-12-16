@@ -12,6 +12,9 @@ final class ProjectQuickPickMenuTests: XCTestCase {
     private var history = [[String: Data]]()
     private var reads = 0
     private var opened = [URL]()
+    private var runningCode = [URL?]()
+    private var newWindows = [[String]]()
+    private var replyFrom: URL?
     private var errors = [String]()
 
     override func tearDown() {
@@ -44,7 +47,16 @@ final class ProjectQuickPickMenuTests: XCTestCase {
             XCTAssertEqual(installation, ApplicationTarget(app))
             opened.append(url)
             complete(nil)
-        }, report: { [unowned self] title, _ in errors.append(title) })
+        }, submitNewWindow: { [unowned self] files, bundle, configuration, reply in
+            XCTAssertEqual(bundle.path, app.url.resolvingSymlinksInPath().path)
+            XCTAssertTrue(files.isEmpty)
+            XCTAssertTrue(configuration.createsNewApplicationInstance)
+            XCTAssertFalse(configuration.allowsRunningApplicationSubstitution)
+            XCTAssertFalse(configuration.promptsUserIfNeeded)
+            newWindows.append(configuration.arguments)
+            reply(replyFrom ?? bundle, app.id, nil)
+        }, codeInstances: { [unowned self] in runningCode },
+        report: { [unowned self] title, _ in errors.append(title) })
         icons.configure(items: [app], settings: DockSettings())
         let right = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 90, y: 35),
             modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
@@ -160,6 +172,84 @@ final class ProjectQuickPickMenuTests: XCTestCase {
         try picker.pressSearchKey(kVK_Return)
         XCTAssertTrue(opened.isEmpty)
         XCTAssertEqual(errors, ["项目已不可用", "应用已不可用"])
+    }
+
+    func testOnlyStableLocalFoldersKeepTheSelectedInstallationAndTwoLiteralArguments() throws {
+        let code = try app(VSCodeHistoryLayout.bundleID)
+        enable(code)
+        defaults.vsCodeRecentProjectLimit = 0
+        let pins = try XCTUnwrap(AppProjects(app: code, defaults: defaults))
+        let name = "设计 B – 👩🏽‍💻 $(whoami); '&\" * [1] # %"
+        let left = try directory("A/" + name), right = try directory("B/" + name)
+        let workspace = fixtures.root.appendingPathComponent("双根.code-workspace")
+        try Data().write(to: workspace)
+        for url in [left, right, workspace] { XCTAssertTrue(pins.pin(url)) }
+        let rows = try snapshot(menu(code)).items
+        XCTAssertEqual(rows.map(\.path), [left.path, right.path, workspace.path])
+        XCTAssertNil(rows.last?.openInNewWindow)
+        try XCTUnwrap(rows[1].openInNewWindow)()
+        runningCode = [code.url]
+        try XCTUnwrap(rows[0].openInNewWindow)()
+        rows[1].open()
+        XCTAssertEqual(newWindows, [["--new-window", right.path], ["--new-window", left.path]])
+        XCTAssertEqual(opened, [right])
+        XCTAssertTrue(errors.isEmpty)
+        for id in [ProjectMenuPreference.cursorID, TrashMenuConstants.finderID, ProjectMenuPreference.xcodeID] {
+            let other = try app(id)
+            let project = try directory("Demo.xcodeproj")
+            XCTAssertTrue(try XCTUnwrap(AppProjects(app: other, defaults: defaults)).pin(project))
+            XCTAssertNil(try XCTUnwrap(snapshot(menu(other)).items.first).openInNewWindow)
+        }
+        XCTAssertNil(try menu(app("com.microsoft.VSCodeInsiders")).item(withTitle: "查找项目…"))
+    }
+
+    func testNewWindowRefusesReplacedDirectoryExecutableOrBundleAndAmbiguousRunningCode() throws {
+        let code = try app(VSCodeHistoryLayout.bundleID)
+        enable(code)
+        let folder = try directory("项目 B")
+        XCTAssertTrue(try XCTUnwrap(AppProjects(app: code, defaults: defaults)).pin(folder))
+        func request() throws -> @MainActor () -> Void {
+            try XCTUnwrap(snapshot(menu(code)).items.first?.openInNewWindow)
+        }
+        let first = try request()
+        let peer = try fixtures.make("Other/Code", identifier: code.id)
+        for instances in [[peer], [code.url, peer], [nil]] as [[URL?]] {
+            runningCode = instances
+            first()
+        }
+        XCTAssertEqual(errors.count, 3)
+        runningCode = []
+        try FileManager.default.moveItem(at: folder, to: fixtures.root.appendingPathComponent("旧项目"))
+        _ = try directory("项目 B")
+        first()
+        let second = try request()
+        let binary = code.url.appendingPathComponent("Contents/MacOS/Sample")
+        try FileManager.default.moveItem(at: binary, to: fixtures.root.appendingPathComponent("旧程序"))
+        _ = try app(code.id)
+        second()
+        let third = try request()
+        try FileManager.default.moveItem(at: code.url, to: fixtures.root.appendingPathComponent("旧安装.app"))
+        _ = try app(code.id)
+        third()
+        XCTAssertEqual(errors.suffix(3), ["项目已不可用", "应用已不可用", "应用已不可用"])
+        let fourth = try request()
+        defaults.set(true, forKey: PreviewPrivacyKeys.presentation)
+        fourth()
+        XCTAssertEqual(errors.count, 6)
+        XCTAssertTrue(newWindows.isEmpty && opened.isEmpty)
+    }
+
+    func testNewWindowDoesNotRetryWhenTheWorkspaceReplyNamesAnotherInstallation() throws {
+        let code = try app(VSCodeHistoryLayout.bundleID)
+        enable(code)
+        let folder = try directory("项目 B")
+        XCTAssertTrue(try XCTUnwrap(AppProjects(app: code, defaults: defaults)).pin(folder))
+        replyFrom = try fixtures.make("Other/Code", identifier: code.id)
+        try XCTUnwrap(snapshot(menu(code)).items.first?.openInNewWindow)()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(errors, ["未能用 \(code.name) 打开项目"])
+        XCTAssertEqual(newWindows, [["--new-window", folder.path]])
+        XCTAssertTrue(opened.isEmpty)
     }
 
     func testScopeAndPresentationRetireRowsAndCannotReopenOldMenu() throws {
