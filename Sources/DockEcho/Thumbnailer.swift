@@ -28,17 +28,8 @@ enum Thumbnailer {
                     guard !Task.isCancelled else { return }
                     guard let window = content.windows.first(where: { $0.windowID == id }),
                           window.owningApplication?.processID == owner else { continue }
-                    let size = window.frame.size
-                    let scale = min(2, 2 * maxPoints / max(size.width, size.height, 1))
-                    let config = SCStreamConfiguration()
-                    config.width = max(1, Int(size.width * scale))
-                    config.height = max(1, Int(size.height * scale))
-                    config.showsCursor = false
-                    let filter = SCContentFilter(desktopIndependentWindow: window)
                     guard allowed(id), !Task.isCancelled, !defaults.noScreenCapture else { return }
-                    guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter,
-                                                                                  configuration: config)
-                    else { continue }
+                    guard let image = await screenshot(window, maxPoints: maxPoints) else { continue }
                     guard !Task.isCancelled, !defaults.noScreenCapture else { return }
                     Permissions.screenCaptureWorked = true
                     onImage(id, image)
@@ -59,6 +50,29 @@ enum Thumbnailer {
                 }
             }
         }
+    }
+
+    /// Refreshes have no speculative permission attempt, legacy fallback or retry.
+    /// Discovery can suspend long enough for the pointer, owner or privacy rules to change.
+    @available(macOS 14.0, *)
+    @MainActor static func refresh(_ target: MoveTarget, allowed: @MainActor () async -> Bool) async -> CGImage? {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
+              let window = content.windows.first(where: { $0.windowID == target.windowID }),
+              window.owningApplication?.processID == target.pid, window.isOnScreen, window.isActive,
+              await allowed() else { return nil }
+        return await screenshot(window, maxPoints: PreviewZoomConstants.maxSide)
+    }
+
+    @available(macOS 14.0, *)
+    @MainActor private static func screenshot(_ window: SCWindow, maxPoints: CGFloat) async -> CGImage? {
+        let size = window.frame.size
+        let scale = min(2, 2 * maxPoints / max(size.width, size.height, 1))
+        let config = SCStreamConfiguration()
+        config.width = max(1, Int(size.width * scale))
+        config.height = max(1, Int(size.height * scale))
+        config.showsCursor = false
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
     // MARK: macOS 12.3 – 13

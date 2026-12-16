@@ -21,6 +21,11 @@ final class PreviewZoomPanel: DockPopoverPanel {
         imageView.image = nil
     }
 
+    /// Keep the same panel, image bounds, stacking order and keyboard focus.
+    func replaceImage(_ image: CGImage) {
+        imageView.image = NSImage(cgImage: image, size: .zero)
+    }
+
     func present(_ image: CGImage, beside tile: PreviewTileView, in region: NSRect, list: Bool,
                  allowed: (NSRect) -> Bool) {
         guard let window = tile.window else { return }
@@ -31,7 +36,7 @@ final class PreviewZoomPanel: DockPopoverPanel {
         appearance = window.appearance
         setFrame(rect, display: false)
         imageView.frame = NSRect(origin: .zero, size: rect.size).insetBy(dx: C.margin, dy: C.margin)
-        imageView.image = NSImage(cgImage: image, size: .zero)
+        replaceImage(image)
         orderFrontRegardless()
     }
 

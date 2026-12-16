@@ -71,6 +71,7 @@ final class PreviewController {
     private var placement: PreviewPlacement?
     private weak var zoomTarget: PreviewTileView?
     private var zoomPanel: PreviewZoomPanel?
+    private var zoomSource: PreviewZoomSource?
     private var tracker: Timer?
     private var outsideSince: Date?
     private var nextSourceCheck: TimeInterval = 0
@@ -536,7 +537,10 @@ final class PreviewController {
             work.zoomDeadline = now + PreviewZoomConstants.delay
             return
         }
-        work.startZoomIfDue(at: now) { enlarge(tile) }
+        work.startZoomIfDue(at: now) {
+            if let zoomPanel, let zoomSource { return refresh(tile, in: zoomPanel, from: zoomSource) }
+            return enlarge(tile)
+        }
     }
 
     private func enlarge(_ tile: PreviewTileView) -> Task<Void, Never>? {
@@ -551,6 +555,58 @@ final class PreviewController {
                 return self.privacy.policy().allowsPanel(on: ScreenGeometry.displayKey(target.screen),
                                                          bundleID: target.bundleID, frame: frame)
             }
+            if zoom.isVisible { self.beginRefresh(of: tile.info) }
+        }
+    }
+
+    /// No extra AX work on the static path. A speculative first image does not
+    /// authorize subsequent captures if either system permission is unconfirmed.
+    private func beginRefresh(of info: WindowInfo) {
+        guard #available(macOS 14.0, *), preferences.refreshZoom, Permissions.accessibilityReported,
+              Permissions.screenRecordingReported, let target,
+              let owner = choice?.owner ?? previewApp.flatMap(WindowSearchApp.eligible),
+              owner.bundleID == target.bundleID, owner.pid == info.pid,
+              let frame = info.previewFrame else { return }
+        let context = WindowSearchContext(policy: privacy.policy(), destination: ScreenGeometry.displayKey(target.screen),
+                                          panel: panel.frame)
+        guard let source = context.source(at: frame),
+              preferences.scope == .all || source.id == context.destination else { return }
+        let window = MoveTarget(element: info.element, pid: info.pid, windowID: info.windowID)
+        zoomSource = PreviewZoomSource(owner: owner, target: window, context: context, sourceDisplay: source.id)
+        work.scheduleRefresh(preferences.zoomRefreshRate)
+    }
+
+    private func stillExpanded(_ tile: PreviewTileView, in zoom: PreviewZoomPanel, from source: PreviewZoomSource) -> Bool {
+        guard isEnabled, preferences.refreshZoom, !defaults.noScreenCapture,
+              zoomTarget === tile, zoomPanel === zoom, zoom.isVisible, zoom.isOnActiveSpace, panel.isOnActiveSpace,
+              zoom.occlusionState.contains(.visible), panel.occlusionState.contains(.visible),
+              zoomTile(at: mouseLocation()) === tile, let target, target.bundleID == source.owner.bundleID,
+              tile.info.windowID == source.target.windowID, tile.info.pid == source.target.pid,
+              CFEqual(tile.info.element, source.target.element), Permissions.accessibilityReported,
+              Permissions.screenRecordingReported else { return false }
+        if let choice, !permits(choice) { return false }
+        let policy = privacy.policy()
+        let key = ScreenGeometry.displayKey(target.screen)
+        return key == source.context.destination && policy.rules == source.context.policy.rules &&
+            policy.displays == source.context.policy.displays &&
+            policy.allowsPanel(on: key, bundleID: target.bundleID, frame: panel.frame) &&
+            policy.allowsPanel(on: key, bundleID: target.bundleID, frame: zoom.frame)
+    }
+
+    private func refresh(_ tile: PreviewTileView, in zoom: PreviewZoomPanel,
+                         from source: PreviewZoomSource) -> Task<Void, Never>? {
+        guard #available(macOS 14.0, *) else { return nil }
+        let current = work.isCurrent(zoom: true)
+        let expanded = { [weak self, weak tile, weak zoom] in
+            guard current(), let tile, let zoom else { return false }
+            return self?.stillExpanded(tile, in: zoom, from: source) == true
+        }
+        return Task { @MainActor [weak self, weak zoom] in
+            let image = await source.refreshedImage(while: expanded, capture: Thumbnailer.refresh)
+            guard current(), !Task.isCancelled, let zoom else { return }
+            guard let image, let self else { zoom.clear(); return }
+            zoom.replaceImage(image)
+            self.work.scheduleRefresh(self.preferences.zoomRefreshRate)
         }
     }
 
@@ -561,6 +617,7 @@ final class PreviewController {
 
     private func clearZoom() {
         zoomTarget = nil
+        zoomSource = nil
         zoomPanel?.clear()
         zoomPanel = nil
     }

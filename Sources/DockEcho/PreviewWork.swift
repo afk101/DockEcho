@@ -54,6 +54,12 @@ final class PreviewWork {
         }
     }
 
+    /// Count from a successful delivery, not the start of discovery. Even a late
+    /// screenshot is followed by a full interval; missed ticks are never replayed.
+    func scheduleRefresh(_ rate: PreviewRefreshRate, after delivery: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        zoomDeadline = delivery + rate.interval
+    }
+
     func cancelZoom() {
         zoomGeneration &+= 1
         zoomDeadline = nil
