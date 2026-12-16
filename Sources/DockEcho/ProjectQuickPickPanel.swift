@@ -7,7 +7,7 @@ struct ProjectQuickPickSnapshot {
     let collection: AppProjects
     let items: [ProjectQuickPickItem]
     private let request: PresentationRequest
-    private typealias Scope = (nameOnly: Bool, pinning: Bool, limit: Int, recents: Bool?)
+    private typealias Scope = (nameOnly: Bool, pinning: Bool, limit: Int, recents: Bool?, newWindow: Bool)
     private let scope: Scope
 
     init(_ collection: AppProjects, items: [ProjectQuickPickItem]) {
@@ -21,7 +21,7 @@ struct ProjectQuickPickSnapshot {
         let defaults = collection.defaults
         let recents = defaults.object(forKey: ProjectMenuPreference.recentPrefix + collection.app.id) as? Bool
         return (defaults.bool(forKey: ProjectQuickPickDefaults.nameOnly), collection.canPin,
-                defaults.vsCodeRecentProjectLimit, recents)
+                defaults.vsCodeRecentProjectLimit, recents, collection.offersNewWindow)
     }
 
     var nameOnly: Bool { scope.nameOnly }

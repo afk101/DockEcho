@@ -74,7 +74,7 @@ extension IconsView {
         let visiblePins = pins.filter(\.isAvailable).map(selection)
         let recentActions = recent.map(selection)
         if defaults.bool(forKey: ProjectQuickPickDefaults.enabled) {
-            let code = item.id == VSCodeHistoryLayout.bundleID ? PinnedApplication(selection: collection.application.url) : nil
+            let code = collection.offersNewWindow ? PinnedApplication(selection: collection.application.url) : nil
             let choices = visiblePins.map { $0.choice(pinned: true, code: code) }
                 + recentActions.map { $0.choice(pinned: false, code: code) }
             let entry = menu.addItem(withTitle: ProjectQuickPickDefaults.menuTitle,
@@ -166,6 +166,10 @@ extension IconsView {
 
     private static func openProject(_ action: ProjectAction, newWindow: PinnedApplication? = nil) {
         guard !action.collection.defaults.presentationProtected else { return }
+        if newWindow != nil {
+            guard action.collection.offersNewWindow,
+                  action.collection.defaults.bool(forKey: ProjectQuickPickDefaults.enabled) else { return }
+        }
         guard action.isCurrent, newWindow == nil || AppLaunch.isLocalDirectory(action.project.url) else {
             action.receiver.report("项目已不可用", action.project.url.path)
             return

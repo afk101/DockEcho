@@ -30,7 +30,8 @@ final class ProjectMenuSettingsTests: XCTestCase {
 
         let light = try page(.light, width: 340)
         let controls = switches(try XCTUnwrap(light.contentView))
-        XCTAssertEqual(controls.map(\.state), [.on, .off, .off, .off, .off])
+        XCTAssertEqual(controls.map(\.state), [.on, .off, .off, .off, .off, .on])
+        XCTAssertEqual(controls.last?.isEnabled, false)
         let keys = ["projectMenuRecents.com.microsoft.VSCode", "projectMenuRecents.com.todesktop.230313mzl4w4u92",
                     "projectMenuRecents.com.apple.dt.Xcode", "projectMenuRecents.com.apple.finder", "projectMenuPinning"]
         for (key, control) in zip(keys, controls) {
@@ -40,7 +41,7 @@ final class ProjectMenuSettingsTests: XCTestCase {
         }
         XCTAssertFalse(light.isVisible)
         let dark = try page(.dark, width: 520)
-        XCTAssertEqual(switches(try XCTUnwrap(dark.contentView)).map(\.state), [.off, .on, .on, .on, .on])
+        XCTAssertEqual(switches(try XCTUnwrap(dark.contentView)).map(\.state), [.off, .on, .on, .on, .on, .on])
         XCTAssertGreaterThan(light.frame.height, dark.frame.height)
         XCTAssertEqual(defaults.vsCodeRecentProjectLimit, 25)
     }

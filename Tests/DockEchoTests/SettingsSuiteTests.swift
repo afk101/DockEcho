@@ -98,7 +98,9 @@ final class SettingsSuiteTests: XCTestCase {
                 XCTAssertEqual(limit.selectedTag(), 0)
                 try edit(4)
                 XCTAssertTrue(reader.bool(forKey: ProjectMenuPreference.pinningKey))
-                try edit(5)
+                let launch = try XCTUnwrap(SettingsSearchIndex.item("launch-groups"))
+                let enable = try XCTUnwrap(SettingsSearchLocation(launch, in: content)?.control as? NSSwitch)
+                try edit(XCTUnwrap(toggles.firstIndex(of: enable)))
                 XCTAssertTrue(settings.controller.panels.launchGroups.enabled)
             case .applications:
                 try edit(0)

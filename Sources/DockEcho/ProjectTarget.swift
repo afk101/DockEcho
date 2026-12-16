@@ -59,6 +59,11 @@ struct AppProjects {
     // Bundle(url:) can cache an identity across updates. Re-read the clicked bundle before delivery.
     var applicationAvailable: Bool { application == ApplicationTarget(app) }
 
+    var offersNewWindow: Bool {
+        app.id == VSCodeHistoryLayout.bundleID &&
+            (defaults.object(forKey: ProjectQuickPickDefaults.newWindow) as? Bool ?? ProjectQuickPickDefaults.newWindowByDefault)
+    }
+
     var canPin: Bool {
         defaults.object(forKey: ProjectMenuPreference.pinningKey) as? Bool ?? ProjectMenuPreference.pinningDefault
     }

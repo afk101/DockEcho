@@ -5,6 +5,7 @@ struct ProjectMenuSettingsPage: View {
     @AppStorage(ProjectMenuPreference.pinningKey) private var pinning = ProjectMenuPreference.pinningDefault
     @AppStorage(ProjectQuickPickDefaults.enabled) private var quickPick = false
     @AppStorage(ProjectQuickPickDefaults.nameOnly) private var nameOnly = false
+    @AppStorage(ProjectQuickPickDefaults.newWindow) private var newWindow = ProjectQuickPickDefaults.newWindowByDefault
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsWindowLayout.sectionGap) {
@@ -40,6 +41,12 @@ struct ProjectMenuSettingsPage: View {
                     .fixedSize()
                     .disabled(!quickPick)
                 }
+                Divider()
+                SettingsRow(ProjectQuickPickDefaults.newWindowTitle, detail: ProjectQuickPickDefaults.newWindowDetail) {
+                    SettingsSwitch(title: ProjectQuickPickDefaults.newWindowTitle, detail: ProjectQuickPickDefaults.newWindowDetail,
+                                   isOn: $newWindow).fixedSize()
+                }
+                .disabled(!quickPick)
             }
         }
     }

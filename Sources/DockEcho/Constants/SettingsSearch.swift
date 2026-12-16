@@ -57,6 +57,8 @@ enum SettingsSearchIndex {
         add("pin-projects", .projects, ProjectMenuSettingsText.pins, ProjectMenuSettingsText.pinTitle, "收藏")
         add("quick-pick", .projects, "项目查找", "在副本右键菜单中显示“\(ProjectQuickPickDefaults.menuTitle)”", "搜索项目 项目搜索")
         add("quick-scope", .projects, "项目查找", "匹配范围", "名称 路径 查找项目", after: "quick-pick")
+        add("quick-new-window", .projects, "项目查找", ProjectQuickPickDefaults.newWindowTitle,
+            "VS Code VSCode 正式版 本地文件夹 新窗 ⌘↩ ⌘回车 Command Return", after: "quick-pick")
         let groups = LaunchGroupDefaults.title
         add("launch-groups", .projects, groups, "启用项目启动组", "批量打开")
         add("new-group", .projects, groups, "新建组", "创建启动组", after: "launch-groups")

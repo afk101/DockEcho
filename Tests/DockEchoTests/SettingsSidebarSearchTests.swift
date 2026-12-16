@@ -1194,6 +1194,28 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertNil(shelf.window)
     }
 
+    func testProjectNewWindowSearchFocusesThePrerequisiteThenTheLocalSwitch() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        let master = try screen.find("VS Code 新窗口", at: "quick-pick", page: .projects, in: f)
+        XCTAssertTrue(screen.window.firstResponder === master.control)
+        XCTAssertEqual((master.control as? NSButton)?.state, .off)
+        XCTAssertNil(f.defaults.object(forKey: "projectQuickPickNewWindow"))
+        try screen.key(" ", 49)
+        let row = try screen.find("⌘↩", at: "quick-new-window", page: .projects, in: f)
+        let toggle = try XCTUnwrap(row.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertTrue(toggle.accessibilityLabel()?.contains("在新窗口打开") == true)
+        XCTAssertTrue(toggle.accessibilityHelp()?.contains("本地文件夹") == true)
+        try screen.key(" ", 49)
+        XCTAssertEqual(f.defaults.object(forKey: "projectQuickPickNewWindow") as? Bool, false)
+        XCTAssertTrue(f.defaults.bool(forKey: "projectQuickPickEnabled"))
+        XCTAssertNil(f.defaults.object(forKey: "projectQuickPickNameOnly"))
+    }
+
     func testZoomRefreshSearchFollowsPrerequisitesAndChangesOnlyTheLocalControls() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }

@@ -252,6 +252,30 @@ final class ProjectQuickPickMenuTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
     }
 
+    func testTurningOffNewWindowRetiresCodeActionsButNotOtherLookupsOrPlainReturn() throws {
+        let code = try app(VSCodeHistoryLayout.bundleID)
+        let finder = try app()
+        enable(code)
+        let folder = try directory("样例")
+        XCTAssertTrue(try XCTUnwrap(AppProjects(app: code, defaults: defaults)).pin(folder))
+        let source = try snapshot(menu(code))
+        let stale = try panel(source)
+        let other = try snapshot(menu(finder))
+        let retained = try XCTUnwrap(source.items.first?.openInNewWindow)
+        defaults.set(false, forKey: "projectQuickPickNewWindow")
+        XCTAssertFalse(source.isCurrent)
+        XCTAssertTrue(other.isCurrent)
+        XCTAssertEqual(stale.table.numberOfRows, 0)
+        retained()
+        let fresh = try snapshot(menu(code))
+        XCTAssertNil(try XCTUnwrap(fresh.items.first).openInNewWindow)
+        try panel(fresh).pressSearchKey(kVK_Return)
+        XCTAssertEqual(opened, [folder])
+        XCTAssertTrue(newWindows.isEmpty && errors.isEmpty)
+        let exported = String(decoding: try JSONEncoder().encode(SettingsArchive(defaults: defaults)), as: UTF8.self)
+        XCTAssertFalse(exported.contains("projectQuickPickNewWindow"))
+    }
+
     func testScopeAndPresentationRetireRowsAndCannotReopenOldMenu() throws {
         let finder = try app()
         enable(finder)
