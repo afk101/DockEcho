@@ -424,7 +424,7 @@ final class PreviewController {
         if let capture { return capture(ids, size, deliver) }
         // Do not use the hover path's first speculative capture to request access on a click.
         if isChoosing && !Permissions.screenRecordingReported { return nil }
-        return Thumbnailer.capture(ids, owner: owner, maxPoints: size, defaults: defaults,
+        return Thumbnailer.capture(ids, owner: owner, maxPoints: size, zoom: zoom, defaults: defaults,
                                    allowed: allowed, onImage: deliver)
     }
 
