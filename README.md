@@ -510,6 +510,11 @@ windows or little space. You can adjust the delay, sort order, size and layout.
   sections keep your chosen order. Changes to a window’s minimized state don’t
   reorder an open preview. The minimize and restore buttons still dismiss it.
   Window search, the icon-click picker and keyboard selection keep their own order.
+- To watch progress on macOS 14 or later, turn on **悬停放大** and then
+  **低频刷新放大的预览** (off by default) under **窗口预览 → 显示方式**.
+  Only the enlarged window updates, at most once per second by default or
+  twice per second if selected. Move off the window to stop. The other tiles
+  stay still. [Permissions and privacy](docs/settings.md#只刷新悬停放大的窗口).
 - By default, click a thumbnail to bring that window to the front **on the display of the Dock you used**:
   DockEcho un-minimizes it, moves it there if it is on another display (keeping its size
   and relative position), activates its app and raises it. Option-click keeps it on its original
