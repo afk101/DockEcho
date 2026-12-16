@@ -4,6 +4,10 @@ enum FileTrayConstants {
     static let unconfirmedTarget = "无法确认接收文件的是所选应用。请核对安装路径，未尝试其他应用。"
     static let enabledKey = "fileTrayEnabled"
     static let enabledDefault = false
+    static let shiftKey = "fileTrayShiftEnabled"
+    static let shiftDefault = false
+    static let shiftTitle = "按住 Shift 唤出暂存落点"
+    static let shiftDetail = "开启文件暂存后，拖动本机文件时按住 Shift，拖进指针旁的落点再松手。需已有辅助功能权限和可用的全局事件。关闭后停止观察拖动。"
     static let clipboardKey = "fileTrayClipboardEnabled"
     static let clipboardDefault = false
     static let clipboardTitle = "复制和粘贴文件引用"

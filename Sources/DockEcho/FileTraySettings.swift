@@ -1,6 +1,10 @@
 import SwiftUI
 
 extension UserDefaults {
+    var canUseShiftTray: Bool {
+        fileTrayAvailable && (object(forKey: FileTrayConstants.shiftKey) as? Bool ?? FileTrayConstants.shiftDefault)
+    }
+
     var canUseTrayClipboard: Bool {
         fileTrayAvailable && (object(forKey: FileTrayConstants.clipboardKey) as? Bool ?? FileTrayConstants.clipboardDefault)
     }
@@ -18,6 +22,7 @@ extension UserDefaults {
 struct FileTraySettings: View {
     @AppStorage(FileTrayConstants.openWithDropKey) private var openFiles = FileTrayConstants.openWithDropDefault
     @AppStorage(FileTrayConstants.enabledKey) private var enabled = FileTrayConstants.enabledDefault
+    @AppStorage(FileTrayConstants.shiftKey) private var shift = FileTrayConstants.shiftDefault
     @AppStorage(FileTrayConstants.clipboardKey) private var clipboard = FileTrayConstants.clipboardDefault
     @AppStorage(TrayPreviewDefaults.enabledKey) private var preview = TrayPreviewDefaults.enabled
     @AppStorage(TrayPreviewDefaults.selectionOnlyKey) private var selectionOnly = TrayPreviewDefaults.selectionOnly
@@ -58,6 +63,12 @@ struct FileTraySettings: View {
                            detail: "多选时，↑↓ 只切换选中的文件。关闭后可浏览整个暂存列表。",
                            isOn: $selectionOnly)
                 .disabled(!enabled || !preview)
+            Divider()
+            SettingsRow(FileTrayConstants.shiftTitle, detail: FileTrayConstants.shiftDetail) {
+                SettingsSwitch(title: FileTrayConstants.shiftTitle, detail: FileTrayConstants.shiftDetail,
+                               isOn: $shift).fixedSize()
+            }
+            .disabled(!enabled)
             Divider()
             SettingsRow(FileTrayConstants.clipboardTitle, detail: FileTrayConstants.clipboardDetail) {
                 SettingsSwitch(title: FileTrayConstants.clipboardTitle, detail: FileTrayConstants.clipboardDetail,

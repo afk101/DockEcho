@@ -29,8 +29,11 @@ final class FileTraySettingsTests: XCTestCase {
         let controls = switches(view).sorted {
             $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
         }
-        XCTAssertEqual(controls.map(\.state), [.on, .off, .off, .off, .on, .off])
+        XCTAssertEqual(controls.map(\.state), [.on, .off, .off, .off, .on, .off, .off])
         XCTAssertEqual(controls.last?.isEnabled, false)
+        let shift = try XCTUnwrap(controls.first { $0.accessibilityLabel() == FileTrayConstants.shiftTitle })
+        XCTAssertFalse(shift.isEnabled)
+        XCTAssertNil(defaults.object(forKey: FileTrayConstants.shiftKey))
         let open = try XCTUnwrap(controls.first)
         let reveal = try XCTUnwrap(controls.dropFirst().first)
         let enabled = try XCTUnwrap(controls.dropFirst(2).first)

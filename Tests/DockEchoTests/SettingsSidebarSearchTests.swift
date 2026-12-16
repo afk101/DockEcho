@@ -471,6 +471,31 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
     }
 
+    func testShiftTraySearchRequiresTrayAndKeepsGestureLocal() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        XCTAssertEqual(SettingsSearchIndex.results(for: "Shift 暂存").first?.key, "tray-shift")
+        let master = try screen.find("暂存落点", at: "tray", page: .files, in: f)
+        XCTAssertFalse(f.defaults.fileTrayEnabled)
+        try XCTUnwrap(master.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        let before = PortableSetting.snapshot(f.defaults)
+        let row = try screen.find("⇧", at: "tray-shift", page: .files, in: f)
+        let toggle = try XCTUnwrap(row.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        XCTAssertEqual(toggle.state, .off)
+        XCTAssertTrue(toggle.accessibilityLabel()?.contains("Shift") == true)
+        XCTAssertTrue(toggle.accessibilityHelp()?.contains("辅助功能") == true)
+        try screen.key(" ", 49)
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertTrue(f.defaults.canUseShiftTray)
+        XCTAssertFalse(f.defaults.canUseTrayClipboard)
+        XCTAssertFalse(f.defaults.dragWindowsEnabled)
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), before)
+    }
+
     func testTrayClipboardSearchGoesToTrayFirstAndOnlyEnablesLocalEditing() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
