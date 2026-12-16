@@ -15,12 +15,15 @@ final class ProjectQuickPickPanelTests: XCTestCase {
     ]
 
     private func panel(width: CGFloat = 572, nameOnly: Bool = false, empty: Bool = false,
+                       newWindow: ((String) -> Void)? = nil,
                        open: @escaping (String) -> Void = { _ in XCTFail("Unexpected open") }) throws -> ProjectQuickPickPanel {
         _ = NSApplication.shared
         let rows = paths.map { path -> ProjectQuickPickItem in
             let folder = !path.hasSuffix(".code-workspace")
             let url = URL(fileURLWithPath: path, isDirectory: folder)
-            return ProjectQuickPickItem(ProjectTarget(url: url, isFolder: folder), pinned: path == paths.first) { open(path) }
+            var item = ProjectQuickPickItem(ProjectTarget(url: url, isFolder: folder), pinned: path == paths.first) { open(path) }
+            if folder, let newWindow { item.openInNewWindow = { newWindow(path) } }
+            return item
         }
         let panel = ProjectQuickPickPanel(frame: NSRect(x: 0, y: 0, width: width, height: 434),
             application: "Visual Studio Code", nameOnly: nameOnly, items: empty ? [] : rows)
@@ -30,9 +33,38 @@ final class ProjectQuickPickPanelTests: XCTestCase {
         return panel
     }
 
+    private func commandReturn(_ panel: ProjectQuickPickPanel, flags: NSEvent.ModifierFlags = .command,
+                               repeating: Bool = false) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\r",
+            charactersIgnoringModifiers: "\r", isARepeat: repeating, keyCode: UInt16(kVK_Return)))
+    }
+
+    func testCommandReturnIsDistinctFromReturnAndDoesNotFallBackOnAnIneligibleRow() throws {
+        var separate = [String](), plain = [String]()
+        let picker = try panel(newWindow: { separate.append($0) }) { plain.append($0) }
+        try picker.typeSearch("海岸")
+        try picker.pressSearchKey(kVK_DownArrow)
+        picker.sendEvent(try commandReturn(picker, repeating: true))
+        XCTAssertTrue(separate.isEmpty && plain.isEmpty)
+        picker.sendEvent(try commandReturn(picker))
+        XCTAssertEqual(separate, [paths[1]])
+        XCTAssertTrue(plain.isEmpty)
+        XCTAssertEqual(picker.table.numberOfRows, 0)
+        for enabled in [true, false] {
+            let other = try panel(newWindow: enabled ? { separate.append($0) } : nil) { plain.append($0) }
+            try other.typeSearch(enabled ? "migration" : "春季")
+            other.sendEvent(try commandReturn(other))
+            XCTAssertEqual(other.table.numberOfRows, 1)
+            try other.pressSearchKey(kVK_Return)
+        }
+        XCTAssertEqual(plain, [paths[2], paths[0]])
+        XCTAssertEqual(separate, [paths[1]])
+    }
+
     func testCompositionDoesNotOpenThenExactParentAndKeyboardChooseOnlyOnce() throws {
         var chosen = [String]()
-        let panel = try panel { chosen.append($0) }
+        let panel = try panel(open: { chosen.append($0) })
         let editor = try XCTUnwrap(panel.query.currentEditor() as? NSTextView)
         editor.setMarkedText("hai", selectedRange: NSRange(location: 3, length: 0),
                              replacementRange: NSRange(location: 0, length: 0))
@@ -55,6 +87,84 @@ final class ProjectQuickPickPanelTests: XCTestCase {
         XCTAssertEqual(chosen, [paths[1]])
         XCTAssertTrue(editor.string.isEmpty && panel.query.stringValue.isEmpty)
         XCTAssertEqual(panel.table.numberOfRows, 0)
+    }
+
+    func testNewWindowRoutesOnlyCommittedEditsAndAnExactShortcut() throws {
+        var calls = [String]()
+        let picker = try panel(newWindow: { calls.append($0) })
+        let editor = try XCTUnwrap(picker.query.currentEditor() as? NSTextView)
+        let button = try XCTUnwrap(picker.newWindowButton)
+        let action = try XCTUnwrap(picker.query.accessibilityCustomActions()?.first?.handler)
+        for extra: NSEvent.ModifierFlags in [.shift, .option, .control, .function] {
+            XCTAssertFalse(picker.performKeyEquivalent(with: try commandReturn(picker, flags: [.command, extra])))
+        }
+        editor.setMarkedText("海岸", selectedRange: NSRange(location: 2, length: 0),
+                             replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertTrue(editor.hasMarkedText())
+        XCTAssertFalse(action())
+        button.performClick(nil)
+        let key = try commandReturn(picker)
+        XCTAssertFalse(picker.performKeyEquivalent(with: key))
+        picker.sendEvent(key)
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertTrue(picker.firstResponder === editor)
+        editor.unmarkText()
+        try picker.typeSearch("秋季")
+        XCTAssertTrue(picker.performKeyEquivalent(with: try commandReturn(picker)))
+        XCTAssertFalse(action())
+        XCTAssertEqual(calls, [paths[1]])
+    }
+
+    func testNewWindowButtonAndAccessibilityTrackSelectedRowWithoutMovingFocus() throws {
+        XCTAssertNil(try panel().newWindowButton)
+        for width: CGFloat in [288, 320, 572] {
+            var calls = [String]()
+            let picker = try panel(width: width, newWindow: { calls.append($0) })
+            picker.appearance = NSAppearance(named: width < 500 ? .darkAqua : .aqua)
+            let ui = LaunchGroupUI(window: picker)
+            let editor = try XCTUnwrap(picker.query.currentEditor())
+            let button = try XCTUnwrap(picker.newWindowButton)
+            ui.settle()
+            XCTAssertEqual(button.title, "在新窗口打开  ⌘↩")
+            XCTAssertEqual(button.accessibilityLabel(), "在新窗口打开")
+            XCTAssertTrue(button.accessibilityHelp()?.contains("Command") == true)
+            XCTAssertEqual(picker.query.accessibilityCustomActions()?.map(\.name), ["在新窗口打开"])
+            let action = try XCTUnwrap(picker.query.accessibilityCustomActions()?.first?.handler)
+            for _ in 0..<2 { try picker.pressSearchKey(kVK_DownArrow) }
+            XCTAssertEqual(picker.table.selectedRow, 2)
+            XCTAssertTrue(button.isHidden)
+            XCTAssertFalse(button.isEnabled)
+            XCTAssertFalse(action())
+            XCTAssertNil(picker.query.accessibilityCustomActions())
+            try picker.typeSearch("不存在的名称")
+            XCTAssertTrue(button.isHidden)
+            XCTAssertFalse(action())
+            ui.settle()
+            let content = try XCTUnwrap(picker.contentView)
+            XCTAssertEqual(picker.scope.convert(picker.scope.bounds, to: content).midY,
+                           picker.query.convert(picker.query.bounds, to: content).midY, accuracy: 1)
+            try picker.typeSearch("海岸")
+            try picker.pressSearchKey(kVK_DownArrow)
+            ui.settle()
+            XCTAssertTrue(picker.firstResponder === editor)
+            XCTAssertTrue(button.isEnabled && !button.isHidden)
+            let frame = button.convert(button.bounds, to: content)
+            XCTAssertTrue(content.bounds.contains(frame))
+            XCTAssertFalse(frame.intersects(picker.query.convert(picker.query.bounds, to: content)))
+            XCTAssertFalse(frame.intersects(picker.scope.convert(picker.scope.bounds, to: content)))
+            XCTAssertGreaterThanOrEqual(button.bounds.width, button.intrinsicContentSize.width)
+            XCTAssertGreaterThanOrEqual(picker.scope.bounds.width, picker.scope.intrinsicContentSize.width)
+            XCTAssertGreaterThan(picker.query.bounds.width, 100)
+            if width == 320 {
+                XCTAssertTrue(try XCTUnwrap(picker.query.accessibilityCustomActions()?.first?.handler)())
+            } else {
+                button.performClick(nil)
+            }
+            XCTAssertEqual(calls, [paths[1]])
+            XCTAssertEqual(picker.table.numberOfRows, 0)
+            XCTAssertNil(picker.query.accessibilityHelp())
+            XCTAssertFalse(action())
+        }
     }
 
     func testNameOnlyDoesNotUseParentAndEmptySelectionNeverOpens() throws {

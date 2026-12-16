@@ -6,6 +6,8 @@ enum ProjectQuickPickDefaults {
     static let newWindow = "projectQuickPickNewWindow"
     static let newWindowByDefault = true
     static let newWindowAction = "在新窗口打开"
+    static let newWindowButton = "\(newWindowAction)  ⌘↩"
+    static let newWindowHelp = "按 Command 和回车，请求 VS Code 在新窗口打开所选文件夹。"
     static let newWindowTitle = "显示“\(newWindowAction)”"
     static let newWindowDetail = "仅适用于 VS Code 正式版的本地文件夹。按 ⌘↩ 请求新窗口，回车仍按原方式打开。"
     static let menuTitle = "查找项目…"

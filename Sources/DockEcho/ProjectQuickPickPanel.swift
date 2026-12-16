@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 
 /// A menu belongs to one app and one unprotected interval. A changed scope
@@ -64,6 +65,7 @@ final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableView
     private var items: [ProjectQuickPickItem]
     private var filtered = [ProjectQuickPickItem]()
     private let cells = NSHashTable<ProjectQuickPickCell>.weakObjects()
+    let newWindowButton: NSButton?
 
     static func show(_ snapshot: ProjectQuickPickSnapshot, on screen: NSScreen) {
         current?.clear()
@@ -89,12 +91,23 @@ final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableView
     init(frame: NSRect, application: String, nameOnly: Bool, items: [ProjectQuickPickItem]) {
         self.nameOnly = nameOnly
         self.items = items
+        newWindowButton = items.contains { $0.openInNewWindow != nil }
+            ? NSButton(title: ProjectQuickPickDefaults.newWindowButton, target: nil, action: #selector(clickNewWindow)) : nil
         super.init(frame: frame, scope: application, placeholder: nameOnly ? "项目名称" : "名称或路径",
-                   results: "固定项和最近项目", hint: "↑↓ 选择    ↩ 打开    esc 取消")
+                   results: "固定项和最近项目", hint: "↑↓ 选择    ↩ 打开    esc 取消", actionButton: newWindowButton)
+        if let button = newWindowButton {
+            button.target = self
+            button.controlSize = .small
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            button.toolTip = ProjectQuickPickDefaults.newWindowHelp
+            button.setAccessibilityLabel(ProjectQuickPickDefaults.newWindowAction)
+            button.setAccessibilityHelp(ProjectQuickPickDefaults.newWindowHelp)
+        }
         scope.lineBreakMode = .byTruncatingMiddle
         scope.toolTip = application
         scope.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        scope.widthAnchor.constraint(lessThanOrEqualToConstant: frame.width * ProjectQuickPickLayout.scopeFraction).isActive = true
+        let scopeWidth = max(frame.width * ProjectQuickPickLayout.scopeFraction, newWindowButton?.intrinsicContentSize.width ?? 0)
+        scope.widthAnchor.constraint(lessThanOrEqualToConstant: scopeWidth).isActive = true
         query.delegate = self
         table.dataSource = self
         table.delegate = self
@@ -111,6 +124,7 @@ final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableView
         filtered = items.filter { $0.matches(terms, nameOnly: nameOnly) }
         table.reloadData()
         select(0)
+        updateNewWindowAction()
         status.stringValue = "\(filtered.count) 项"
         empty.isHidden = !filtered.isEmpty
         empty.stringValue = items.isEmpty ? "此应用没有可用的固定项或最近项目" : "没有匹配的项目"
@@ -121,6 +135,56 @@ final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableView
     }
 
     @objc private func click() { choose(table.clickedRow) }
+
+    private var selectedNewWindow: (@MainActor () -> Void)? {
+        let row = table.selectedRow
+        return filtered.indices.contains(row) ? filtered[row].openInNewWindow : nil
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) { updateNewWindowAction() }
+
+    private func updateNewWindowAction() {
+        guard let button = newWindowButton else { return }
+        let available = selectedNewWindow != nil
+        button.isHidden = !available
+        button.isEnabled = available
+        query.setAccessibilityHelp(available ? ProjectQuickPickDefaults.newWindowHelp : nil)
+        query.setAccessibilityCustomActions(available ? [
+            NSAccessibilityCustomAction(name: ProjectQuickPickDefaults.newWindowAction) { [weak self] in
+                self?.openInNewWindow() ?? false
+            }
+        ] : nil)
+    }
+
+    // A command can arrive as a key equivalent or via the nonactivating
+    // panel's field editor. Don't take Return away from an input method.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        handleNewWindowKey(event) || super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if !handleNewWindowKey(event) { super.sendEvent(event) }
+    }
+
+    private func handleNewWindowKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter,
+              event.modifierFlags.intersection([.command, .option, .control, .shift, .function]) == .command,
+              let editor = query.currentEditor() as? NSTextView, firstResponder === editor,
+              !editor.hasMarkedText(), selectedNewWindow != nil else { return false }
+        if !event.isARepeat { _ = openInNewWindow() }
+        return true
+    }
+
+    @objc private func clickNewWindow() { _ = openInNewWindow() }
+
+    private func openInNewWindow() -> Bool {
+        guard let action = selectedNewWindow, (query.currentEditor() as? NSTextView)?.hasMarkedText() != true else {
+            return false
+        }
+        clear()
+        action()
+        return true
+    }
 
     private func choose(_ index: Int) {
         guard filtered.indices.contains(index) else { return }
@@ -134,6 +198,7 @@ final class ProjectQuickPickPanel: SearchPanel, NSTextFieldDelegate, NSTableView
         observations.removeAll()
         items.removeAll()
         filtered.removeAll()
+        updateNewWindowAction()
         cells.allObjects.forEach { $0.clear() }
         scope.toolTip = nil
         status.stringValue = ""

@@ -73,6 +73,8 @@ class SearchPanel: NSPanel {
             let actions = NSStackView(views: [scope, actionButton])
             actions.orientation = .vertical
             actions.spacing = C.labelGap
+            // Keep the scope centered when the selection hides its action.
+            actions.setHuggingPriority(.required, for: .vertical)
             header.addArrangedSubview(actions)
         } else {
             header.addArrangedSubview(scope)
