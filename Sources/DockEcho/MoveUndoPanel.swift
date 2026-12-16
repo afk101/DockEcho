@@ -18,7 +18,7 @@ private final class UndoButton: NSButton {
 }
 
 /// Opaque semantic colors also work with Reduce Transparency. No desktop sampling or animation.
-final class DockNoticeBackground: NSView {
+class DockNoticeBackground: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let radius = PreviewPanelConstants.cornerRadius
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)

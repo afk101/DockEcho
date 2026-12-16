@@ -44,6 +44,20 @@ enum FileTrayConstants {
     static let exportOperation = NSDragOperation.copy
 }
 
+enum ShiftTrayDefaults {
+    static let size = NSSize(width: 176, height: 78)
+    static let pointerGap: CGFloat = 22
+    static let edge: CGFloat = 8
+    static let icon: CGFloat = 24
+    static let dash: [CGFloat] = [5, 4]
+    static let poll: TimeInterval = 0.05
+    static let releaseGrace: TimeInterval = 0.6
+    static let invitation = "拖到这里暂存"
+    static let release = "松手加入暂存"
+    static let detail = "只存引用，原件不动"
+    static let activeSymbol = "tray.and.arrow.down.fill"
+}
+
 enum TrayCopyDefaults {
     static let enabledKey = "fileTrayCopyEnabled"
     static let enabled = false

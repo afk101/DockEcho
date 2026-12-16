@@ -11,8 +11,9 @@ final class DockPanels {
     var browser: CopyBrowser?
     var organizer: PinOrganizer?
     var dragWindows: DragWindowController?
+    lazy var trayStore = defaults === UserDefaults.standard ? FileTray.sharedStore : FileTrayStore()
     lazy var fileTray = defaults === UserDefaults.standard ? FileTray.shared
-        : FileTray(store: FileTrayStore(), defaults: defaults)
+        : FileTray(store: trayStore, defaults: defaults)
     lazy var tools = defaults === UserDefaults.standard ? ToolPanel.shared : ToolPanel(defaults: defaults)
     lazy var pinSets = PinSetStore(defaults: defaults)
     lazy var pinSetMenu = PinSetMenu(store: pinSets)
@@ -500,6 +501,7 @@ final class DockController: ObservableObject {
         CGDisplayIsOnline($0.id) != 0 && CGDisplayIsActive($0.id) != 0 && CGDisplayIsAsleep($0.id) == 0 &&
             CGDisplayIsInMirrorSet($0.id) == 0 && CGDisplayIsInHWMirrorSet($0.id) == 0 && CGDisplayBounds($0.id) == $0.frame
     }
+    private lazy var shiftTray = ShiftTrayController(defaults: defaults, privacy: privacy, store: panels.trayStore)
     private var changingScreens = false
     var buildItems = DockModel.items(settings:applications:defaults:fixed:)
     var activateItem = DockActions.activate
@@ -721,6 +723,7 @@ final class DockController: ObservableObject {
     }
 
     func start() {
+        shiftTray.refresh()
         if !privacy.presentationProtected { TrashState.refresh() }
         lastRaw = DockSettings.rawSnapshot(includeFiles: !privacy.presentationProtected)
         refreshBadges()
@@ -993,6 +996,7 @@ final class DockController: ObservableObject {
 
     /// Re-reads Dock preferences, badges and Trash state.
     @objc func checkPreferences() {
+        shiftTray.refresh()
         panels.pinSets.checkInstallations()
         refreshBadges()   // badge changes do not change the Dock preferences
         refreshWindowCounts()
