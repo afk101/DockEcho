@@ -39,6 +39,28 @@ struct FileTrayItem: Equatable, Codable {
         return !incoming.isEmpty && incoming.count == urls.count ? incoming : nil
     }
 
+    /// 粘贴和临时落点共用可读性与本机卷校验。
+    static func localReferences(_ urls: [URL]) -> [FileTrayItem]? {
+        try? FolderLocalIO.withoutDownloads {
+            guard urls.allSatisfy(localReference), let items = FileTrayItem.batch(urls),
+                  items.allSatisfy({ readable($0.url) }) else { return nil }
+            return items
+        }
+    }
+
+    static func readable(_ url: URL) -> Bool {
+        FileManager.default.isReadableFile(atPath: url.path)
+    }
+
+    private static func localReference(_ url: URL) -> Bool {
+        // 与拖入一致，允许 file://localhost；只去掉本机主机名，保留其余字段供本地性检查。
+        guard url.host == "localhost" else { return FolderLocalIO.isLocal(url) }
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        parts?.host = ""
+        guard let local = parts?.url else { return false }
+        return FolderLocalIO.isLocal(local)
+    }
+
     // Compare the actual open object, not a second path lookup after opening it.
     func matches(_ info: stat) -> Bool {
         matches(device: info.st_dev, number: info.st_ino)

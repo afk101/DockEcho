@@ -30,7 +30,7 @@ extension FileTrayTable {
         guard clipboardTray === tray else { return }
         let urls = try? FolderLocalIO.withoutDownloads { () -> [URL]? in
             guard last < original.count, rows.allSatisfy({ FolderLocalIO.isLocal(original[$0].url) }),
-                  let urls = tray.store.dragURLs(at: rows), urls.allSatisfy(Self.readable) else { return nil }
+                  let urls = tray.store.dragURLs(at: rows), urls.allSatisfy(FileTrayItem.readable) else { return nil }
             return urls
         }
         // 取得剪贴板和检查权限之后，再核对焦点、保护与原选区。任何一项失败都不清板。
@@ -51,11 +51,11 @@ extension FileTrayTable {
         let board = pasteboard()
         guard clipboardTray === tray else { return }
         let revision = board.changeCount
-        let filesOnly = board.pasteboardItems?.allSatisfy { $0.types.contains(.fileURL) } == true
+        let filesOnly = FileDrop.offersOnlyFiles(board)
         let urls = filesOnly ? FileDrop.urls(from: board) : nil
         // 来源可以延迟提供 URL。等待期间可能已经换板、退焦或开启演示保护。
         guard board.changeCount == revision, clipboardTray === tray else { return }
-        let incoming = urls.flatMap(Self.references)
+        let incoming = urls.flatMap(FileTrayItem.localReferences)
         guard clipboardTray === tray else { return }
         guard let incoming, board.changeCount == revision else {
             tray.showClipboardResult(FileTrayConstants.failedPaste)
@@ -65,26 +65,5 @@ extension FileTrayTable {
         tray.store.addVerified(incoming)
         tray.showClipboardResult(before == tray.store.items
             ? FileTrayConstants.duplicatePaste : "已加入暂存 · 共 \(tray.store.items.count) 项")
-    }
-
-    private static func references(_ urls: [URL]) -> [FileTrayItem]? {
-        try? FolderLocalIO.withoutDownloads {
-            guard urls.allSatisfy(localReference), let items = FileTrayItem.batch(urls),
-                  items.allSatisfy({ readable($0.url) }) else { return nil }
-            return items
-        }
-    }
-
-    private static func localReference(_ url: URL) -> Bool {
-        // 与拖入一致，允许 file://localhost；只去掉本机主机名，保留其余字段供本地性检查。
-        guard url.host == "localhost" else { return FolderLocalIO.isLocal(url) }
-        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        parts?.host = ""
-        guard let local = parts?.url else { return false }
-        return FolderLocalIO.isLocal(local)
-    }
-
-    private static func readable(_ url: URL) -> Bool {
-        FileManager.default.isReadableFile(atPath: url.path)
     }
 }

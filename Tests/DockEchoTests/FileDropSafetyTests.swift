@@ -3,6 +3,28 @@ import XCTest
 @testable import DockEcho
 
 final class FileDropSafetyTests: XCTestCase {
+    @MainActor func testFileOfferOnlyChecksTypesUntilDelivery() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let file = FileManager.default.temporaryDirectory
+        let provider = DeferredDragURL(file)
+        let item = NSPasteboardItem()
+        XCTAssertTrue(item.setDataProvider(provider, forTypes: [.fileURL]))
+        XCTAssertTrue(board.writeObjects([item]))
+        XCTAssertTrue(FileDrop.offersOnlyFiles(board))
+        XCTAssertEqual(FileDrop.referenceOperation(for: [.copy, .move]), .copy)
+        XCTAssertEqual(FileDrop.referenceOperation(for: [.generic, .move]), .generic)
+        XCTAssertEqual(FileDrop.referenceOperation(for: [.move, .delete]), [])
+        XCTAssertEqual(provider.reads, 0)
+        let incoming = try XCTUnwrap(FileDrop.urls(from: board).flatMap(FileTrayItem.localReferences))
+        XCTAssertEqual(incoming.map(\.url), [file.standardizedFileURL])
+        XCTAssertEqual(provider.reads, 1)
+        board.clearContents()
+        XCTAssertFalse(FileDrop.offersOnlyFiles(board))
+        XCTAssertTrue(board.writeObjects([file as NSURL, "文本" as NSString]))
+        XCTAssertFalse(FileDrop.offersOnlyFiles(board))
+    }
+
     @MainActor func testDropRejectsReplacedManifestAndInstallationBeforeAnyDelivery() throws {
         _ = NSApplication.shared
         let fixtures = ToolApplications()
@@ -118,5 +140,21 @@ final class FileDropSafetyTests: XCTestCase {
         view.configure(items: applications.reversed(), settings: DockSettings())
         XCTAssertFalse(view.performDragOperation(drag))
         XCTAssertEqual(deliveries.count, 1)
+    }
+}
+
+/// 只有请求文件 URL 时才兑现，类型探测不应触发读取。
+final class DeferredDragURL: NSObject, NSPasteboardItemDataProvider {
+    private let url: URL
+    var onRead: (() -> Void)?
+    private(set) var reads = 0
+
+    init(_ url: URL) { self.url = url }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem,
+                    provideDataForType type: NSPasteboard.PasteboardType) {
+        reads += 1
+        onRead?()
+        item.setString(url.absoluteString, forType: type)
     }
 }

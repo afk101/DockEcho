@@ -64,6 +64,16 @@ enum FileDrop {
     static func operation(for mask: NSDragOperation, pasteboard: NSPasteboard) -> NSDragOperation {
         guard pasteboard.canReadObject(forClasses: [NSURL.self], options: FileTrayConstants.fileOptions)
         else { return [] }
+        return referenceOperation(for: mask)
+    }
+
+    /// 临时落点协商时只看操作和类型；不能向来源请求 URL。
+    static func offersOnlyFiles(_ board: NSPasteboard) -> Bool {
+        guard let items = board.pasteboardItems, !items.isEmpty else { return false }
+        return items.allSatisfy { $0.types.contains(.fileURL) }
+    }
+
+    static func referenceOperation(for mask: NSDragOperation) -> NSDragOperation {
         if mask.contains(.copy) { return .copy }
         return mask.intersection(.generic)
     }
