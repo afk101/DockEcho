@@ -146,6 +146,11 @@ Turn on **最近项目 → 项目查找** (off by default) to use **查找项目
 app’s right-click menu on a copy. Search the available pinned and recent items
 by name and path (default) or name only. Press Return to open or Esc to cancel.
 
+For a local folder in VS Code Stable, click **在新窗口打开** or press ⌘↩ to
+ask the selected installation to open it in a new window. Return alone still
+opens it as usual. To hide the button and disable the shortcut, turn off
+**显示“在新窗口打开”** (on by default) under **项目查找**.
+
 Enable **最近项目 → 项目启动组** to group local projects, Finder folders, files and apps.
 Choose the exact app for a project or file. Open **项目启动组…** from the menu bar or
 right-click Finder in a copy. Switching groups never launches anything. Choose **打开这组**
