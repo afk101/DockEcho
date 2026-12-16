@@ -149,6 +149,7 @@ class FileTray: NSPanel {
 
 final class FileTrayTable: NSTableView {
     var canExport: ((IndexSet) -> Bool)?
+    var pasteboard: () -> NSPasteboard = { .general }
 
     override func keyDown(with event: NSEvent) {
         guard event.keyCode == kVK_Space,
@@ -165,6 +166,7 @@ final class FileTrayTable: NSTableView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if performClipboardKeyEquivalent(with: event) { return true }
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            event.charactersIgnoringModifiers == "a" {
             selectAll(nil)
@@ -299,7 +301,12 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             : waitingForCopy ? "正在结束上次复制…" : "拖出只复制，清空不删原件。"
         let preview = available && defaults.canPreviewFromTray
         if preview && !waitingForCopy { note.stringValue = "空格预览 · 拖出只复制" }
-        table.setAccessibilityHelp(preview ? "选中图片或 PDF 后按空格预览。拖出只会复制。" : nil)
+        var help = preview ? "选中图片或 PDF 后按空格预览。拖出只会复制。" : ""
+        if available && defaults.canUseTrayClipboard {
+            if !waitingForCopy { note.stringValue = preview ? C.clipboardPreviewHint : C.clipboardHint }
+            help += C.clipboardDetail
+        }
+        table.setAccessibilityHelp(help.isEmpty ? nil : help)
         guard available else {
             count.stringValue = ""
             removeButton.isEnabled = false
@@ -310,6 +317,12 @@ final class FileTrayView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         count.stringValue = "\(store.items.count) 项" + (selected > 0 ? " · 已选 \(selected) 项" : "")
         removeButton.isEnabled = selected > 0
         clearButton.isEnabled = !store.items.isEmpty
+    }
+
+    func showClipboardResult(_ message: String) {
+        note.stringValue = message
+        NSAccessibility.post(element: note, notification: .announcementRequested,
+                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     @objc private func removeSelection() {

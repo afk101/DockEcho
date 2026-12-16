@@ -8,6 +8,13 @@ enum FileTrayConstants {
     static let clipboardDefault = false
     static let clipboardTitle = "复制和粘贴文件引用"
     static let clipboardDetail = "在暂存列表按 ⌘V 加入本机文件或文件夹，按 ⌘C 复制所选引用。复制会替换系统剪贴板，之后开启演示保护也无法撤回。"
+    static let clipboardHint = "⌘V 粘贴 · ⌘C 复制引用"
+    static let clipboardPreviewHint = "⌘V 粘贴 · ⌘C 复制 · 空格预览"
+    static let selectBeforeCopy = "请先选择要复制的项目"
+    static let unavailableSelection = "所选原件不可用，未复制"
+    static let failedCopy = "未能写入剪贴板"
+    static let failedPaste = "请只粘贴可读的本机文件或文件夹"
+    static let duplicatePaste = "这些项目已在暂存中"
     static let itemsChanged = Notification.Name("DockEchoFileTrayItemsChanged")
     static let openWithDropKey = "openFilesOnDrop"
     static let openWithDropDefault = true

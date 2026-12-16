@@ -33,6 +33,12 @@ struct FileTrayItem: Equatable, Codable {
 
     var isAvailable: Bool { FileTrayItem(url) == self }
 
+    /// 拖入和粘贴共用整批校验，不能只留下可识别的部分。
+    static func batch(_ urls: [URL]) -> [FileTrayItem]? {
+        let incoming = urls.compactMap(FileTrayItem.init)
+        return !incoming.isEmpty && incoming.count == urls.count ? incoming : nil
+    }
+
     // Compare the actual open object, not a second path lookup after opening it.
     func matches(_ info: stat) -> Bool {
         matches(device: info.st_dev, number: info.st_ino)
@@ -52,8 +58,7 @@ final class FileTrayStore: NSObject {
     /// Validate the complete batch before changing any existing selection.
     @discardableResult
     func add(_ urls: [URL]) -> Bool {
-        let incoming = urls.compactMap(FileTrayItem.init)
-        guard !incoming.isEmpty, incoming.count == urls.count else { return false }
+        guard let incoming = FileTrayItem.batch(urls) else { return false }
         addVerified(incoming)
         return true
     }
