@@ -733,6 +733,14 @@ With the tray enabled, turn on **空格预览** (default: off). Press Space on a
 image or PDF, use ↑/↓ to switch files and ←/→ to turn pages. For multiple selections,
 **仅浏览所选** defaults to on. Space or Esc returns to the original selection.
 
+To collect a file on a display without a copy, enable the tray and
+**文件与暂存 → 文件拖放 → 按住 Shift 唤出暂存落点** (off by default, local to this Mac).
+Drag a local file from Finder, hold Shift and drag into the temporary target.
+Release the mouse when it says **松手加入暂存**. Only a reference enters the shared tray.
+Release Shift first to dismiss the target and continue the original drag.
+The gesture requires existing Accessibility and global event access. It never requests
+permission. [Privacy and other drag tools](docs/settings.md#在指针旁暂存文件)
+
 To use the clipboard, enable the tray and **文件与暂存 → 文件拖放 → 复制和粘贴文件引用**
 (off by default, saved on this Mac only). Copy local files or folders in Finder,
 focus the tray list and press ⌘V. Pasting twice does not duplicate entries.
