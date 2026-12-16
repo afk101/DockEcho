@@ -4,6 +4,10 @@ enum FileTrayConstants {
     static let unconfirmedTarget = "无法确认接收文件的是所选应用。请核对安装路径，未尝试其他应用。"
     static let enabledKey = "fileTrayEnabled"
     static let enabledDefault = false
+    static let clipboardKey = "fileTrayClipboardEnabled"
+    static let clipboardDefault = false
+    static let clipboardTitle = "复制和粘贴文件引用"
+    static let clipboardDetail = "在暂存列表按 ⌘V 加入本机文件或文件夹，按 ⌘C 复制所选引用。复制会替换系统剪贴板，之后开启演示保护也无法撤回。"
     static let itemsChanged = Notification.Name("DockEchoFileTrayItemsChanged")
     static let openWithDropKey = "openFilesOnDrop"
     static let openWithDropDefault = true

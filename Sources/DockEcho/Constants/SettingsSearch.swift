@@ -201,6 +201,8 @@ enum SettingsSearchIndex {
         add("tray", .files, drop, "在副本中显示文件暂存", "暂存板")
         add("tray-preview", .files, drop, "空格预览", "暂存预览 快速查看 PDF", after: "tray")
         add("tray-selected", .files, drop, "仅浏览所选", "暂存空格预览 多选", after: "tray-preview")
+        add("tray-clipboard", .files, drop, FileTrayConstants.clipboardTitle,
+            "暂存列表 剪贴板 剪切板 访达 Finder ⌘C ⌘V Command C V", after: "tray")
         add("copy", .files, TrayCopyDefaults.title, "在暂存中显示“复制到…”", "批量复制")
         add("destinations", .files, TrayCopyDefaults.title, "常用目录", "复制目标 添加目录", after: "copy")
         add("shelf", .files, ShelfFolderDefaults.title, ShelfFolderDefaults.enable, "文件夹 自选目录")

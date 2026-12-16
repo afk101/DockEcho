@@ -471,6 +471,31 @@ final class SettingsSidebarSearchTests: XCTestCase {
         XCTAssertEqual(PortableSetting.snapshot(f.defaults), portable)
     }
 
+    func testTrayClipboardSearchGoesToTrayFirstAndOnlyEnablesLocalEditing() throws {
+        let f = ShortcutFixture()
+        defer { f.cleanUp() }
+        let screen = try SearchSettingsUI(f.defaults)
+        defer { screen.close() }
+        XCTAssertEqual(SettingsSearchIndex.results(for: "剪贴板").first?.key, "tray-clipboard")
+        let master = try screen.find("剪贴板", at: "tray", page: .files, in: f)
+        XCTAssertEqual((master.control as? NSSwitch)?.state, .off)
+        try XCTUnwrap(master.control as? NSSwitch).performClick(nil)
+        screen.ui.settle()
+        let before = PortableSetting.snapshot(f.defaults)
+        let row = try screen.find("⌘V", at: "tray-clipboard", page: .files, in: f)
+        let toggle = try XCTUnwrap(row.control as? NSSwitch)
+        XCTAssertTrue(screen.window.firstResponder === toggle)
+        XCTAssertEqual(toggle.state, .off)
+        XCTAssertTrue(toggle.accessibilityLabel()?.contains("文件引用") == true)
+        XCTAssertTrue(toggle.accessibilityHelp()?.contains("替换系统剪贴板") == true)
+        XCTAssertTrue(toggle.accessibilityHelp()?.contains("无法撤回") == true)
+        try screen.key(" ", 49)
+        XCTAssertTrue(f.defaults.canUseTrayClipboard)
+        XCTAssertTrue(f.defaults.fileTrayEnabled)
+        XCTAssertFalse(f.defaults.trayCopyEnabled)
+        XCTAssertEqual(PortableSetting.snapshot(f.defaults), before)
+    }
+
     func testShelfDropSearchRespectsPrerequisiteAndStaysLocal() throws {
         let f = ShortcutFixture()
         defer { f.cleanUp() }
