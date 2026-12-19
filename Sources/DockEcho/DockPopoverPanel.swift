@@ -12,8 +12,8 @@ class DockPopoverPanel: NSPanel {
         isMovable = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        // Above the real Dock (dock level) and above the copies (dock level + 1).
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 2)
+        // Previews stay above the icons even if the system brings their backdrop forward.
+        level = DockPanelLevel.preview
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         contentView = content
     }
