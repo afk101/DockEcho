@@ -10,6 +10,13 @@ enum DockBadgeConstants {
     static let horizontalPaddingFraction: CGFloat = 0.20
 }
 
+// WindowServer can reorder peers. The backdrop must cover only the native Dock, never our icons.
+enum DockPanelLevel {
+    static let backdrop = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+    static let icons = NSWindow.Level(rawValue: backdrop.rawValue + 1)
+    static let preview = NSWindow.Level(rawValue: icons.rawValue + 1)
+}
+
 enum PreviewPanelConstants {
     static let cornerRadius: CGFloat = 14
 }
